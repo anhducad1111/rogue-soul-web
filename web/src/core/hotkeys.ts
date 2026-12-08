@@ -10,6 +10,7 @@
  */
 
 export type HotkeyAction =
+  | 'toggleShortcutSheet'
   | 'toggleHub'
   | 'toggleMute'
   | 'toggleFullscreen'
@@ -37,6 +38,7 @@ export interface HotkeyContext {
   isHubOpen: boolean;
   isEditableTarget: boolean;
   hasActiveSearchText?: boolean;
+  isShortcutSheetOpen?: boolean;
 }
 
 export interface HotkeyBindingMeta {
@@ -46,6 +48,7 @@ export interface HotkeyBindingMeta {
 }
 
 export const GLOBAL_HOTKEY_REFERENCE: readonly HotkeyBindingMeta[] = Object.freeze([
+  { keys: 'F1 / ?', action: 'toggleShortcutSheet', label: 'Show Keyboard Shortcuts' },
   { keys: 'F2', action: 'toggleHub', label: 'Toggle Command Hub' },
   { keys: 'F3', action: 'toggleMute', label: 'Mute / Unmute Game Audio' },
   { keys: 'F4', action: 'toggleFullscreen', label: 'Toggle Fullscreen' },
@@ -59,6 +62,7 @@ export const GLOBAL_HOTKEY_REFERENCE: readonly HotkeyBindingMeta[] = Object.free
 ]);
 
 const FUNCTION_KEY_ACTIONS: Readonly<Record<string, HotkeyAction>> = {
+  F1: 'toggleShortcutSheet',
   F2: 'toggleHub',
   F3: 'toggleMute',
   F4: 'toggleFullscreen',
@@ -95,11 +99,21 @@ export function resolveGlobalHotkey(
   }
 
   if (event.shiftKey === true) {
-    return event.code === 'F9' ? 'speedrunReset' : null;
+    if (event.code === 'F9') {
+      return 'speedrunReset';
+    }
+    if (event.key === '?' || event.code === 'Slash') {
+      return 'toggleShortcutSheet';
+    }
+    return null;
+  }
+
+  if (event.key === '?') {
+    return 'toggleShortcutSheet';
   }
 
   if (event.code === 'Escape' || event.key === 'Escape') {
-    if (!ctx.isHubOpen || ctx.hasActiveSearchText === true) {
+    if ((!ctx.isHubOpen && ctx.isShortcutSheetOpen !== true) || ctx.hasActiveSearchText === true) {
       return null;
     }
     return 'dismissOverlay';

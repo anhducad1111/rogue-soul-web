@@ -137,6 +137,7 @@ describe('PlayerProfileManager bootstrap & legacy migration', () => {
       ambientVfxIntensity: 'subtle',
       highContrast: false,
       inputDisplay: false,
+      uiSfx: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
     expect(VALID_VISUAL_FILTERS).toEqual(['off', 'torchlight', 'retro', 'night']);
@@ -344,6 +345,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfxIntensity: 'subtle',
       highContrast: false,
       inputDisplay: false,
+      uiSfx: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
     mgr.updateActivePreferences({
@@ -352,6 +354,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfx: false,
       highContrast: true,
       inputDisplay: true,
+      uiSfx: true,
       gamepadDeadzone: 0.22,
     });
     expect(mgr.getActiveProfile().preferences).toEqual({
@@ -363,6 +366,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfxIntensity: 'off',
       highContrast: true,
       inputDisplay: true,
+      uiSfx: true,
       gamepadDeadzone: 0.22,
     });
 
@@ -469,6 +473,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfxIntensity: 'off',
       highContrast: false,
       inputDisplay: false,
+      uiSfx: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
 
@@ -717,6 +722,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfxIntensity: 'subtle',
       highContrast: false,
       inputDisplay: false,
+      uiSfx: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
 
@@ -748,9 +754,11 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     mgr.updateActivePreferences({
       visualFilter: 'crt-bogus' as VisualFilterPreset,
       ambientVfx: false,
+      uiSfx: true,
     });
     expect(mgr.getActiveProfile().preferences.visualFilter).toBe('night');
     expect(mgr.getActiveProfile().preferences.ambientVfx).toBe(false);
+    expect(mgr.getActiveProfile().preferences.uiSfx).toBe(true);
 
     // Re-instantiating manager reloads persisted visual preferences cleanly
     const reloadedMgr = new PlayerProfileManager(storage, PATHS);
@@ -758,6 +766,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     expect(reloadedMgr.getActiveProfile().preferences.ambientVfx).toBe(false);
     expect(reloadedMgr.getActiveProfile().preferences.ambientVfxIntensity).toBe('off');
     expect(reloadedMgr.getActiveProfile().preferences.highContrast).toBe(false);
+    expect(reloadedMgr.getActiveProfile().preferences.uiSfx).toBe(true);
     expect(reloadedMgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.25);
 
     // Cycle ambientVfxIntensity & highContrast, verify legacy ambientVfx boolean stays synced

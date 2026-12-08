@@ -78,6 +78,7 @@ export interface ProfilePreferences {
   ambientVfxIntensity: AmbientVfxIntensity;
   highContrast: boolean;
   inputDisplay: boolean;
+  uiSfx: boolean;
   gamepadDeadzone: number;
 }
 
@@ -203,6 +204,7 @@ function createDefaultPreferences(keybindsJson: string | null = null): ProfilePr
     ambientVfxIntensity: 'subtle',
     highContrast: false,
     inputDisplay: false,
+    uiSfx: false,
     gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
   };
 }
@@ -230,6 +232,7 @@ function sanitizePreferences(raw: unknown): ProfilePreferences {
     ambientVfxIntensity,
     highContrast: typeof rec.highContrast === 'boolean' ? rec.highContrast : false,
     inputDisplay: typeof rec.inputDisplay === 'boolean' ? rec.inputDisplay : false,
+    uiSfx: typeof rec.uiSfx === 'boolean' ? rec.uiSfx : false,
     gamepadDeadzone:
       typeof rec.gamepadDeadzone === 'number' && Number.isFinite(rec.gamepadDeadzone)
         ? clampGamepadDeadzone(rec.gamepadDeadzone)
@@ -1021,6 +1024,9 @@ export class PlayerProfileManager {
     }
     if (typeof patch.inputDisplay === 'boolean') {
       active.preferences.inputDisplay = patch.inputDisplay;
+    }
+    if (typeof patch.uiSfx === 'boolean') {
+      active.preferences.uiSfx = patch.uiSfx;
     }
     if (typeof patch.gamepadDeadzone === 'number' && Number.isFinite(patch.gamepadDeadzone)) {
       active.preferences.gamepadDeadzone = clampGamepadDeadzone(patch.gamepadDeadzone);

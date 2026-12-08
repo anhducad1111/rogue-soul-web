@@ -76,9 +76,11 @@ import type { ControlsModal } from './ui/controlsModal';
 import { InputOverlay } from './ui/inputOverlay';
 import { PerfOverlay } from './ui/perfOverlay';
 import type { ProfilesPanel } from './ui/profilesPanel';
+import { ShortcutSheet } from './ui/shortcutSheet';
 import { SpeedrunOverlay } from './ui/speedrunOverlay';
 import { TouchOverlay } from './ui/touchOverlay';
 import type { TrainerPanel } from './ui/trainerPanel';
+import { UiSfxEngine } from './ui/uiSfx';
 
 const RS1_SWF_PATHNAME = resolveGameSwfPathname('rs1', window.location.href);
 const RS2_SWF_PATHNAME = resolveGameSwfPathname('rs2', window.location.href);
@@ -227,6 +229,7 @@ function bootstrap(): void {
   let ambientVfxIntensity: AmbientVfxIntensity = initialProfile.preferences.ambientVfxIntensity;
   let highContrastEnabled: boolean = initialProfile.preferences.highContrast;
   let inputDisplayEnabled: boolean = initialProfile.preferences.inputDisplay;
+  let uiSfxEnabled: boolean = initialProfile.preferences.uiSfx;
   let gamepadDeadzone: number = clampGamepadDeadzone(initialProfile.preferences.gamepadDeadzone);
   let trainerState: TrainerState = createDefaultTrainerState(activeGame, widescreenEnabled);
   const speedrunTimer = new SpeedrunTimer({
@@ -265,6 +268,9 @@ function bootstrap(): void {
   let inputOverlay!: InputOverlay;
   let perfOverlay!: PerfOverlay;
   let speedrunOverlay!: SpeedrunOverlay;
+  let shortcutSheet!: ShortcutSheet;
+  let uiSfx!: UiSfxEngine;
+  let closeTrophyPreview: (() => void) | null = null;
   let trainerPanel: TrainerPanel | null = null;
   let trainerPanelPromise: Promise<TrainerPanel | null> | null = null;
   let profilesPanel: ProfilesPanel | null = null;
@@ -315,7 +321,9 @@ function bootstrap(): void {
     controlsModal !== null &&
     appShell.isHubOpen() &&
     appShell.getActiveHubTab() === 'controls' &&
-    !appShell.isConfirmOpen();
+    !appShell.isConfirmOpen() &&
+    !shortcutSheet.isOpen() &&
+    closeTrophyPreview === null;
 
   const cancelTrainerPolling = (): void => {
     trainerPollToken += 1;
@@ -648,7 +656,9 @@ function bootstrap(): void {
               }
             }
             controlsModal?.refresh();
-            inputOverlay.setBindings(remapper.getAllBindings());
+            const switchedBindings = remapper.getAllBindings();
+            inputOverlay.setBindings(switchedBindings);
+            shortcutSheet.setBindings(switchedBindings);
 
             widescreenEnabled = resolveProfileWidescreen(profile);
             appShell.setWidescreenDisplay(widescreenEnabled);
@@ -657,10 +667,13 @@ function bootstrap(): void {
             ambientVfxIntensity = profile.preferences.ambientVfxIntensity;
             highContrastEnabled = profile.preferences.highContrast;
             inputDisplayEnabled = profile.preferences.inputDisplay;
+            uiSfxEnabled = profile.preferences.uiSfx;
             gamepadDeadzone = clampGamepadDeadzone(profile.preferences.gamepadDeadzone);
             appShell.setVisualFilter(visualFilter);
             appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
             appShell.setHighContrast(highContrastEnabled);
+            appShell.setUiSfxDisplay(uiSfxEnabled);
+            uiSfx.setEnabled(uiSfxEnabled);
             inputOverlay.setVisible(inputDisplayEnabled);
             appShell.setInputHudButtonActive(inputDisplayEnabled);
             ambientVfx.setIntensity(ambientVfxIntensity);
@@ -736,7 +749,9 @@ function bootstrap(): void {
           remapper,
           onBindingsChanged: () => {
             releaseAllKeyboardSyntheticKeys();
-            inputOverlay.setBindings(remapper.getAllBindings());
+            const updatedBindings = remapper.getAllBindings();
+            inputOverlay.setBindings(updatedBindings);
+            shortcutSheet.setBindings(updatedBindings);
             const serialized = remapper.serialize();
             const liveStorage = getSafeLocalStorage();
             if (liveStorage) {
@@ -1176,6 +1191,7 @@ function bootstrap(): void {
     }
 
     appShell.triggerShutterFlash();
+    uiSfx.playShutter();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const filename = `rogue-soul-${activeGame}-${stamp}.png`;
     const url = URL.createObjectURL(blob);
@@ -1219,7 +1235,7 @@ function bootstrap(): void {
         // Ignore speedrun serialization failures.
       }
 
-      const { renderTrophyCardPng, downloadTrophyCardBlob } = await import('./ui/trophyCard');
+      const { renderTrophyCardPng, openTrophyCardPreviewModal } = await import('./ui/trophyCard');
       if (tornDown) {
         return;
       }
@@ -1251,8 +1267,17 @@ function bootstrap(): void {
         return;
       }
 
-      downloadTrophyCardBlob(blob, profile.name);
-      appShell.showToast(`Exported Trophy Card PNG for ${profile.name}`, 'success');
+      releaseAllSyntheticInputs();
+      gamepadController.stopPolling();
+      closeTrophyPreview?.();
+      uiSfx.playSave();
+      closeTrophyPreview = openTrophyCardPreviewModal(blob, profile.name, handleToast, () => {
+        closeTrophyPreview = null;
+        if (!tornDown && !appShell.isHubOpen() && !appShell.isConfirmOpen() && !shortcutSheet.isOpen()) {
+          runtime.focus();
+          gamepadController.startPolling();
+        }
+      });
     } catch {
       if (!tornDown) {
         appShell.showToast('Failed to export Trophy Card PNG.', 'error');
@@ -1262,11 +1287,26 @@ function bootstrap(): void {
     }
   };
 
+  const toggleShortcutSheet = (): void => {
+    if (shortcutSheet.isOpen()) {
+      uiSfx.playToggle(false);
+      shortcutSheet.close();
+    } else {
+      closeTrophyPreview?.();
+      releaseAllSyntheticInputs();
+      gamepadController.stopPolling();
+      uiSfx.playToggle(true);
+      shortcutSheet.open();
+    }
+  };
+
   appShell = new AppShell(appRoot, {
     onSwitchGame: (game: GameId) => {
+      uiSfx.playTab();
       void switchActiveGame(game, true);
     },
     onWidescreenChange: (enabled: boolean) => {
+      uiSfx.playToggle(enabled);
       widescreenEnabled = enabled;
       try {
         profileManager.updateActivePreferences({ widescreen: enabled });
@@ -1307,6 +1347,7 @@ function bootstrap(): void {
       appShell.showToast(muted ? 'Audio muted' : `Audio unmuted (${volumePct}%)`, 'info');
     },
     onQualityChange: (quality: RuffleQuality) => {
+      uiSfx.playClick();
       const reloaded = runtime.setQuality(quality, false);
       appShell.setQualityDisplay(quality);
       if (!reloaded) {
@@ -1317,6 +1358,7 @@ function bootstrap(): void {
       }
     },
     onVisualFilterChange: (preset: VisualFilterPreset) => {
+      uiSfx.playClick();
       visualFilter = preset;
       try {
         profileManager.updateActivePreferences({ visualFilter: preset });
@@ -1327,6 +1369,7 @@ function bootstrap(): void {
       appShell.showToast(`Visual filter: ${VISUAL_FILTER_LABELS[preset]}`, 'info');
     },
     onAmbientVfxIntensityChange: (intensity: AmbientVfxIntensity) => {
+      uiSfx.playClick();
       ambientVfxIntensity = intensity;
       try {
         profileManager.updateActivePreferences({ ambientVfxIntensity: intensity });
@@ -1341,6 +1384,7 @@ function bootstrap(): void {
       );
     },
     onHighContrastChange: (enabled: boolean) => {
+      uiSfx.playToggle(enabled);
       highContrastEnabled = enabled;
       try {
         profileManager.updateActivePreferences({ highContrast: enabled });
@@ -1353,11 +1397,30 @@ function bootstrap(): void {
         'info',
       );
     },
+    onUiSfxChange: (enabled: boolean) => {
+      uiSfxEnabled = enabled;
+      uiSfx.setEnabled(enabled);
+      try {
+        profileManager.updateActivePreferences({ uiSfx: enabled });
+      } catch {
+        // Ignore storage persistence errors.
+      }
+      appShell.setUiSfxDisplay(enabled);
+      if (enabled) {
+        uiSfx.playToggle(true);
+      }
+      appShell.showToast(enabled ? 'UI Micro-SFX enabled' : 'UI Micro-SFX muted', 'info');
+    },
+    onToggleShortcutSheet: () => {
+      toggleShortcutSheet();
+    },
     onToggleFullscreen: () => {
+      uiSfx.playClick();
       void runtime.toggleFullscreen(appShell.getFullscreenTarget());
     },
     onToggleTouch: () => {
       const nextVisible = !touchOverlay.isVisible();
+      uiSfx.playToggle(nextVisible);
       setTouchOverlayVisible(nextVisible);
       appShell.showToast(
         nextVisible ? 'Touch controls enabled' : 'Touch controls hidden',
@@ -1368,10 +1431,12 @@ function bootstrap(): void {
       void handleCaptureSnapshot();
     },
     onExportTrophyCard: () => {
+      uiSfx.playClick();
       void handleExportTrophyCard();
     },
     onToggleSpeedrun: () => {
       const visible = speedrunOverlay.toggleVisible();
+      uiSfx.playToggle(visible);
       appShell.showToast(
         visible ? 'Speedrun timer shown (F9 to start/split)' : 'Speedrun timer hidden',
         'info',
@@ -1379,6 +1444,7 @@ function bootstrap(): void {
     },
     onToggleInputHud: () => {
       inputDisplayEnabled = !inputOverlay.isVisible();
+      uiSfx.playToggle(inputDisplayEnabled);
       inputOverlay.setVisible(inputDisplayEnabled);
       try {
         profileManager.updateActivePreferences({ inputDisplay: inputDisplayEnabled });
@@ -1392,18 +1458,22 @@ function bootstrap(): void {
     },
     onTogglePerfHud: () => {
       const visible = perfOverlay.toggleVisible();
+      uiSfx.playToggle(visible);
       appShell.showToast(
         visible ? 'FPS / Frame-Time HUD shown (F7)' : 'FPS / Frame-Time HUD hidden',
         'info',
       );
     },
     onReloadGame: () => {
+      uiSfx.playClick();
       void reloadGame(`Reloading ${getGameTitle(activeGame)}...`);
     },
     onHubOpenChange: (open: boolean) => {
+      uiSfx.playToggle(open);
       syncEmbeddedPanels(open, appShell.getActiveHubTab());
     },
     onHubTabChange: (tab: HubTabId) => {
+      uiSfx.playTab();
       syncEmbeddedPanels(appShell.isHubOpen(), tab);
     },
     onStageClick: () => {
@@ -1418,7 +1488,11 @@ function bootstrap(): void {
     onActionChange: (action: GameAction, pressed: boolean) => {
       if (
         pressed &&
-        (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal?.isOpen() === true)
+        (appShell.isHubOpen() ||
+          appShell.isConfirmOpen() ||
+          shortcutSheet.isOpen() ||
+          closeTrophyPreview !== null ||
+          controlsModal?.isOpen() === true)
       ) {
         return;
       }
@@ -1430,6 +1504,26 @@ function bootstrap(): void {
         target.flashCode,
         target.flashKey,
       );
+    },
+  });
+
+  uiSfx = new UiSfxEngine({
+    enabled: uiSfxEnabled,
+    muted: false,
+  });
+
+  shortcutSheet = new ShortcutSheet({
+    bindings: remapper.getAllBindings(),
+    onClose: () => {
+      if (
+        !tornDown &&
+        !appShell.isHubOpen() &&
+        !appShell.isConfirmOpen() &&
+        closeTrophyPreview === null
+      ) {
+        runtime.focus();
+        gamepadController.startPolling();
+      }
     },
   });
 
@@ -1459,7 +1553,12 @@ function bootstrap(): void {
     onVisibilityChange: (visible: boolean) => {
       appShell.setSpeedrunButtonActive(visible);
     },
-    onToast: handleToast,
+    onToast: (message: string, variant?: ToastVariant) => {
+      if (message.startsWith('New Personal Best!')) {
+        uiSfx.playPbFanfare();
+      }
+      handleToast(message, variant);
+    },
     requestConfirm: confirmWithFocusRecovery,
   });
 
@@ -1468,11 +1567,16 @@ function bootstrap(): void {
   appShell.attachPerfOverlay(perfOverlay.getElement());
   appShell.attachSpeedrunOverlay(speedrunOverlay.getElement());
   appShell.attachTouchOverlay(touchOverlay.getElement());
+  appShell.attachShortcutSheet(shortcutSheet.getElement());
 
   gamepadController = new GamepadController({
     getDeadzone: () => gamepadDeadzone,
     isGameplayInputBlocked: () =>
-      appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal?.isOpen() === true,
+      appShell.isHubOpen() ||
+      appShell.isConfirmOpen() ||
+      shortcutSheet.isOpen() ||
+      closeTrophyPreview !== null ||
+      controlsModal?.isOpen() === true,
     isTesterActive: isGamepadTesterActive,
     isRuntimeReady: () => runtime.isMounted(),
     onActionChange: (action, pressed) => {
@@ -1521,6 +1625,8 @@ function bootstrap(): void {
     },
     onVolumeChange: (volume: number, muted: boolean) => {
       appShell.setVolumeDisplay(volume, muted);
+      uiSfx.setMuted(muted);
+      uiSfx.setVolume(volume);
     },
   });
 
@@ -1531,6 +1637,9 @@ function bootstrap(): void {
   appShell.setVisualFilter(visualFilter);
   appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
   appShell.setHighContrast(highContrastEnabled);
+  appShell.setUiSfxDisplay(uiSfxEnabled);
+  uiSfx.setMuted(runtime.isMuted());
+  uiSfx.setVolume(runtime.getVolume());
   appShell.setInputHudButtonActive(inputOverlay.isVisible());
   appShell.setPerfHudButtonActive(perfOverlay.isVisible());
   appShell.setSpeedrunButtonActive(speedrunOverlay.isVisible());
@@ -1545,6 +1654,10 @@ function bootstrap(): void {
 
   const executeGlobalHotkey = (action: HotkeyAction): void => {
     switch (action) {
+      case 'toggleShortcutSheet': {
+        toggleShortcutSheet();
+        break;
+      }
       case 'toggleHub': {
         appShell.setHubOpen(!appShell.isHubOpen());
         break;
@@ -1569,12 +1682,14 @@ function bootstrap(): void {
         }
         profilesPanel?.refresh();
         appShell.triggerQuickSavePulse();
+        uiSfx.playSave();
         const activeName = profileManager.getActiveProfile().name;
         appShell.showToast(`Quick-saved ${getGameTitle(activeGame)} to ${activeName}`, 'success');
         break;
       }
       case 'togglePerfOverlay': {
         const visible = perfOverlay.toggleVisible();
+        uiSfx.playToggle(visible);
         appShell.showToast(
           visible ? 'FPS / Frame-Time HUD shown (F7)' : 'FPS / Frame-Time HUD hidden',
           'info',
@@ -1618,7 +1733,11 @@ function bootstrap(): void {
         break;
       }
       case 'dismissOverlay': {
-        if (appShell.isConfirmOpen()) {
+        if (closeTrophyPreview !== null) {
+          closeTrophyPreview();
+        } else if (shortcutSheet.isOpen()) {
+          shortcutSheet.close();
+        } else if (appShell.isConfirmOpen()) {
           appShell.dismissConfirm();
         } else if (appShell.isHubOpen()) {
           appShell.setHubOpen(false);
@@ -1655,6 +1774,7 @@ function bootstrap(): void {
       isHubOpen: appShell.isHubOpen(),
       isEditableTarget: isEditable,
       hasActiveSearchText,
+      isShortcutSheetOpen: shortcutSheet.isOpen() || closeTrophyPreview !== null,
     };
 
     // Match hotkeys ignoring repeat so browser defaults (F3 Find, F6 address bar, etc.) stay suppressed
@@ -1686,6 +1806,8 @@ function bootstrap(): void {
     const isBlockedByUi =
       appShell.isHubOpen() ||
       appShell.isConfirmOpen() ||
+      shortcutSheet.isOpen() ||
+      closeTrophyPreview !== null ||
       controlsModal?.isOpen() === true ||
       isEditable;
 
@@ -1819,11 +1941,14 @@ function bootstrap(): void {
     ambientVfxIntensity = latestProfile.preferences.ambientVfxIntensity;
     highContrastEnabled = latestProfile.preferences.highContrast;
     inputDisplayEnabled = latestProfile.preferences.inputDisplay;
+    uiSfxEnabled = latestProfile.preferences.uiSfx;
     gamepadDeadzone = clampGamepadDeadzone(latestProfile.preferences.gamepadDeadzone);
     syncActiveGameTheme(activeGame);
     appShell.setVisualFilter(visualFilter);
     appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
     appShell.setHighContrast(highContrastEnabled);
+    appShell.setUiSfxDisplay(uiSfxEnabled);
+    uiSfx.setEnabled(uiSfxEnabled);
     inputOverlay.setVisible(inputDisplayEnabled);
     appShell.setInputHudButtonActive(inputDisplayEnabled);
     ambientVfx.setIntensity(ambientVfxIntensity);
@@ -1863,6 +1988,10 @@ function bootstrap(): void {
     window.removeEventListener('beforeunload', handleBeforeUnload);
 
     runtime.destroy();
+    closeTrophyPreview?.();
+    closeTrophyPreview = null;
+    uiSfx.destroy();
+    shortcutSheet.destroy();
     ambientVfx.destroy();
     inputOverlay.destroy();
     perfOverlay.destroy();

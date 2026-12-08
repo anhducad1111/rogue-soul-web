@@ -634,3 +634,210 @@ export function downloadTrophyCardBlob(blob: Blob, profileName: string): void {
     }, 1000);
   }
 }
+
+export type TrophyPreviewToastFn = (
+  message: string,
+  variant?: 'info' | 'success' | 'warning' | 'error',
+) => void;
+
+/**
+ * Opens an accessible dark-medieval Trophy Card preview modal with a crisp
+ * rendered PNG image, one-click Download PNG, and Copy Image to Clipboard
+ * (`ClipboardItem` with graceful fallback). Auto-revokes its object URL on close.
+ *
+ * Returns a `close()` teardown callback for parent lifecycle cleanup.
+ */
+export function openTrophyCardPreviewModal(
+  blob: Blob,
+  profileName: string,
+  onToast?: TrophyPreviewToastFn,
+  onClose?: () => void,
+): () => void {
+  if (typeof document === 'undefined') {
+    return () => {};
+  }
+
+  // Remove any previously open preview modal to avoid duplicates
+  const existing = document.querySelector('[data-testid="trophy-preview-modal"]');
+  if (existing instanceof HTMLElement) {
+    existing.remove();
+  }
+
+  const previewUrl = URL.createObjectURL(blob);
+  let closed = false;
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'trophy-preview-backdrop';
+  backdrop.dataset.testid = 'trophy-preview-modal';
+
+  const dialog = document.createElement('div');
+  dialog.className = 'trophy-preview-dialog';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'trophy-preview-title');
+
+  // Header
+  const header = document.createElement('div');
+  header.className = 'trophy-preview-header';
+
+  const titleWrap = document.createElement('div');
+  const titleEl = document.createElement('h2');
+  titleEl.className = 'trophy-preview-title';
+  titleEl.id = 'trophy-preview-title';
+  titleEl.textContent = `Completion Trophy Card — ${profileName}`;
+
+  const subEl = document.createElement('p');
+  subEl.className = 'trophy-preview-sub';
+  subEl.textContent = '1200×630 PNG · Ready to download or copy to clipboard';
+  titleWrap.append(titleEl, subEl);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'modal-close';
+  closeBtn.dataset.testid = 'trophy-preview-close';
+  closeBtn.setAttribute('aria-label', 'Close trophy card preview');
+  closeBtn.textContent = '×';
+  header.append(titleWrap, closeBtn);
+
+  // Preview Image Frame
+  const frame = document.createElement('div');
+  frame.className = 'trophy-preview-frame';
+  const img = document.createElement('img');
+  img.className = 'trophy-preview-img';
+  img.dataset.testid = 'trophy-preview-img';
+  img.src = previewUrl;
+  img.alt = `${profileName} Rogue Soul Completion Trophy Card`;
+  frame.appendChild(img);
+
+  // Footer Actions
+  const footer = document.createElement('div');
+  footer.className = 'trophy-preview-footer';
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'btn btn-sm btn-secondary';
+  copyBtn.dataset.testid = 'trophy-preview-copy';
+  copyBtn.textContent = 'Copy Image';
+
+  const downloadBtn = document.createElement('button');
+  downloadBtn.type = 'button';
+  downloadBtn.className = 'btn btn-sm btn-primary';
+  downloadBtn.dataset.testid = 'trophy-preview-download';
+  downloadBtn.textContent = 'Download PNG';
+
+  const dismissBtn = document.createElement('button');
+  dismissBtn.type = 'button';
+  dismissBtn.className = 'btn btn-sm btn-ghost';
+  dismissBtn.dataset.testid = 'trophy-preview-dismiss';
+  dismissBtn.textContent = 'Close';
+
+  footer.append(dismissBtn, copyBtn, downloadBtn);
+  dialog.append(header, frame, footer);
+  backdrop.appendChild(dialog);
+
+  const focusables = [closeBtn, dismissBtn, copyBtn, downloadBtn];
+
+  const close = (): void => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    window.removeEventListener('keydown', handleKeyDown, true);
+    backdrop.removeEventListener('click', handleBackdropClick);
+    closeBtn.removeEventListener('click', close);
+    dismissBtn.removeEventListener('click', close);
+    downloadBtn.removeEventListener('click', handleDownload);
+    copyBtn.removeEventListener('click', handleCopy);
+    backdrop.remove();
+    URL.revokeObjectURL(previewUrl);
+    onClose?.();
+  };
+
+  const handleBackdropClick = (event: MouseEvent): void => {
+    if (event.target === backdrop) {
+      close();
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    if (closed) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      close();
+      return;
+    }
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      const idx = focusables.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.shiftKey) {
+        const prev = idx <= 0 ? focusables[focusables.length - 1] : focusables[idx - 1];
+        prev.focus();
+      } else {
+        const next = idx < 0 || idx >= focusables.length - 1 ? focusables[0] : focusables[idx + 1];
+        next.focus();
+      }
+    }
+  };
+
+  const handleDownload = (): void => {
+    downloadBtn.blur();
+    downloadTrophyCardBlob(blob, profileName);
+    onToast?.(`Downloaded Trophy Card PNG for ${profileName}.`, 'success');
+  };
+
+  const handleCopy = (): void => {
+    copyBtn.blur();
+    const canCopy =
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard !== undefined &&
+      typeof navigator.clipboard.write === 'function' &&
+      typeof ClipboardItem === 'function';
+
+    if (!canCopy) {
+      onToast?.('Clipboard image copy unavailable — use Download PNG.', 'info');
+      return;
+    }
+
+    copyBtn.disabled = true;
+    void navigator.clipboard
+      .write([new ClipboardItem({ 'image/png': blob })])
+      .then(() => {
+        if (!closed) {
+          onToast?.('Copied Trophy Card PNG to clipboard.', 'success');
+        }
+      })
+      .catch(() => {
+        if (!closed) {
+          onToast?.('Clipboard image copy blocked — use Download PNG.', 'warning');
+        }
+      })
+      .finally(() => {
+        if (!closed) {
+          copyBtn.disabled = false;
+        }
+      });
+  };
+
+  backdrop.addEventListener('click', handleBackdropClick);
+  closeBtn.addEventListener('click', close);
+  dismissBtn.addEventListener('click', close);
+  downloadBtn.addEventListener('click', handleDownload);
+  copyBtn.addEventListener('click', handleCopy);
+  window.addEventListener('keydown', handleKeyDown, true);
+
+  const host = document.querySelector('.app-shell') ?? document.body;
+  host.appendChild(backdrop);
+
+  window.requestAnimationFrame(() => {
+    if (!closed) {
+      backdrop.classList.add('is-open');
+      downloadBtn.focus();
+    }
+  });
+
+  return close;
+}

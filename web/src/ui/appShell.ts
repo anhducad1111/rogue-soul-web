@@ -73,6 +73,8 @@ export interface AppShellCallbacks {
   onToggleInputHud?: () => void;
   onTogglePerfHud?: () => void;
   onExportTrophyCard?: () => void;
+  onUiSfxChange?: (enabled: boolean) => void;
+  onToggleShortcutSheet?: () => void;
 }
 
 interface QualityOption {
@@ -256,6 +258,17 @@ const SHAPES_TROPHY: readonly SvgShapeSpec[] = [
   { tag: 'path', attrs: { d: 'M7 6H4v2a3 3 0 0 0 3 3' } },
 ];
 
+const SHAPES_HELP: readonly SvgShapeSpec[] = [
+  { tag: 'path', attrs: { d: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z' } },
+  { tag: 'path', attrs: { d: 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3' } },
+  { tag: 'line', attrs: { x1: '12', y1: '17', x2: '12.01', y2: '17' } },
+];
+
+const SHAPES_SPARK_SFX: readonly SvgShapeSpec[] = [
+  { tag: 'polygon', attrs: { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' } },
+  { tag: 'path', attrs: { d: 'M15.54 8.46a5 5 0 0 1 0 7.07' } },
+];
+
 function createEl<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -360,6 +373,8 @@ export class AppShell {
   private readonly muteBtn: HTMLButtonElement;
   private readonly volumeSlider: HTMLInputElement;
   private readonly volumeReadout: HTMLSpanElement;
+  private readonly uiSfxToggleBtn: HTMLButtonElement;
+  private readonly uiSfxStateEl: HTMLSpanElement;
   private readonly qualitySelect: HTMLSelectElement;
   private readonly fullscreenBtn: HTMLButtonElement;
   private readonly touchBtn: HTMLButtonElement;
@@ -368,6 +383,7 @@ export class AppShell {
   private readonly inputHudBtn: HTMLButtonElement;
   private readonly perfHudBtn: HTMLButtonElement;
   private readonly trophyCardBtn: HTMLButtonElement;
+  private readonly shortcutsBtn: HTMLButtonElement;
   private readonly reloadBtn: HTMLButtonElement;
 
   // Attached slot contents
@@ -375,6 +391,7 @@ export class AppShell {
   private speedrunOverlayEl: HTMLElement | null = null;
   private inputOverlayEl: HTMLElement | null = null;
   private perfOverlayEl: HTMLElement | null = null;
+  private shortcutSheetEl: HTMLElement | null = null;
   private touchOverlayEl: HTMLElement | null = null;
   private trainerPanelEl: HTMLElement | null = null;
   private profilesPanelEl: HTMLElement | null = null;
@@ -393,6 +410,7 @@ export class AppShell {
   private visualFilter: VisualFilterPreset = 'off';
   private ambientVfxIntensity: AmbientVfxIntensity = 'subtle';
   private highContrast = false;
+  private uiSfxEnabled = false;
   private trainerPillCollapsed = false;
   private trainerPillState: TrainerPillState = {
     visible: false,
@@ -841,7 +859,24 @@ export class AppShell {
 
     audioControl.append(this.muteBtn, this.volumeSlider, this.volumeReadout);
     audioRow.appendChild(audioControl);
-    audioSection.appendChild(audioRow);
+
+    const uiSfxRow = createEl('div', 'play-control-row');
+    const uiSfxMeta = createEl('div', 'atmosphere-toggle-meta');
+    uiSfxMeta.append(
+      createEl('span', 'atmosphere-toggle-title', 'UI Micro-SFX'),
+      createEl('span', 'atmosphere-toggle-sub', 'Subtle Web Audio clicks & chimes'),
+    );
+
+    this.uiSfxToggleBtn = createEl('button', 'cmd-btn atmosphere-toggle-btn');
+    this.uiSfxToggleBtn.type = 'button';
+    this.uiSfxToggleBtn.dataset.testid = 'toggle-ui-sfx';
+    this.uiSfxToggleBtn.title = 'Toggle procedural UI sound effects';
+    this.uiSfxToggleBtn.setAttribute('aria-pressed', 'false');
+    this.uiSfxStateEl = createEl('span', undefined, 'Off');
+    this.uiSfxToggleBtn.append(createSvgIcon(SHAPES_SPARK_SFX), this.uiSfxStateEl);
+
+    uiSfxRow.append(uiSfxMeta, this.uiSfxToggleBtn);
+    audioSection.append(audioRow, uiSfxRow);
 
     // Play Panel -> Display & Input Section
     const displaySection = createEl('section', 'play-section');
@@ -916,11 +951,17 @@ export class AppShell {
     this.trophyCardBtn = this.createCommandButton(
       'btn-trophy-card',
       SHAPES_TROPHY,
-      'Trophy Card PNG',
-      'Export Shareable Completion Trophy Card PNG',
+      'Trophy Card',
+      'Preview & Export Shareable Completion Trophy Card PNG',
     );
     this.trophyCardBtn.classList.add('cmd-btn--gold');
-    this.trophyCardBtn.style.gridColumn = 'span 2';
+
+    this.shortcutsBtn = this.createCommandButton(
+      'btn-shortcuts',
+      SHAPES_HELP,
+      'Shortcuts (F1)',
+      'Show Keyboard & Controller Shortcut Reference (F1 / ?)',
+    );
 
     this.reloadBtn = this.createCommandButton(
       'btn-reload',
@@ -939,6 +980,7 @@ export class AppShell {
       this.inputHudBtn,
       this.perfHudBtn,
       this.trophyCardBtn,
+      this.shortcutsBtn,
       this.reloadBtn,
     );
     displaySection.append(qualityRow, actionsGrid);
@@ -1267,6 +1309,21 @@ export class AppShell {
     this.highContrastToggleBtn.classList.toggle('is-active', enabled);
     this.highContrastToggleBtn.setAttribute('aria-pressed', String(enabled));
     this.highContrastStateEl.textContent = enabled ? 'On' : 'Off';
+  }
+
+  public setUiSfxDisplay(enabled: boolean): void {
+    this.uiSfxEnabled = enabled;
+    this.uiSfxToggleBtn.classList.toggle('is-active', enabled);
+    this.uiSfxToggleBtn.setAttribute('aria-pressed', String(enabled));
+    this.uiSfxStateEl.textContent = enabled ? 'On' : 'Off';
+  }
+
+  public attachShortcutSheet(el: HTMLElement): void {
+    if (this.shortcutSheetEl && this.shortcutSheetEl !== el) {
+      this.shortcutSheetEl.remove();
+    }
+    this.shortcutSheetEl = el;
+    this.shellEl.insertBefore(el, this.confirmDialog.getElement());
   }
 
   public attachAmbientVfx(canvas: HTMLElement): void {
@@ -1634,6 +1691,9 @@ export class AppShell {
     this.perfOverlayEl?.remove();
     this.perfOverlayEl = null;
 
+    this.shortcutSheetEl?.remove();
+    this.shortcutSheetEl = null;
+
     this.touchOverlayEl?.remove();
     this.touchOverlayEl = null;
 
@@ -1724,6 +1784,14 @@ export class AppShell {
       this.callbacks.onMuteToggle();
     });
 
+    this.uiSfxToggleBtn.addEventListener('click', () => {
+      this.uiSfxToggleBtn.blur();
+      const next = !this.uiSfxEnabled;
+      this.setUiSfxDisplay(next);
+      this.callbacks.onUiSfxChange?.(next);
+      this.announce(`UI sound effects ${next ? 'enabled' : 'disabled'}.`);
+    });
+
     this.volumeSlider.addEventListener('input', () => {
       const raw = Number(this.volumeSlider.value);
       this.callbacks.onVolumeChange(clampUnit(raw / 100));
@@ -1774,6 +1842,11 @@ export class AppShell {
     this.trophyCardBtn.addEventListener('click', () => {
       this.trophyCardBtn.blur();
       this.callbacks.onExportTrophyCard?.();
+    });
+
+    this.shortcutsBtn.addEventListener('click', () => {
+      this.shortcutsBtn.blur();
+      this.callbacks.onToggleShortcutSheet?.();
     });
 
     this.reloadBtn.addEventListener('click', () => {
