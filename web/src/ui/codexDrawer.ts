@@ -23,7 +23,16 @@ import {
   type UpgradeEntry,
   type ZoneEntry,
 } from '../core/gameData';
+import {
+  ALL_RS1_SEARCH_CATEGORIES,
+  getRs1ZoneDiveDistance,
+  RS1_CODEX,
+  searchRs1Codex,
+  type Rs1SearchCategory,
+} from '../core/rs1GameData';
+import type { RogueSoul1SaveSummary } from '../core/rs1SaveInspector';
 import type { RogueSoul2SaveSummary } from '../core/saveInspector';
+import type { GameId } from '../core/solCodec';
 import { JukeboxPanel } from './jukeboxPanel';
 
 export interface CodexDrawerDeps {
@@ -42,6 +51,11 @@ type CodexTabId =
   | 'arena'
   | 'survival'
   | 'secrets'
+  | 'rs1-enemies'
+  | 'rs1-challenges'
+  | 'rs1-awards'
+  | 'rs1-gear'
+  | 'rs1-physics'
   | 'compare'
   | 'ost';
 
@@ -53,7 +67,7 @@ interface TabDefinition {
 type PillVariant = 'default' | 'gold' | 'crimson' | 'emerald' | 'slate';
 type BadgeState = 'default' | 'done' | 'unlocked' | 'partial' | 'locked';
 
-const TABS: readonly TabDefinition[] = [
+const RS2_TABS: readonly TabDefinition[] = [
   { id: 'zones', label: 'Zones' },
   { id: 'enemies', label: 'Enemies' },
   { id: 'bosses', label: 'Bosses' },
@@ -67,6 +81,27 @@ const TABS: readonly TabDefinition[] = [
   { id: 'compare', label: 'RS1 vs RS2' },
   { id: 'ost', label: 'OST' },
 ];
+
+const RS1_TABS: readonly TabDefinition[] = [
+  { id: 'rs1-enemies', label: 'Enemies' },
+  { id: 'rs1-challenges', label: 'Challenges' },
+  { id: 'rs1-awards', label: 'Awards' },
+  { id: 'rs1-gear', label: 'Gear & Loot' },
+  { id: 'rs1-physics', label: 'Physics' },
+  { id: 'compare', label: 'RS1 vs RS2' },
+  { id: 'ost', label: 'OST' },
+];
+
+const RS1_SEARCH_CATEGORY_META: Readonly<
+  Record<Rs1SearchCategory, { readonly label: string; readonly tab: CodexTabId; readonly variant: PillVariant }>
+> = {
+  enemy: { label: 'Enemy', tab: 'rs1-enemies', variant: 'crimson' },
+  challenge: { label: 'Challenge', tab: 'rs1-challenges', variant: 'gold' },
+  award: { label: 'Award', tab: 'rs1-awards', variant: 'emerald' },
+  skin: { label: 'Skin', tab: 'rs1-gear', variant: 'emerald' },
+  weapon: { label: 'Weapon', tab: 'rs1-gear', variant: 'gold' },
+  treasure: { label: 'Treasure', tab: 'rs1-gear', variant: 'slate' },
+};
 
 const SKILL_LABELS: Readonly<Record<string, string>> = {
   stomp: 'Stomp',
@@ -304,11 +339,35 @@ function computeSummarySignature(summary: RogueSoul2SaveSummary | null): string 
   ].join('|');
 }
 
+function computeRs1SummarySignature(summary: RogueSoul1SaveSummary | null): string {
+  if (summary === null || !summary.hasSaveData) {
+    return 'none';
+  }
+  return [
+    '1',
+    summary.completionPercent,
+    summary.awardsUnlocked,
+    summary.medalsTotal,
+    summary.bestScore,
+    summary.bestDistance,
+    summary.bestZone,
+    summary.bestCombo,
+    summary.totalKills,
+    summary.equippedSkin,
+    summary.equippedWeapon,
+    summary.tutorialDone ? '1' : '0',
+    summary.gameCompleted ? '1' : '0',
+    summary.challengesUnlocked ? '1' : '0',
+  ].join('|');
+}
+
 export class CodexDrawer {
   private readonly deps: CodexDrawerDeps;
   private readonly root: HTMLElement;
   private readonly syncBadgeEl: HTMLSpanElement;
   private readonly closeBtn: HTMLButtonElement;
+  private readonly gameRs2Btn: HTMLButtonElement;
+  private readonly gameRs1Btn: HTMLButtonElement;
   private readonly searchInput: HTMLInputElement;
   private readonly searchClearBtn: HTMLButtonElement;
   private readonly tabsBarEl: HTMLDivElement;
@@ -318,14 +377,20 @@ export class CodexDrawer {
   private readonly tabClickHandlers = new Map<CodexTabId, () => void>();
 
   private open = false;
+  private gameMode: GameId = 'rs2';
   private activeTab: CodexTabId = 'zones';
   private searchQuery = '';
   private readonly selectedSearchCategories = new Set<CodexSearchCategory>();
+  private readonly selectedRs1SearchCategories = new Set<Rs1SearchCategory>();
   private summary: RogueSoul2SaveSummary | null = null;
+  private rs1Summary: RogueSoul1SaveSummary | null = null;
   private lastSummarySignature = 'none';
+  private lastRs1SummarySignature = 'none';
   private dirty = false;
 
   private readonly onCloseClick: () => void;
+  private readonly onGameRs2Click: () => void;
+  private readonly onGameRs1Click: () => void;
   private readonly onSearchInput: () => void;
   private readonly onSearchKeyDown: (event: KeyboardEvent) => void;
   private readonly onSearchClearClick: () => void;
@@ -359,6 +424,24 @@ export class CodexDrawer {
 
     header.append(titleGroup, this.closeBtn);
 
+    // RS2 | RS1 Codex Game Database Toggle
+    const gameToggle = createEl('div', 'codex-game-toggle');
+    gameToggle.dataset.testid = 'codex-game-toggle';
+    gameToggle.setAttribute('role', 'group');
+    gameToggle.setAttribute('aria-label', 'Codex game database');
+
+    this.gameRs2Btn = createEl('button', 'codex-game-btn is-active', 'Rogue Soul 2');
+    this.gameRs2Btn.type = 'button';
+    this.gameRs2Btn.dataset.testid = 'codex-game-rs2';
+    this.gameRs2Btn.setAttribute('aria-pressed', 'true');
+
+    this.gameRs1Btn = createEl('button', 'codex-game-btn', 'Rogue Soul 1');
+    this.gameRs1Btn.type = 'button';
+    this.gameRs1Btn.dataset.testid = 'codex-game-rs1';
+    this.gameRs1Btn.setAttribute('aria-pressed', 'false');
+
+    gameToggle.append(this.gameRs2Btn, this.gameRs1Btn);
+
     // Search Bar
     const searchWrap = createEl('div', 'codex-search-wrap');
     this.searchInput = createEl('input', 'codex-search');
@@ -383,29 +466,6 @@ export class CodexDrawer {
     this.tabsBarEl.setAttribute('role', 'tablist');
     this.tabsBarEl.setAttribute('aria-label', 'Codex categories');
 
-    for (const tab of TABS) {
-      const btn = createEl('button', 'codex-tab', tab.label);
-      btn.type = 'button';
-      btn.id = `codex-tab-${tab.id}`;
-      btn.setAttribute('role', 'tab');
-      btn.setAttribute('aria-controls', 'codex-tabpanel');
-      btn.dataset.testid = `codex-tab-${tab.id}`;
-      const isSelected = tab.id === this.activeTab;
-      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      btn.tabIndex = isSelected ? 0 : -1;
-      if (isSelected) {
-        btn.classList.add('is-active');
-      }
-
-      const handler = (): void => {
-        this.selectTab(tab.id);
-      };
-      btn.addEventListener('click', handler);
-      this.tabButtons.set(tab.id, btn);
-      this.tabClickHandlers.set(tab.id, handler);
-      this.tabsBarEl.append(btn);
-    }
-
     // Body
     this.bodyEl = createEl('div', 'codex-body');
     this.bodyEl.id = 'codex-tabpanel';
@@ -413,11 +473,17 @@ export class CodexDrawer {
     this.bodyEl.setAttribute('role', 'tabpanel');
     this.bodyEl.setAttribute('aria-labelledby', `codex-tab-${this.activeTab}`);
 
-    this.root.append(header, searchWrap, this.tabsBarEl, this.bodyEl);
+    this.root.append(header, gameToggle, searchWrap, this.tabsBarEl, this.bodyEl);
 
     // Event listeners
     this.onCloseClick = (): void => {
       this.deps.onClose();
+    };
+    this.onGameRs2Click = (): void => {
+      this.setGameMode('rs2');
+    };
+    this.onGameRs1Click = (): void => {
+      this.setGameMode('rs1');
     };
     this.onSearchInput = (): void => {
       this.searchQuery = this.searchInput.value;
@@ -445,18 +511,19 @@ export class CodexDrawer {
         return;
       }
       event.preventDefault();
-      const currentIndex = TABS.findIndex((t) => t.id === this.activeTab);
+      const tabs = this.getActiveTabList();
+      const currentIndex = tabs.findIndex((t) => t.id === this.activeTab);
       let nextIndex = currentIndex >= 0 ? currentIndex : 0;
       if (event.key === 'ArrowRight') {
-        nextIndex = (nextIndex + 1) % TABS.length;
+        nextIndex = (nextIndex + 1) % tabs.length;
       } else if (event.key === 'ArrowLeft') {
-        nextIndex = (nextIndex - 1 + TABS.length) % TABS.length;
+        nextIndex = (nextIndex - 1 + tabs.length) % tabs.length;
       } else if (event.key === 'Home') {
         nextIndex = 0;
       } else if (event.key === 'End') {
-        nextIndex = TABS.length - 1;
+        nextIndex = tabs.length - 1;
       }
-      const nextTab = TABS[nextIndex];
+      const nextTab = tabs[nextIndex];
       if (nextTab) {
         this.selectTab(nextTab.id);
         this.tabButtons.get(nextTab.id)?.focus();
@@ -464,11 +531,14 @@ export class CodexDrawer {
     };
 
     this.closeBtn.addEventListener('click', this.onCloseClick);
+    this.gameRs2Btn.addEventListener('click', this.onGameRs2Click);
+    this.gameRs1Btn.addEventListener('click', this.onGameRs1Click);
     this.searchInput.addEventListener('input', this.onSearchInput);
     this.searchInput.addEventListener('keydown', this.onSearchKeyDown);
     this.searchClearBtn.addEventListener('click', this.onSearchClearClick);
     this.tabsBarEl.addEventListener('keydown', this.onTabsKeyDown);
 
+    this.rebuildTabButtons();
     this.renderBody();
   }
 
@@ -494,6 +564,35 @@ export class CodexDrawer {
     return this.open;
   }
 
+  setGameMode(game: GameId): void {
+    if (this.gameMode === game) {
+      return;
+    }
+    this.gameMode = game;
+    const isRs1 = game === 'rs1';
+    this.gameRs1Btn.classList.toggle('is-active', isRs1);
+    this.gameRs1Btn.setAttribute('aria-pressed', String(isRs1));
+    this.gameRs2Btn.classList.toggle('is-active', !isRs1);
+    this.gameRs2Btn.setAttribute('aria-pressed', String(!isRs1));
+
+    this.searchInput.placeholder = isRs1
+      ? 'Search RS1 enemies, challenges, awards, skins, weapons, loot...'
+      : 'Search zones, enemies, upgrades, skins, secrets...';
+
+    const nextTabs = this.getActiveTabList();
+    if (!nextTabs.some((t) => t.id === this.activeTab)) {
+      this.activeTab = nextTabs[0].id;
+    }
+    this.rebuildTabButtons();
+    this.updateHeaderSyncBadge();
+    this.renderBody();
+    this.bodyEl.scrollTop = 0;
+  }
+
+  getGameMode(): GameId {
+    return this.gameMode;
+  }
+
   updateSaveSummary(summary: RogueSoul2SaveSummary | null): void {
     this.summary = summary;
     const nextSignature = computeSummarySignature(summary);
@@ -503,7 +602,27 @@ export class CodexDrawer {
     this.lastSummarySignature = nextSignature;
     this.updateHeaderSyncBadge();
 
-    if (!this.open) {
+    if (!this.open || this.gameMode !== 'rs2') {
+      this.dirty = true;
+      return;
+    }
+
+    this.dirty = false;
+    const prevScrollTop = this.bodyEl.scrollTop;
+    this.renderBody();
+    this.bodyEl.scrollTop = prevScrollTop;
+  }
+
+  updateRs1SaveSummary(summary: RogueSoul1SaveSummary | null): void {
+    this.rs1Summary = summary;
+    const nextSignature = computeRs1SummarySignature(summary);
+    if (nextSignature === this.lastRs1SummarySignature) {
+      return;
+    }
+    this.lastRs1SummarySignature = nextSignature;
+    this.updateHeaderSyncBadge();
+
+    if (!this.open || this.gameMode !== 'rs1') {
       this.dirty = true;
       return;
     }
@@ -516,11 +635,23 @@ export class CodexDrawer {
 
   destroy(): void {
     this.closeBtn.removeEventListener('click', this.onCloseClick);
+    this.gameRs2Btn.removeEventListener('click', this.onGameRs2Click);
+    this.gameRs1Btn.removeEventListener('click', this.onGameRs1Click);
     this.searchInput.removeEventListener('input', this.onSearchInput);
     this.searchInput.removeEventListener('keydown', this.onSearchKeyDown);
     this.searchClearBtn.removeEventListener('click', this.onSearchClearClick);
     this.tabsBarEl.removeEventListener('keydown', this.onTabsKeyDown);
 
+    this.clearTabButtonListeners();
+    this.jukeboxPanel.destroy();
+    this.root.remove();
+  }
+
+  private getActiveTabList(): readonly TabDefinition[] {
+    return this.gameMode === 'rs1' ? RS1_TABS : RS2_TABS;
+  }
+
+  private clearTabButtonListeners(): void {
     for (const [tabId, btn] of this.tabButtons.entries()) {
       const handler = this.tabClickHandlers.get(tabId);
       if (handler !== undefined) {
@@ -529,12 +660,45 @@ export class CodexDrawer {
     }
     this.tabButtons.clear();
     this.tabClickHandlers.clear();
-    this.jukeboxPanel.destroy();
-    this.root.remove();
+  }
+
+  private rebuildTabButtons(): void {
+    this.clearTabButtonListeners();
+    this.tabsBarEl.replaceChildren();
+
+    const tabs = this.getActiveTabList();
+    for (const tab of tabs) {
+      const btn = createEl('button', 'codex-tab', tab.label);
+      btn.type = 'button';
+      btn.id = `codex-tab-${tab.id}`;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-controls', 'codex-tabpanel');
+      btn.dataset.testid = `codex-tab-${tab.id}`;
+      const isSelected = tab.id === this.activeTab;
+      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.tabIndex = isSelected ? 0 : -1;
+      if (isSelected) {
+        btn.classList.add('is-active');
+      }
+
+      const handler = (): void => {
+        this.selectTab(tab.id);
+      };
+      btn.addEventListener('click', handler);
+      this.tabButtons.set(tab.id, btn);
+      this.tabClickHandlers.set(tab.id, handler);
+      this.tabsBarEl.append(btn);
+    }
+
+    this.bodyEl.setAttribute('aria-labelledby', `codex-tab-${this.activeTab}`);
   }
 
   private getLiveSave(): RogueSoul2SaveSummary | null {
     return this.summary !== null && this.summary.hasSaveData ? this.summary : null;
+  }
+
+  private getLiveRs1Save(): RogueSoul1SaveSummary | null {
+    return this.rs1Summary !== null && this.rs1Summary.hasSaveData ? this.rs1Summary : null;
   }
 
   private selectTab(tabId: CodexTabId): void {
@@ -564,6 +728,20 @@ export class CodexDrawer {
   }
 
   private updateHeaderSyncBadge(): void {
+    if (this.gameMode === 'rs1') {
+      const s1 = this.getLiveRs1Save();
+      if (s1 !== null) {
+        this.syncBadgeEl.textContent = `RS1 · ${s1.completionPercent}%`;
+        this.syncBadgeEl.title =
+          `Synced RS1 Save — ${s1.awardsUnlocked}/${s1.awardsTotal} awards · ` +
+          `${s1.medalsTotal}/${RS1_CODEX.meta.medalsMax} medals · Best Score ${formatNumber(s1.bestScore)}`;
+      } else {
+        this.syncBadgeEl.textContent = 'RS1 DB';
+        this.syncBadgeEl.title = 'Static reverse-engineered Rogue Soul 1 database (no active RS1 save detected)';
+      }
+      return;
+    }
+
     const s = this.getLiveSave();
     if (s !== null) {
       this.syncBadgeEl.textContent = `Save · ${s.overallProgressPercent}%`;
@@ -591,7 +769,11 @@ export class CodexDrawer {
     const fragment = document.createDocumentFragment();
 
     if (trimmed.length > 0) {
-      this.renderSearchResults(fragment, trimmed);
+      if (this.gameMode === 'rs1') {
+        this.renderRs1SearchResults(fragment, trimmed);
+      } else {
+        this.renderSearchResults(fragment, trimmed);
+      }
     } else {
       switch (this.activeTab) {
         case 'zones':
@@ -623,6 +805,21 @@ export class CodexDrawer {
           break;
         case 'secrets':
           this.renderSecretsTab(fragment);
+          break;
+        case 'rs1-enemies':
+          this.renderRs1EnemiesTab(fragment);
+          break;
+        case 'rs1-challenges':
+          this.renderRs1ChallengesTab(fragment);
+          break;
+        case 'rs1-awards':
+          this.renderRs1AwardsTab(fragment);
+          break;
+        case 'rs1-gear':
+          this.renderRs1GearTab(fragment);
+          break;
+        case 'rs1-physics':
+          this.renderRs1PhysicsTab(fragment);
           break;
         case 'compare':
           this.renderCompareTab(fragment);
@@ -773,7 +970,11 @@ export class CodexDrawer {
   }
 
   private getTabLabel(tabId: CodexTabId): string {
-    return TABS.find((t) => t.id === tabId)?.label ?? tabId;
+    return (
+      RS2_TABS.find((t) => t.id === tabId)?.label ??
+      RS1_TABS.find((t) => t.id === tabId)?.label ??
+      tabId
+    );
   }
 
   private getSearchResultDetail(result: CodexSearchResult): string | null {
@@ -1877,5 +2078,348 @@ export class CodexDrawer {
     }
 
     container.append(list);
+  }
+
+  // ==========================================================================
+  // Rogue Soul 1 Live Search & Codex Tabs
+  // ==========================================================================
+
+  private renderRs1SearchResults(container: DocumentFragment, query: string): void {
+    const activeCats = Array.from(this.selectedRs1SearchCategories);
+    const results = searchRs1Codex(query, activeCats.length > 0 ? activeCats : undefined);
+
+    const filtersRow = createEl('div', 'codex-search-filters');
+    filtersRow.dataset.testid = 'codex-rs1-search-filters';
+    filtersRow.setAttribute('role', 'group');
+    filtersRow.setAttribute('aria-label', 'Filter RS1 search results by category');
+
+    const allChip = createEl('button', 'codex-filter-chip', 'All');
+    allChip.type = 'button';
+    allChip.dataset.testid = 'codex-rs1-filter-all';
+    const isAll = this.selectedRs1SearchCategories.size === 0;
+    allChip.classList.toggle('is-active', isAll);
+    allChip.setAttribute('aria-pressed', String(isAll));
+    allChip.addEventListener('click', () => {
+      this.selectedRs1SearchCategories.clear();
+      this.renderBody();
+    });
+    filtersRow.appendChild(allChip);
+
+    for (const category of ALL_RS1_SEARCH_CATEGORIES) {
+      const catMeta = RS1_SEARCH_CATEGORY_META[category];
+      const chip = createEl('button', 'codex-filter-chip', catMeta.label);
+      chip.type = 'button';
+      chip.dataset.testid = `codex-rs1-filter-${category}`;
+      const selected = this.selectedRs1SearchCategories.has(category);
+      chip.classList.toggle('is-active', selected);
+      chip.setAttribute('aria-pressed', String(selected));
+      chip.addEventListener('click', () => {
+        if (this.selectedRs1SearchCategories.has(category)) {
+          this.selectedRs1SearchCategories.delete(category);
+        } else {
+          this.selectedRs1SearchCategories.add(category);
+        }
+        this.renderBody();
+      });
+      filtersRow.appendChild(chip);
+    }
+    container.append(filtersRow);
+
+    const meta = createEl('div', 'codex-section-meta');
+    meta.append(
+      createEl('span', undefined, `${results.length} RS1 match${results.length === 1 ? '' : 'es'} for "${query}"`),
+      createBadge('RS1 Search', results.length > 0 ? 'partial' : 'locked'),
+    );
+    container.append(meta);
+
+    if (results.length === 0) {
+      container.append(
+        createEl(
+          'div',
+          'codex-empty',
+          `No Rogue Soul 1 entries matched "${query}". Try searching for an enemy, challenge, award, skin, weapon, or treasure.`,
+        ),
+      );
+      return;
+    }
+
+    const list = createEl('div', 'codex-list');
+    for (const item of results) {
+      const catMeta = RS1_SEARCH_CATEGORY_META[item.category];
+      const card = createEl('article', 'codex-card');
+      card.append(createCardHeader(item.title, item.subtitle, createPill(catMeta.label, catMeta.variant)));
+
+      const metaRow = createEl('div', 'codex-meta');
+      const jumpBtn = createEl('button', 'btn btn-sm btn-ghost', `Open ${this.getTabLabel(catMeta.tab)}`);
+      jumpBtn.type = 'button';
+      jumpBtn.addEventListener('click', () => {
+        this.selectTab(catMeta.tab);
+      });
+      metaRow.append(jumpBtn);
+      card.append(metaRow);
+      list.append(card);
+    }
+    container.append(list);
+  }
+
+  private renderRs1EnemiesTab(container: DocumentFragment): void {
+    const live = this.getLiveRs1Save();
+    const meta = createEl('div', 'codex-section-meta');
+    meta.append(createEl('span', undefined, `${RS1_CODEX.enemies.length} Verified RS1 Enemies · Bestiary`));
+    if (live !== null) {
+      meta.append(
+        createBadge(`${formatNumber(live.totalKills)} Kills · ×${live.bestCombo}`, 'partial'),
+      );
+    }
+    container.append(meta);
+
+    const list = createEl('div', 'codex-list');
+    list.dataset.testid = 'codex-rs1-enemies';
+    for (const enemy of RS1_CODEX.enemies) {
+      const card = createEl('article', 'codex-card');
+      card.dataset.testid = `codex-rs1-enemy-${enemy.id}`;
+      card.append(
+        createCardHeader(
+          enemy.name,
+          `${enemy.as3Class} · Debuts Zone ${enemy.firstZone}`,
+          createPill(`${formatNumber(enemy.bounty)} S`, 'gold'),
+        ),
+      );
+
+      const metaRow = createEl('div', 'codex-meta');
+      metaRow.append(
+        createPill(`Zone ${enemy.firstZone}+`, 'slate'),
+        createPill(`${enemy.bounty} S Bounty`, 'gold'),
+      );
+      if (enemy.rangedImmune) {
+        metaRow.append(createPill('Ranged-Immune', 'crimson'));
+      }
+      card.append(metaRow);
+
+      const notes = createEl('div', 'codex-card-notes');
+      notes.append(
+        createLabeledLine('Counterplay', enemy.counterplay),
+        createLabeledLine('Award Link', enemy.awardUnlock),
+      );
+      card.append(notes);
+      list.append(card);
+    }
+    container.append(list);
+  }
+
+  private renderRs1ChallengesTab(container: DocumentFragment): void {
+    const live = this.getLiveRs1Save();
+    const meta = createEl('div', 'codex-section-meta');
+    meta.append(createEl('span', undefined, `${RS1_CODEX.challenges.length} RS1 Challenges · 4 Medal Tiers Each`));
+    if (live !== null) {
+      meta.append(
+        createBadge(
+          live.challengesUnlocked ? 'Unlocked' : 'Locked',
+          live.challengesUnlocked ? 'done' : 'locked',
+        ),
+      );
+    }
+    container.append(meta);
+
+    const list = createEl('div', 'codex-list');
+    list.dataset.testid = 'codex-rs1-challenges';
+    for (const ch of RS1_CODEX.challenges) {
+      const card = createEl('article', 'codex-card');
+      card.dataset.testid = `codex-rs1-challenge-${ch.id}`;
+      card.append(
+        createCardHeader(
+          `#${ch.index} ${ch.title}`,
+          `Speed: ${ch.speedSummary}`,
+          createPill(ch.hudLoadout, 'slate'),
+        ),
+      );
+      card.append(createEl('p', 'codex-card-desc', ch.description));
+
+      const tierText = ch.medalThresholds
+        .map((val, idx) => `${TROPHY_TIERS[idx] ?? `T${idx + 1}`}: ${formatNumber(val)}`)
+        .join(' · ');
+      const notes = createEl('div', 'codex-card-notes');
+      notes.append(
+        createLabeledLine('Scoring', ch.scoringRule),
+        createLabeledLine('Medal Tiers', tierText),
+      );
+      card.append(notes);
+      list.append(card);
+    }
+    container.append(list);
+  }
+
+  private renderRs1AwardsTab(container: DocumentFragment): void {
+    const live = this.getLiveRs1Save();
+    const meta = createEl('div', 'codex-section-meta');
+    meta.append(
+      createEl(
+        'span',
+        undefined,
+        `${RS1_CODEX.awardCollections.length} Collections · ${RS1_CODEX.meta.awardsTotal} Verified Awards`,
+      ),
+    );
+    if (live !== null) {
+      const state: BadgeState =
+        live.awardsUnlocked >= live.awardsTotal
+          ? 'done'
+          : live.awardsUnlocked > 0
+            ? 'partial'
+            : 'locked';
+      meta.append(createBadge(`${live.awardsUnlocked}/${live.awardsTotal} Awards · ${live.medalsTotal}/28 Medals`, state));
+    }
+    container.append(meta);
+
+    RS1_CODEX.awardCollections.forEach((col, idx) => {
+      if (idx > 0) {
+        const divider = createEl('hr', 'divider');
+        divider.style.margin = '14px 0 12px';
+        container.append(divider);
+      }
+      container.append(
+        createEl('h3', 'section-heading', `${col.title} (${col.awards.length})`),
+      );
+      const list = createEl('div', 'codex-list');
+      for (const award of col.awards) {
+        const card = createEl('article', 'codex-card');
+        card.append(
+          createCardHeader(
+            award.title,
+            `#${award.solName}`,
+            createPill(`Target: ${formatNumber(award.target)}`, 'gold'),
+          ),
+        );
+        card.append(createEl('p', 'codex-card-desc', award.description));
+        list.append(card);
+      }
+      container.append(list);
+    });
+  }
+
+  private renderRs1GearTab(container: DocumentFragment): void {
+    const live = this.getLiveRs1Save();
+    const meta = createEl('div', 'codex-section-meta');
+    meta.append(
+      createEl(
+        'span',
+        undefined,
+        `${RS1_CODEX.skins.length} Skins · ${RS1_CODEX.weapons.length} Weapons · ${RS1_CODEX.treasures.length} Treasures`,
+      ),
+    );
+    if (live !== null) {
+      meta.append(createBadge(`${live.equippedSkin} · ${live.equippedWeapon}`, 'unlocked'));
+    }
+    container.append(meta);
+
+    // Skins
+    container.append(createEl('h3', 'section-heading', 'Unlockable Skins (Completion Gates)'));
+    const skinsList = createEl('div', 'codex-list');
+    for (const skin of RS1_CODEX.skins) {
+      const isEquipped = live !== null && live.equippedSkin.toLowerCase() === skin.name.toLowerCase();
+      const isUnlocked = live !== null && live.completionPercent >= skin.unlockPercent;
+      const card = createEl('article', 'codex-card');
+      const trailing = isEquipped
+        ? createBadge('Equipped', 'done')
+        : live !== null
+          ? createBadge(
+              isUnlocked ? 'Unlocked' : `${skin.unlockPercent}% Req`,
+              isUnlocked ? 'unlocked' : 'locked',
+            )
+          : createPill(skin.unlockPercent === 0 ? 'Starter (0%)' : `${skin.unlockPercent}%`, 'gold');
+      card.append(createCardHeader(`#${skin.index + 1} ${skin.name}`, `id: ${skin.id}`, trailing));
+      skinsList.append(card);
+    }
+    container.append(skinsList);
+
+    const div1 = createEl('hr', 'divider');
+    div1.style.margin = '14px 0 12px';
+    container.append(div1);
+
+    // Weapons
+    container.append(createEl('h3', 'section-heading', 'Unlockable Weapons'));
+    const weaponsList = createEl('div', 'codex-list');
+    for (const weapon of RS1_CODEX.weapons) {
+      const isEquipped = live !== null && live.equippedWeapon.toLowerCase() === weapon.name.toLowerCase();
+      const card = createEl('article', 'codex-card');
+      const trailing = isEquipped
+        ? createBadge('Equipped', 'done')
+        : createPill(weapon.unlockAward ? `#${weapon.unlockAward}` : 'Starter', 'gold');
+      card.append(createCardHeader(weapon.name, `id: ${weapon.id}`, trailing));
+      card.append(createEl('p', 'codex-card-desc', weapon.requirement));
+      weaponsList.append(card);
+    }
+    container.append(weaponsList);
+
+    const div2 = createEl('hr', 'divider');
+    div2.style.margin = '14px 0 12px';
+    container.append(div2);
+
+    // Treasures
+    container.append(createEl('h3', 'section-heading', 'Treasure Loot Table'));
+    const lootCard = createEl('div', 'codex-card');
+    lootCard.append(
+      createTable(
+        ['Item', 'Value', 'Source / Note'],
+        RS1_CODEX.treasures.map((t) => [t.name, `${formatNumber(t.value)} S`, t.note]),
+      ),
+    );
+    container.append(lootCard);
+  }
+
+  private renderRs1PhysicsTab(container: DocumentFragment): void {
+    const p = RS1_CODEX.physics;
+    const stage = RS1_CODEX.meta.stage;
+
+    const meta = createEl('div', 'codex-section-meta');
+    meta.append(
+      createEl('span', undefined, 'AS3 Physics, Medal Thresholds & Zone Dive Curve'),
+      createBadge(`${stage.width}×${stage.height} @ ${stage.fps} FPS`, 'default'),
+    );
+    container.append(meta);
+
+    container.append(createEl('h3', 'section-heading', 'RS1 Physics & Scroll Constants'));
+    const physCard = createEl('div', 'codex-card');
+    physCard.style.marginBottom = '12px';
+    physCard.append(
+      createTable(
+        ['Constant', 'Exact Value'],
+        [
+          ['Stage & Tick Rate', `${stage.width}×${stage.height} @ ${stage.fps} FPS`],
+          ['Gravity / Ground Y', `${p.gravity} px/f² · y=${p.groundY}`],
+          ['Max Speed X / Y', `${p.maxSpeedX} / ${p.maxSpeedY} px/f`],
+          ['Scroll Start / Max', `${p.speedStart} -> ${p.maxSpeed} px/f (+${p.maxSpeedPitch}/zone)`],
+          ['Combo Formula & Window', `${p.baseKillScore} + ${p.comboStepBonus}/kill · ${p.comboWindowFrames}f`],
+          ['Death Bounds', `x < ${p.xDeath} · y > ${p.yDeath}`],
+          ['Completion Max', `${RS1_CODEX.meta.completionPointsMax} pts (${RS1_CODEX.meta.awardsTotal} Awards + ${RS1_CODEX.meta.medalsMax} Medals)`],
+        ],
+      ),
+    );
+    container.append(physCard);
+
+    container.append(createEl('h3', 'section-heading', 'Run Medal Thresholds (Awards.as)'));
+    const medalCard = createEl('div', 'codex-card');
+    medalCard.style.marginBottom = '12px';
+    medalCard.append(
+      createTable(
+        ['Tier', 'Distance Medal', 'Reward (Score) Medal'],
+        TROPHY_TIERS.map((tier, idx) => [
+          tier,
+          `${formatNumber(RS1_CODEX.medals.distance[idx] ?? 0)} m`,
+          formatNumber(RS1_CODEX.medals.reward[idx] ?? 0),
+        ]),
+      ),
+    );
+    container.append(medalCard);
+
+    container.append(createEl('h3', 'section-heading', 'Zone Dive Distance Curve (SequenceManager.as)'));
+    const diveCard = createEl('div', 'codex-card');
+    const diveRows: Array<readonly string[]> = [];
+    for (let z = 1; z <= 10; z += 1) {
+      const total = getRs1ZoneDiveDistance(z);
+      const prev = z === 1 ? 0 : getRs1ZoneDiveDistance(z - 1);
+      diveRows.push([`Zone ${z}`, `+${formatNumber(total - prev)} m`, `${formatNumber(total)} m`]);
+    }
+    diveCard.append(createTable(['Zone', 'Interval', 'Cumulative Dive'], diveRows));
+    container.append(diveCard);
   }
 }

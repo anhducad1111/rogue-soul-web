@@ -27,8 +27,17 @@ import {
   type RollingBackupSnapshot,
 } from '../core/profileManager';
 import {
+  applyRs1SavePatchToBundle,
+  buildRs1PresetSaveBundle,
+  RS1_VALID_WEAPON_IDS,
+  type Rs1CustomSavePatch,
+  type Rs1SavePresetId,
+} from '../core/rs1SaveBuilder';
+import {
   inspectRs1Saves,
   RS1_MEDALS_MAX,
+  RS1_SKIN_LABELS,
+  RS1_WEAPON_LABELS,
   type RogueSoul1SaveSummary,
 } from '../core/rs1SaveInspector';
 import {
@@ -68,6 +77,12 @@ interface AvatarStyleSpec {
 
 interface PresetDescriptor {
   readonly id: SavePresetId;
+  readonly label: string;
+  readonly detail: string;
+}
+
+interface Rs1PresetDescriptor {
+  readonly id: Rs1SavePresetId;
   readonly label: string;
   readonly detail: string;
 }
@@ -149,6 +164,29 @@ const RS2_SAVE_PRESETS: readonly PresetDescriptor[] = [
   },
 ];
 
+const RS1_SAVE_PRESETS: readonly Rs1PresetDescriptor[] = [
+  {
+    id: 'fresh',
+    label: 'Fresh Start',
+    detail: 'Clean 0% reset, Default skin & Rogue Dagger',
+  },
+  {
+    id: 'challenges',
+    label: 'Challenges Unlocked',
+    detail: 'Story complete, all 5 challenges ready',
+  },
+  {
+    id: 'collector',
+    label: 'Collector Midgame',
+    detail: 'Midgame medals, awards, Scimitar & White skin',
+  },
+  {
+    id: 'maxed100',
+    label: '100% Maxed RS1',
+    detail: '44/44 awards, 28/28 medals, all skins & weapons',
+  },
+];
+
 const NUMBER_FORMATTER = new Intl.NumberFormat('en-US');
 
 const EMPTY_READ_STORAGE: Pick<Storage, 'length' | 'key' | 'getItem'> = {
@@ -189,6 +227,13 @@ function findPresetDescriptor(id: string | undefined): PresetDescriptor | null {
     return null;
   }
   return RS2_SAVE_PRESETS.find((preset) => preset.id === id) ?? null;
+}
+
+function findRs1PresetDescriptor(id: string | undefined): Rs1PresetDescriptor | null {
+  if (!id) {
+    return null;
+  }
+  return RS1_SAVE_PRESETS.find((preset) => preset.id === id) ?? null;
 }
 
 function buildBundleReadStorage(
@@ -307,6 +352,23 @@ export class ProfilesPanel {
   private readonly survivalCheckbox: HTMLInputElement;
   private readonly skinsCheckbox: HTMLInputElement;
   private readonly sandboxApplyBtn: HTMLButtonElement;
+
+  // RS1-only tools (presets + custom patcher)
+  private readonly rs1ToolsContainerEl: HTMLDivElement;
+  private readonly rs1PresetGridEl: HTMLDivElement;
+  private readonly rs1PresetButtons: HTMLButtonElement[] = [];
+  private readonly rs1ScoreInput: HTMLInputElement;
+  private readonly rs1DistanceInput: HTMLInputElement;
+  private readonly rs1KillsInput: HTMLInputElement;
+  private readonly rs1ZoneInput: HTMLInputElement;
+  private readonly rs1ComboInput: HTMLInputElement;
+  private readonly rs1SkinSelect: HTMLSelectElement;
+  private readonly rs1WeaponSelect: HTMLSelectElement;
+  private readonly rs1ChallengesCheckbox: HTMLInputElement;
+  private readonly rs1CompletedCheckbox: HTMLInputElement;
+  private readonly rs1MedalsCheckbox: HTMLInputElement;
+  private readonly rs1AwardsCheckbox: HTMLInputElement;
+  private readonly rs1SandboxApplyBtn: HTMLButtonElement;
 
   // Rolling Backups
   private readonly backupsHeaderTitleEl: HTMLHeadingElement;
@@ -608,6 +670,139 @@ export class ProfilesPanel {
     this.rs2ToolsContainerEl.appendChild(patcherWrap);
     inspectorSection.appendChild(this.rs2ToolsContainerEl);
 
+    // RS1-only tools container (RS1 Sandbox Presets + Custom RS1 Save Patcher)
+    this.rs1ToolsContainerEl = createEl('div');
+    this.rs1ToolsContainerEl.dataset.testid = 'rs1-save-tools';
+    this.rs1ToolsContainerEl.style.display = 'flex';
+    this.rs1ToolsContainerEl.style.flexDirection = 'column';
+    this.rs1ToolsContainerEl.style.gap = '12px';
+
+    const rs1PresetsWrap = createEl('div');
+    rs1PresetsWrap.appendChild(createEl('h4', 'section-heading', 'RS1 Sandbox Presets'));
+
+    this.rs1PresetGridEl = createEl('div', 'preset-grid');
+    for (const preset of RS1_SAVE_PRESETS) {
+      const chip = createEl('button', 'preset-chip');
+      chip.type = 'button';
+      chip.dataset.testid = `rs1-preset-save-${preset.id}`;
+      chip.dataset.rs1PresetId = preset.id;
+      chip.append(
+        createEl('span', undefined, preset.label),
+        createEl('span', 'modal-subtitle', preset.detail),
+      );
+      this.rs1PresetButtons.push(chip);
+      this.rs1PresetGridEl.appendChild(chip);
+    }
+    rs1PresetsWrap.appendChild(this.rs1PresetGridEl);
+    this.rs1ToolsContainerEl.appendChild(rs1PresetsWrap);
+
+    const rs1PatcherWrap = createEl('div');
+    rs1PatcherWrap.appendChild(createEl('h4', 'section-heading', 'Custom RS1 Save Patcher'));
+    const rs1Editor = createEl('div', 'sandbox-editor');
+    rs1Editor.dataset.testid = 'rs1-sandbox-editor';
+
+    const buildRs1NumField = (
+      labelText: string,
+      testId: string,
+      step: string,
+    ): { label: HTMLLabelElement; input: HTMLInputElement } => {
+      const label = createEl('label');
+      label.style.display = 'inline-flex';
+      label.style.alignItems = 'center';
+      label.style.gap = '6px';
+      const input = createEl('input', 'sandbox-input');
+      input.type = 'number';
+      input.min = '0';
+      input.step = step;
+      input.style.minWidth = '96px';
+      input.style.width = '106px';
+      input.dataset.testid = testId;
+      label.append(createEl('span', undefined, labelText), input);
+      return { label, input };
+    };
+
+    const rs1NumRow = createEl('div', 'sandbox-row');
+    rs1NumRow.style.justifyContent = 'flex-start';
+    const scoreField = buildRs1NumField('Score', 'rs1-sandbox-score', '100');
+    const distField = buildRs1NumField('Dist (m)', 'rs1-sandbox-distance', '50');
+    const killsField = buildRs1NumField('Kills', 'rs1-sandbox-kills', '10');
+    const zoneField = buildRs1NumField('Zone', 'rs1-sandbox-zone', '1');
+    const comboField = buildRs1NumField('Combo', 'rs1-sandbox-combo', '1');
+
+    this.rs1ScoreInput = scoreField.input;
+    this.rs1DistanceInput = distField.input;
+    this.rs1KillsInput = killsField.input;
+    this.rs1ZoneInput = zoneField.input;
+    this.rs1ComboInput = comboField.input;
+    rs1NumRow.append(
+      scoreField.label,
+      distField.label,
+      killsField.label,
+      zoneField.label,
+      comboField.label,
+    );
+
+    const rs1SelectRow = createEl('div', 'sandbox-row');
+    rs1SelectRow.style.justifyContent = 'flex-start';
+
+    const skinSelectLabel = createEl('label');
+    skinSelectLabel.style.display = 'inline-flex';
+    skinSelectLabel.style.alignItems = 'center';
+    skinSelectLabel.style.gap = '6px';
+    this.rs1SkinSelect = createEl('select', 'sandbox-select');
+    this.rs1SkinSelect.dataset.testid = 'rs1-sandbox-skin';
+    RS1_SKIN_LABELS.forEach((labelText, idx) => {
+      const opt = createEl('option', undefined, labelText);
+      opt.value = String(idx);
+      this.rs1SkinSelect.appendChild(opt);
+    });
+    skinSelectLabel.append(createEl('span', undefined, 'Skin'), this.rs1SkinSelect);
+
+    const weaponSelectLabel = createEl('label');
+    weaponSelectLabel.style.display = 'inline-flex';
+    weaponSelectLabel.style.alignItems = 'center';
+    weaponSelectLabel.style.gap = '6px';
+    this.rs1WeaponSelect = createEl('select', 'sandbox-select');
+    this.rs1WeaponSelect.dataset.testid = 'rs1-sandbox-weapon';
+    for (const weaponId of RS1_VALID_WEAPON_IDS) {
+      const opt = createEl('option', undefined, RS1_WEAPON_LABELS[weaponId] ?? weaponId);
+      opt.value = weaponId;
+      this.rs1WeaponSelect.appendChild(opt);
+    }
+    weaponSelectLabel.append(createEl('span', undefined, 'Weapon'), this.rs1WeaponSelect);
+    rs1SelectRow.append(skinSelectLabel, weaponSelectLabel);
+
+    const rs1FlagsRow = createEl('div', 'sandbox-row');
+    rs1FlagsRow.style.justifyContent = 'flex-start';
+    const rs1ChalField = buildCheckbox('Unlock Challenges', 'rs1-sandbox-challenges');
+    const rs1DoneField = buildCheckbox('Mark Story Complete', 'rs1-sandbox-completed');
+    const rs1MedalsField = buildCheckbox('Max Medals (28/28)', 'rs1-sandbox-medals');
+    const rs1AwardsField = buildCheckbox('Unlock All 44 Awards', 'rs1-sandbox-awards');
+    this.rs1ChallengesCheckbox = rs1ChalField.input;
+    this.rs1CompletedCheckbox = rs1DoneField.input;
+    this.rs1MedalsCheckbox = rs1MedalsField.input;
+    this.rs1AwardsCheckbox = rs1AwardsField.input;
+    rs1FlagsRow.append(
+      rs1ChalField.field,
+      rs1DoneField.field,
+      rs1MedalsField.field,
+      rs1AwardsField.field,
+    );
+
+    const rs1ApplyRow = createEl('div', 'sandbox-row');
+    rs1ApplyRow.append(
+      createEl('span', 'modal-subtitle', 'Patches active profile RS1 .sol saves and reloads.'),
+    );
+    this.rs1SandboxApplyBtn = createEl('button', 'btn btn-sm btn-primary', 'Apply RS1 Patch');
+    this.rs1SandboxApplyBtn.type = 'button';
+    this.rs1SandboxApplyBtn.dataset.testid = 'rs1-sandbox-apply';
+    rs1ApplyRow.appendChild(this.rs1SandboxApplyBtn);
+
+    rs1Editor.append(rs1NumRow, rs1SelectRow, rs1FlagsRow, rs1ApplyRow);
+    rs1PatcherWrap.appendChild(rs1Editor);
+    this.rs1ToolsContainerEl.appendChild(rs1PatcherWrap);
+    inspectorSection.appendChild(this.rs1ToolsContainerEl);
+
     // 2b-bis. Automatic Rolling Save Backups (RS1 & RS2, Last 3)
     const backupsSection = createEl('div', 'rolling-backups-section');
     backupsSection.dataset.testid = 'rolling-backups-section';
@@ -678,6 +873,8 @@ export class ProfilesPanel {
     this.refreshBtn.addEventListener('click', this.handleRefreshClick);
     this.presetGridEl.addEventListener('click', this.handlePresetGridClick);
     this.sandboxApplyBtn.addEventListener('click', this.handleSandboxApplyClick);
+    this.rs1PresetGridEl.addEventListener('click', this.handleRs1PresetGridClick);
+    this.rs1SandboxApplyBtn.addEventListener('click', this.handleRs1SandboxApplyClick);
     this.createBackupBtn.addEventListener('click', this.handleCreateBackupClick);
     this.backupsListEl.addEventListener('click', this.handleBackupsListClick);
     this.resetBtn.addEventListener('click', this.handleResetRequestClick);
@@ -728,6 +925,8 @@ export class ProfilesPanel {
     this.refreshBtn.removeEventListener('click', this.handleRefreshClick);
     this.presetGridEl.removeEventListener('click', this.handlePresetGridClick);
     this.sandboxApplyBtn.removeEventListener('click', this.handleSandboxApplyClick);
+    this.rs1PresetGridEl.removeEventListener('click', this.handleRs1PresetGridClick);
+    this.rs1SandboxApplyBtn.removeEventListener('click', this.handleRs1SandboxApplyClick);
     this.createBackupBtn.removeEventListener('click', this.handleCreateBackupClick);
     this.backupsListEl.removeEventListener('click', this.handleBackupsListClick);
     this.resetBtn.removeEventListener('click', this.handleResetRequestClick);
@@ -767,6 +966,10 @@ export class ProfilesPanel {
     this.challengesCheckbox.checked = false;
     this.survivalCheckbox.checked = false;
     this.skinsCheckbox.checked = false;
+    this.rs1ChallengesCheckbox.checked = false;
+    this.rs1CompletedCheckbox.checked = false;
+    this.rs1MedalsCheckbox.checked = false;
+    this.rs1AwardsCheckbox.checked = false;
   }
 
   private setBusy(nextBusy: boolean): void {
@@ -789,6 +992,18 @@ export class ProfilesPanel {
     this.challengesCheckbox.disabled = nextBusy;
     this.survivalCheckbox.disabled = nextBusy;
     this.skinsCheckbox.disabled = nextBusy;
+    this.rs1ScoreInput.disabled = nextBusy;
+    this.rs1DistanceInput.disabled = nextBusy;
+    this.rs1KillsInput.disabled = nextBusy;
+    this.rs1ZoneInput.disabled = nextBusy;
+    this.rs1ComboInput.disabled = nextBusy;
+    this.rs1SkinSelect.disabled = nextBusy;
+    this.rs1WeaponSelect.disabled = nextBusy;
+    this.rs1ChallengesCheckbox.disabled = nextBusy;
+    this.rs1CompletedCheckbox.disabled = nextBusy;
+    this.rs1MedalsCheckbox.disabled = nextBusy;
+    this.rs1AwardsCheckbox.disabled = nextBusy;
+    this.rs1SandboxApplyBtn.disabled = nextBusy;
     this.resetBtn.disabled = nextBusy;
     this.createBackupBtn.disabled = nextBusy;
     this.resetConfirmCancelBtn.disabled = nextBusy;
@@ -799,6 +1014,10 @@ export class ProfilesPanel {
     }
 
     for (const presetBtn of this.presetButtons) {
+      presetBtn.disabled = nextBusy;
+    }
+
+    for (const presetBtn of this.rs1PresetButtons) {
       presetBtn.disabled = nextBusy;
     }
 
@@ -1027,6 +1246,7 @@ export class ProfilesPanel {
   private renderActiveGameInspector(activeGame: GameId): void {
     this.inspectorHeadingEl.textContent = `Live Save Telemetry — ${getGameTitle(activeGame)}`;
     this.rs2ToolsContainerEl.hidden = activeGame !== 'rs2';
+    this.rs1ToolsContainerEl.hidden = activeGame !== 'rs1';
 
     if (activeGame === 'rs2') {
       const summary = this.inspectLiveRs2();
@@ -1035,6 +1255,19 @@ export class ProfilesPanel {
       this.renderRs2Metrics(summary);
     } else {
       const summary = this.inspectLiveRs1();
+      this.rs1ScoreInput.value = String(summary.bestScore);
+      this.rs1DistanceInput.value = String(summary.bestDistance);
+      this.rs1KillsInput.value = String(summary.totalKills);
+      this.rs1ZoneInput.value = String(summary.bestZone);
+      this.rs1ComboInput.value = String(summary.bestCombo);
+      const skinIdx = RS1_SKIN_LABELS.findIndex(
+        (lbl) => lbl.toLowerCase() === summary.equippedSkin.toLowerCase(),
+      );
+      this.rs1SkinSelect.value = String(skinIdx >= 0 ? skinIdx : 0);
+      const weaponMatch = RS1_VALID_WEAPON_IDS.find(
+        (id) => (RS1_WEAPON_LABELS[id] ?? id).toLowerCase() === summary.equippedWeapon.toLowerCase(),
+      );
+      this.rs1WeaponSelect.value = weaponMatch ?? 'daggerRogue';
       this.renderRs1Metrics(summary);
     }
     this.renderRollingBackups(activeGame);
@@ -1851,6 +2084,157 @@ export class ProfilesPanel {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to apply custom save patch';
       this.deps.onToast(`Custom patch failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private readonly handleRs1PresetGridClick = (event: MouseEvent): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const button = target.closest('button[data-rs1-preset-id]');
+    if (!(button instanceof HTMLButtonElement) || button.disabled) {
+      return;
+    }
+    const preset = findRs1PresetDescriptor(button.dataset.rs1PresetId);
+    if (!preset) {
+      return;
+    }
+    void this.executeApplyRs1Preset(preset);
+  };
+
+  private async executeApplyRs1Preset(preset: Rs1PresetDescriptor): Promise<void> {
+    if (
+      this.deps.requestConfirm &&
+      (preset.id === 'fresh' || preset.id === 'maxed100')
+    ) {
+      const approved = await this.deps.requestConfirm({
+        title: `Apply RS1 "${preset.label}" Preset?`,
+        message:
+          preset.id === 'fresh'
+            ? 'This will overwrite your active profile Rogue Soul 1 save with a clean 0% reset and reload the game. An automatic rolling backup will be saved first.'
+            : 'This will overwrite your active profile Rogue Soul 1 save with 44/44 awards, 28/28 medals, and all skins & weapons, then reload. An automatic rolling backup will be saved first.',
+        confirmLabel: `Apply ${preset.label}`,
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (!approved || this.destroyed || this.busy) {
+        return;
+      }
+    }
+
+    this.setBusy(true);
+    try {
+      this.hideConfirmBars();
+      const bundle = buildRs1PresetSaveBundle(preset.id);
+      this.deps.profileManager.applyBundleToActiveProfile('rs1', bundle, `Before ${preset.label}`);
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onGameReloadRequired();
+      const updated = this.inspectLiveRs1();
+      this.deps.onToast(
+        `Applied RS1 "${preset.label}" preset (${updated.completionPercent}%). Reloaded.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to apply RS1 save preset';
+      this.deps.onToast(`RS1 preset failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private readonly handleRs1SandboxApplyClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const patch: Rs1CustomSavePatch = {};
+
+    const parseNonNeg = (input: HTMLInputElement, label: string): number | null | 'error' => {
+      const raw = input.value.trim();
+      if (raw.length === 0) {
+        return null;
+      }
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        this.deps.onToast(`${label} must be a non-negative number.`, 'error');
+        return 'error';
+      }
+      return Math.floor(parsed);
+    };
+
+    const score = parseNonNeg(this.rs1ScoreInput, 'Best Score');
+    if (score === 'error') return;
+    if (score !== null) patch.bestScore = score;
+
+    const dist = parseNonNeg(this.rs1DistanceInput, 'Best Distance');
+    if (dist === 'error') return;
+    if (dist !== null) patch.bestDistance = dist;
+
+    const kills = parseNonNeg(this.rs1KillsInput, 'Total Kills');
+    if (kills === 'error') return;
+    if (kills !== null) patch.totalKills = kills;
+
+    const zone = parseNonNeg(this.rs1ZoneInput, 'Best Zone');
+    if (zone === 'error') return;
+    if (zone !== null) patch.bestZone = zone;
+
+    const combo = parseNonNeg(this.rs1ComboInput, 'Best Combo');
+    if (combo === 'error') return;
+    if (combo !== null) patch.bestCombo = combo;
+
+    patch.equippedSkin = Number(this.rs1SkinSelect.value);
+    patch.equippedWeapon = this.rs1WeaponSelect.value;
+
+    if (this.rs1ChallengesCheckbox.checked) {
+      patch.unlockChallenges = true;
+    }
+    if (this.rs1CompletedCheckbox.checked) {
+      patch.markGameCompleted = true;
+    }
+    if (this.rs1MedalsCheckbox.checked) {
+      patch.maxMedals = true;
+    }
+    if (this.rs1AwardsCheckbox.checked) {
+      patch.unlockAllAwards = true;
+    }
+
+    void this.executeCustomRs1Patch(patch);
+  };
+
+  private async executeCustomRs1Patch(patch: Rs1CustomSavePatch): Promise<void> {
+    this.setBusy(true);
+    try {
+      this.hideConfirmBars();
+      const liveBundle = exportRuffleSaveBundle(
+        getSafeReadStorage(),
+        this.deps.rs1SwfPath,
+        'rs1',
+      );
+      const patched = applyRs1SavePatchToBundle(liveBundle, patch);
+      this.deps.profileManager.applyBundleToActiveProfile('rs1', patched, 'Before Custom Patch');
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onGameReloadRequired();
+      const updated = this.inspectLiveRs1();
+      this.deps.onToast(
+        `Applied custom RS1 patch (${updated.completionPercent}% · ${formatNumber(updated.bestScore)} score). Reloaded.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to apply RS1 save patch';
+      this.deps.onToast(`RS1 custom patch failed: ${message}`, 'error');
     } finally {
       if (!this.destroyed) {
         this.setBusy(false);

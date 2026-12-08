@@ -36,7 +36,7 @@ import {
   type PlayerProfileRecord,
   type VisualFilterPreset,
 } from './core/profileManager';
-import { inspectRs1Saves } from './core/rs1SaveInspector';
+import { inspectRs1Saves, type RogueSoul1SaveSummary } from './core/rs1SaveInspector';
 import { buildPresetSaveBundle } from './core/saveBuilder';
 import {
   deriveDefaultStoragePrefix,
@@ -282,6 +282,7 @@ function bootstrap(): void {
   let codexDrawer: CodexDrawer | null = null;
   let codexDrawerPromise: Promise<CodexDrawer | null> | null = null;
   let latestSaveSummary: RogueSoul2SaveSummary | null = null;
+  let latestRs1SaveSummary: RogueSoul1SaveSummary | null = null;
   let touchOverlay!: TouchOverlay;
 
   let codexPollTimerId: number | null = null;
@@ -571,15 +572,21 @@ function bootstrap(): void {
     appShell.setTouchButtonActive(visible);
   };
 
-  const refreshPlayTelemetry = (rs2Summary?: RogueSoul2SaveSummary): void => {
+  const refreshPlayTelemetry = (
+    rs2Summary?: RogueSoul2SaveSummary,
+    rs1Summary?: RogueSoul1SaveSummary,
+  ): void => {
     const liveStorage = getSafeLocalStorage() ?? EMPTY_STORAGE;
     const profile = profileManager.getActiveProfile();
 
     if (activeGame === 'rs1') {
-      const rs1 = inspectRs1Saves(liveStorage, {
-        swfPathMatch: RS1_SWF_PATHNAME,
-        fallbackPrefix: rs1Prefix,
-      });
+      const rs1 =
+        rs1Summary ??
+        inspectRs1Saves(liveStorage, {
+          swfPathMatch: RS1_SWF_PATHNAME,
+          fallbackPrefix: rs1Prefix,
+        });
+      latestRs1SaveSummary = rs1;
       const info: PlayTelemetryInfo = {
         profileName: profile.name,
         avatar: profile.avatar,
@@ -594,11 +601,11 @@ function bootstrap(): void {
 
     const rs2 =
       rs2Summary ??
-      latestSaveSummary ??
       inspectRuffleSaves(liveStorage, {
         swfPathMatch: RS2_SWF_PATHNAME,
         fallbackPrefix: rs2Prefix,
       });
+    latestSaveSummary = rs2;
     const info: PlayTelemetryInfo = {
       profileName: profile.name,
       avatar: profile.avatar,
@@ -621,9 +628,15 @@ function bootstrap(): void {
       swfPathMatch: RS2_SWF_PATHNAME,
       fallbackPrefix: rs2Prefix,
     });
+    const rs1Summary = inspectRs1Saves(liveStorage, {
+      swfPathMatch: RS1_SWF_PATHNAME,
+      fallbackPrefix: rs1Prefix,
+    });
     latestSaveSummary = summary;
+    latestRs1SaveSummary = rs1Summary;
     codexDrawer?.updateSaveSummary(summary);
-    refreshPlayTelemetry(summary);
+    codexDrawer?.updateRs1SaveSummary(rs1Summary);
+    refreshPlayTelemetry(summary, rs1Summary);
     return summary;
   };
 
@@ -688,6 +701,10 @@ function bootstrap(): void {
         if (latestSaveSummary !== null) {
           drawer.updateSaveSummary(latestSaveSummary);
         }
+        if (latestRs1SaveSummary !== null) {
+          drawer.updateRs1SaveSummary(latestRs1SaveSummary);
+        }
+        drawer.setGameMode(activeGame);
         drawer.setOpen(appShell.isHubOpen() && appShell.getActiveHubTab() === 'codex');
         return drawer;
       })
@@ -836,6 +853,7 @@ function bootstrap(): void {
 
     syncActiveGameTheme(targetGame);
     speedrunOverlay.setGame(targetGame);
+    codexDrawer?.setGameMode(targetGame);
     applyTrainerState(createDefaultTrainerState(targetGame, widescreenEnabled));
     profilesPanel.refresh();
     refreshPlayTelemetry();
@@ -916,6 +934,7 @@ function bootstrap(): void {
       } catch {
         // Ignore storage write failures.
       }
+      refreshSaveSummary();
       profilesPanel.refresh();
       appShell.showToast(
         'Rogue Soul 1: 100% Unlocked (44 Awards + 7 Platinum Medals)',

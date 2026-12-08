@@ -4887,3 +4887,72 @@ kbd {
     width: 100%;
   }
 }
+
+/* ============================================================================
+ * Round 8: Codex RS2/RS1 Game Toggle & RS1 Sandbox Select Controls
+ * ============================================================================ */
+
+.codex-game-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 8px 0 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(8, 10, 16, 0.85);
+}
+
+.codex-game-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.codex-game-btn:hover {
+  background: rgba(27, 33, 48, 0.72);
+  color: var(--text-primary);
+}
+
+.codex-game-btn:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.codex-game-btn.is-active,
+.codex-game-btn[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--game-accent-soft) 0%, rgba(18, 22, 34, 0.86) 100%);
+  border-color: var(--border-strong);
+  color: var(--accent-gold-bright);
+}
+
+.sandbox-select {
+  height: 32px;
+  min-width: 126px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.sandbox-select:focus {
+  outline: none;
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 3px rgba(226, 179, 104, 0.14);
+}
