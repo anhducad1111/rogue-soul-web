@@ -11,6 +11,8 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import './styles/speedrun.css';
+
 import type { GameId } from '../core/solCodec';
 import {
   formatSpeedrunTime,

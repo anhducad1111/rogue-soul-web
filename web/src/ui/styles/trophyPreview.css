@@ -1,0 +1,158 @@
+/**
+ * Lazy-Loaded Stylesheet — Completion Trophy Card Preview & Clipboard Modal
+ *
+ * Author: Duke Nguyen <duc.nguyen@onethesis.com>
+ */
+
+.trophy-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(5, 7, 11, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.trophy-preview-backdrop.is-open {
+  opacity: 1;
+}
+
+.trophy-preview-dialog {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: min(88vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-medium);
+  background: linear-gradient(180deg, #181e2c 0%, #0f131d 100%);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+
+.trophy-preview-dialog::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--game-accent), var(--accent-gold-bright), transparent);
+}
+
+.trophy-preview-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.trophy-preview-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--accent-gold-bright);
+}
+
+.trophy-preview-sub {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.trophy-preview-frame {
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 8, 13, 0.85);
+  overflow: auto;
+  min-height: 0;
+}
+
+.trophy-preview-img {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(226, 179, 104, 0.42);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+
+.trophy-preview-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(8, 10, 16, 0.78);
+  flex-shrink: 0;
+}
+
+.app-shell[data-active-game='rs1'] .trophy-preview-dialog {
+  border-color: rgba(129, 140, 248, 0.5);
+}
+
+.app-shell[data-active-game='rs1'] .trophy-preview-img {
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.app-shell[data-contrast='high'] .trophy-preview-dialog {
+  background: #05070c;
+  border-width: 1.5px;
+  border-color: #fde047;
+  opacity: 1;
+}
+
+.app-shell[data-contrast='high'] :is(.trophy-preview-footer, .trophy-preview-frame) {
+  background: #05070c;
+}
+
+.app-shell[data-contrast='high'] .trophy-preview-img {
+  border-color: #fde047;
+}
+
+@media (max-width: 560px) {
+  .trophy-preview-backdrop {
+    padding: 10px;
+  }
+
+  .trophy-preview-header,
+  .trophy-preview-frame,
+  .trophy-preview-footer {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .trophy-preview-title {
+    font-size: 14px;
+  }
+
+  .trophy-preview-footer {
+    flex-wrap: wrap;
+    justify-content: stretch;
+  }
+
+  .trophy-preview-footer .btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trophy-preview-backdrop {
+    transition: none;
+  }
+}

@@ -47,23 +47,14 @@ import {
 import { formatPlayTelemetry } from './core/saveTelemetry';
 import type { StorageLike } from './core/slotManager';
 import type { GameId } from './core/solCodec';
-import { SpeedrunTimer, type SpeedrunExportPayload } from './core/speedrunTimer';
-import type { TrainerLoadout } from './core/trainerPresets';
-import {
-  createDefaultTrainerState,
-  parseTrainerStateJson,
-  TRAINER_DEFAULT_FPS,
-  TRAINER_DEFAULT_SCROLL_TEMPO,
-  TRAINER_STANDARD_VIEW_WIDTH,
-  TRAINER_WIDESCREEN_VIEW_WIDTH,
-  type TrainerState,
-} from './core/trainerState';
+import type { SpeedrunExportPayload, SpeedrunTimer } from './core/speedrunTimer';
 import { GamepadController } from './runtime/gamepadController';
 import {
   isSyntheticKeyEvent,
   RogueSoulRuntime,
   type RuffleQuality,
 } from './runtime/rufflePlayer';
+import { TrainerController } from './runtime/trainerController';
 import { AmbientVfxLayer } from './ui/ambientVfx';
 import {
   AppShell,
@@ -76,9 +67,9 @@ import type { ControlsModal } from './ui/controlsModal';
 import { InputOverlay } from './ui/inputOverlay';
 import { PerfOverlay } from './ui/perfOverlay';
 import type { ProfilesPanel } from './ui/profilesPanel';
-import { ShortcutSheet } from './ui/shortcutSheet';
-import { SpeedrunOverlay } from './ui/speedrunOverlay';
-import { TouchOverlay } from './ui/touchOverlay';
+import type { ShortcutSheet } from './ui/shortcutSheet';
+import type { SpeedrunOverlay } from './ui/speedrunOverlay';
+import type { TouchOverlay } from './ui/touchOverlay';
 import type { TrainerPanel } from './ui/trainerPanel';
 import { UiSfxEngine } from './ui/uiSfx';
 
@@ -86,10 +77,6 @@ const RS1_SWF_PATHNAME = resolveGameSwfPathname('rs1', window.location.href);
 const RS2_SWF_PATHNAME = resolveGameSwfPathname('rs2', window.location.href);
 
 const CODEX_SAVE_POLL_INTERVAL_MS = 10_000;
-const TRAINER_BACKOFF_SCHEDULE_MS: readonly number[] = [
-  250, 250, 500, 500, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000,
-  1000,
-];
 const RESIZE_DEBOUNCE_MS = 120;
 
 const LEGACY_SW_CACHE_NAMES: ReadonlySet<string> = new Set([
@@ -170,16 +157,6 @@ function resolveProfileWidescreen(profile: PlayerProfileRecord): boolean {
     : true;
 }
 
-function hasActiveCheats(state: TrainerState): boolean {
-  return (
-    state.godMode ||
-    state.infiniteAmmo ||
-    state.infiniteStamina ||
-    Math.abs(state.scrollTempo - TRAINER_DEFAULT_SCROLL_TEMPO) > 0.001 ||
-    state.fps !== TRAINER_DEFAULT_FPS
-  );
-}
-
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
@@ -232,11 +209,6 @@ function bootstrap(): void {
   let inputDisplayEnabled: boolean = initialProfile.preferences.inputDisplay;
   let uiSfxEnabled: boolean = initialProfile.preferences.uiSfx;
   let gamepadDeadzone: number = clampGamepadDeadzone(initialProfile.preferences.gamepadDeadzone);
-  let trainerState: TrainerState = createDefaultTrainerState(activeGame, widescreenEnabled);
-  const speedrunTimer = new SpeedrunTimer({
-    initialGame: activeGame,
-    storage,
-  });
 
   const remapper = new KeyRemapper('arrows');
   const applyKeybindsFromProfile = (profile: PlayerProfileRecord): void => {
@@ -263,15 +235,21 @@ function bootstrap(): void {
 
   // Runtime & UI component references
   let runtime!: RogueSoulRuntime;
+  let trainerController!: TrainerController;
   let gamepadController!: GamepadController;
   let appShell!: AppShell;
   let ambientVfx!: AmbientVfxLayer;
   let inputOverlay!: InputOverlay;
   let perfOverlay!: PerfOverlay;
-  let speedrunOverlay!: SpeedrunOverlay;
-  let shortcutSheet!: ShortcutSheet;
   let uiSfx!: UiSfxEngine;
   let closeTrophyPreview: (() => void) | null = null;
+  let speedrunTimer: SpeedrunTimer | null = null;
+  let speedrunOverlay: SpeedrunOverlay | null = null;
+  let speedrunOverlayPromise: Promise<SpeedrunOverlay | null> | null = null;
+  let shortcutSheet: ShortcutSheet | null = null;
+  let shortcutSheetPromise: Promise<ShortcutSheet | null> | null = null;
+  let touchOverlay: TouchOverlay | null = null;
+  let touchOverlayPromise: Promise<TouchOverlay | null> | null = null;
   let trainerPanel: TrainerPanel | null = null;
   let trainerPanelPromise: Promise<TrainerPanel | null> | null = null;
   let profilesPanel: ProfilesPanel | null = null;
@@ -282,11 +260,8 @@ function bootstrap(): void {
   let codexDrawerPromise: Promise<CodexDrawer | null> | null = null;
   let latestSaveSummary: RogueSoul2SaveSummary | null = null;
   let latestRs1SaveSummary: RogueSoul1SaveSummary | null = null;
-  let touchOverlay!: TouchOverlay;
 
   let codexPollTimerId: number | null = null;
-  let trainerPollTimerId: number | null = null;
-  let trainerPollToken = 0;
   let loadGeneration = 0;
   let resizeTimerId: number | null = null;
   let mutedForJukebox = false;
@@ -314,7 +289,7 @@ function bootstrap(): void {
   const releaseAllSyntheticInputs = (): void => {
     releaseAllKeyboardSyntheticKeys();
     gamepadController.releaseAllActions();
-    touchOverlay.releaseAll();
+    touchOverlay?.releaseAll();
     inputOverlay?.clearAll();
   };
 
@@ -323,114 +298,180 @@ function bootstrap(): void {
     appShell.isHubOpen() &&
     appShell.getActiveHubTab() === 'controls' &&
     !appShell.isConfirmOpen() &&
-    !shortcutSheet.isOpen() &&
+    shortcutSheet?.isOpen() !== true &&
     closeTrophyPreview === null;
 
-  const cancelTrainerPolling = (): void => {
-    trainerPollToken += 1;
-    if (trainerPollTimerId !== null) {
-      window.clearTimeout(trainerPollTimerId);
-      trainerPollTimerId = null;
+  const ensureTouchOverlayLoaded = (): Promise<TouchOverlay | null> => {
+    if (touchOverlay !== null) {
+      return Promise.resolve(touchOverlay);
     }
-  };
-
-  const applyTrainerState = (next: TrainerState): void => {
-    trainerState = next;
-    trainerPanel?.updateState(trainerState);
-    const cheatsActive = hasActiveCheats(trainerState);
-    appShell.setCheatIndicator(cheatsActive);
-    appShell.setTrainerPillState({
-      visible:
-        cheatsActive ||
-        Math.abs(next.scrollTempo - TRAINER_DEFAULT_SCROLL_TEMPO) >= 0.025 ||
-        next.fps !== TRAINER_DEFAULT_FPS,
-      godMode: next.godMode,
-      infiniteAmmo: next.infiniteAmmo,
-      infiniteStamina: next.infiniteStamina,
-      scrollTempo: next.scrollTempo,
-      fps: next.fps,
-    });
-    appShell.setWidescreenDisplay(trainerState.widescreen, trainerState.viewWidth);
-  };
-
-  const refreshTrainerState = (): boolean => {
-    const raw = runtime.callTrainer('getState');
-    if (raw === null) {
-      return false;
+    if (tornDown) {
+      return Promise.resolve(null);
     }
-    const parsed = parseTrainerStateJson(raw, {
-      ...trainerState,
-      game: activeGame,
-      connected: true,
-    });
-    applyTrainerState(parsed);
-    return true;
-  };
-
-  const tryConnectTrainerBridge = (): boolean => {
-    if (!runtime.hasTrainerBridge()) {
-      return false;
+    if (touchOverlayPromise !== null) {
+      return touchOverlayPromise;
     }
 
-    const raw = runtime.callTrainer('getState');
-    if (raw === null) {
-      return false;
-    }
+    touchOverlayPromise = import('./ui/touchOverlay')
+      .then(({ TouchOverlay: TouchOverlayCtor }) => {
+        if (tornDown) {
+          return null;
+        }
+        const overlay = new TouchOverlayCtor({
+          onActionChange: (action: GameAction, pressed: boolean) => {
+            if (
+              pressed &&
+              (appShell.isHubOpen() ||
+                appShell.isConfirmOpen() ||
+                shortcutSheet?.isOpen() === true ||
+                closeTrophyPreview !== null ||
+                controlsModal?.isOpen() === true)
+            ) {
+              return;
+            }
+            inputOverlay.setActionActive(action, pressed, 'touch');
+            const target = getTargetKeyForGame(activeGame, action);
+            runtime.dispatchSyntheticKey(
+              pressed ? 'keydown' : 'keyup',
+              target.flashKeyCode,
+              target.flashCode,
+              target.flashKey,
+            );
+          },
+        });
+        touchOverlay = overlay;
+        appShell.attachTouchOverlay(overlay.getElement());
+        return overlay;
+      })
+      .catch(() => {
+        touchOverlayPromise = null;
+        if (!tornDown) {
+          appShell.showToast('Failed to load Touch controls overlay.', 'error');
+        }
+        return null;
+      });
 
-    const activeProfile = profileManager.getActiveProfile();
-    const desiredWidescreen = resolveProfileWidescreen(activeProfile);
-    widescreenEnabled = desiredWidescreen;
-
-    const afterWidescreenRaw = runtime.callTrainer('setWidescreen', desiredWidescreen);
-    const parsed = parseTrainerStateJson(afterWidescreenRaw ?? raw, {
-      ...trainerState,
-      game: activeGame,
-      widescreen: desiredWidescreen,
-      connected: true,
-    });
-    applyTrainerState(parsed);
-    cancelTrainerPolling();
-    return true;
-  };
-
-  const startTrainerBridgeHandshake = (): void => {
-    cancelTrainerPolling();
-    const token = trainerPollToken;
-    let attemptIndex = 0;
-
-    const pollOnce = (): void => {
-      trainerPollTimerId = null;
-      if (tornDown || token !== trainerPollToken) {
-        return;
-      }
-
-      if (tryConnectTrainerBridge()) {
-        return;
-      }
-
-      if (attemptIndex < TRAINER_BACKOFF_SCHEDULE_MS.length) {
-        const delayMs = TRAINER_BACKOFF_SCHEDULE_MS[attemptIndex];
-        attemptIndex += 1;
-        trainerPollTimerId = window.setTimeout(pollOnce, delayMs);
-      }
-    };
-
-    pollOnce();
-  };
-
-  const probeTrainerBridgeIfDisconnected = (): void => {
-    if (trainerState.connected || !runtime.isMounted()) {
-      return;
-    }
-    if (!tryConnectTrainerBridge() && trainerPollTimerId === null) {
-      startTrainerBridgeHandshake();
-    }
+    return touchOverlayPromise;
   };
 
   const setTouchOverlayVisible = (visible: boolean): void => {
-    touchOverlay.setVisible(visible);
-    appShell.setTouchButtonActive(visible);
-    inputOverlay.setTouchPadActive(visible);
+    if (!visible) {
+      touchOverlay?.setVisible(false);
+      appShell.setTouchButtonActive(false);
+      inputOverlay.setTouchPadActive(false);
+      return;
+    }
+    if (touchOverlay !== null) {
+      touchOverlay.setVisible(true);
+      appShell.setTouchButtonActive(true);
+      inputOverlay.setTouchPadActive(true);
+      return;
+    }
+    void ensureTouchOverlayLoaded().then((overlay) => {
+      if (!overlay || tornDown) {
+        return;
+      }
+      overlay.setVisible(true);
+      appShell.setTouchButtonActive(true);
+      inputOverlay.setTouchPadActive(true);
+    });
+  };
+
+  const ensureShortcutSheetLoaded = (): Promise<ShortcutSheet | null> => {
+    if (shortcutSheet !== null) {
+      return Promise.resolve(shortcutSheet);
+    }
+    if (tornDown) {
+      return Promise.resolve(null);
+    }
+    if (shortcutSheetPromise !== null) {
+      return shortcutSheetPromise;
+    }
+
+    shortcutSheetPromise = import('./ui/shortcutSheet')
+      .then(({ ShortcutSheet: ShortcutSheetCtor }) => {
+        if (tornDown) {
+          return null;
+        }
+        const sheet = new ShortcutSheetCtor({
+          bindings: remapper.getAllBindings(),
+          onClose: () => {
+            if (
+              !tornDown &&
+              !appShell.isHubOpen() &&
+              !appShell.isConfirmOpen() &&
+              closeTrophyPreview === null
+            ) {
+              runtime.focus();
+              gamepadController.startPolling();
+            }
+          },
+        });
+        shortcutSheet = sheet;
+        appShell.attachShortcutSheet(sheet.getElement());
+        return sheet;
+      })
+      .catch(() => {
+        shortcutSheetPromise = null;
+        if (!tornDown) {
+          appShell.showToast('Failed to load Keyboard Shortcuts sheet.', 'error');
+        }
+        return null;
+      });
+
+    return shortcutSheetPromise;
+  };
+
+  const ensureSpeedrunOverlayLoaded = (): Promise<SpeedrunOverlay | null> => {
+    if (speedrunOverlay !== null) {
+      return Promise.resolve(speedrunOverlay);
+    }
+    if (tornDown) {
+      return Promise.resolve(null);
+    }
+    if (speedrunOverlayPromise !== null) {
+      return speedrunOverlayPromise;
+    }
+
+    speedrunOverlayPromise = Promise.all([
+      import('./core/speedrunTimer'),
+      import('./ui/speedrunOverlay'),
+    ])
+      .then(([{ SpeedrunTimer: SpeedrunTimerCtor }, { SpeedrunOverlay: SpeedrunOverlayCtor }]) => {
+        if (tornDown) {
+          return null;
+        }
+        const timer = new SpeedrunTimerCtor({
+          initialGame: activeGame,
+          storage,
+        });
+        speedrunTimer = timer;
+        const overlay = new SpeedrunOverlayCtor({
+          timer,
+          onVisibilityChange: (visible: boolean) => {
+            appShell.setSpeedrunButtonActive(visible);
+          },
+          onToast: (message: string, variant?: ToastVariant) => {
+            if (message.startsWith('New Personal Best!')) {
+              uiSfx.playPbFanfare();
+            }
+            handleToast(message, variant);
+          },
+          requestConfirm: confirmWithFocusRecovery,
+        });
+        speedrunOverlay = overlay;
+        appShell.attachSpeedrunOverlay(overlay.getElement());
+        return overlay;
+      })
+      .catch(() => {
+        speedrunOverlayPromise = null;
+        if (!tornDown) {
+          appShell.showToast('Failed to load Speedrun Split Timer HUD.', 'error');
+        }
+        return null;
+      });
+
+    return speedrunOverlayPromise;
   };
 
   const refreshPlayTelemetry = (
@@ -569,11 +610,15 @@ function bootstrap(): void {
         const loadoutStore = new TrainerLoadoutStoreCtor(storage);
 
         const panel = new TrainerPanelCtor({
-          onCommand: handleTrainerCommand,
-          onUnlockAll: handleUnlockAll,
+          onCommand: (action, arg) => {
+            trainerController.executeCommand(action, arg);
+          },
+          onUnlockAll: () => trainerController.unlockAll(),
           requestConfirm: confirmWithFocusRecovery,
           loadoutStore,
-          onApplyLoadout: handleApplyTrainerLoadout,
+          onApplyLoadout: (loadout) => {
+            trainerController.applyLoadout(loadout);
+          },
           onLoadoutSaved: (loadout) => {
             appShell.showToast(`Saved trainer loadout: ${loadout.name}`, 'success');
           },
@@ -584,7 +629,7 @@ function bootstrap(): void {
 
         trainerPanel = panel;
         appShell.attachTrainerPanel(panel.getElement());
-        panel.updateState(trainerState);
+        panel.updateState(trainerController.getState());
         return panel;
       })
       .catch(() => {
@@ -659,7 +704,7 @@ function bootstrap(): void {
             controlsModal?.refresh();
             const switchedBindings = remapper.getAllBindings();
             inputOverlay.setBindings(switchedBindings);
-            shortcutSheet.setBindings(switchedBindings);
+            shortcutSheet?.setBindings(switchedBindings);
 
             widescreenEnabled = resolveProfileWidescreen(profile);
             appShell.setWidescreenDisplay(widescreenEnabled);
@@ -752,7 +797,7 @@ function bootstrap(): void {
             releaseAllKeyboardSyntheticKeys();
             const updatedBindings = remapper.getAllBindings();
             inputOverlay.setBindings(updatedBindings);
-            shortcutSheet.setBindings(updatedBindings);
+            shortcutSheet?.setBindings(updatedBindings);
             const serialized = remapper.serialize();
             const liveStorage = getSafeLocalStorage();
             if (liveStorage) {
@@ -919,12 +964,12 @@ function bootstrap(): void {
         refreshPlayTelemetry();
       }
       if (tab === 'trainer') {
-        probeTrainerBridgeIfDisconnected();
+        trainerController.probeIfDisconnected();
         if (trainerPanel === null) {
           void ensureTrainerPanelLoaded();
         }
       }
-      refreshTrainerState();
+      trainerController.refreshState();
 
       if (tab === 'profiles') {
         if (profilesPanel !== null) {
@@ -958,7 +1003,7 @@ function bootstrap(): void {
   const mountGame = async (statusMessage: string): Promise<void> => {
     const generation = ++loadGeneration;
     releaseAllSyntheticInputs();
-    cancelTrainerPolling();
+    trainerController.cancelPolling();
     appShell.setLoading(true, statusMessage);
     try {
       await runtime.mount();
@@ -976,8 +1021,7 @@ function bootstrap(): void {
   const reloadGame = async (statusMessage: string): Promise<void> => {
     const generation = ++loadGeneration;
     releaseAllSyntheticInputs();
-    cancelTrainerPolling();
-    applyTrainerState(createDefaultTrainerState(activeGame, widescreenEnabled));
+    trainerController.resetForGame(activeGame, widescreenEnabled);
     appShell.setLoading(true, statusMessage);
     try {
       await runtime.reload();
@@ -1005,7 +1049,7 @@ function bootstrap(): void {
 
     const generation = ++loadGeneration;
     releaseAllSyntheticInputs();
-    cancelTrainerPolling();
+    trainerController.cancelPolling();
 
     try {
       profileManager.syncLiveToActiveProfile(activeGame);
@@ -1025,9 +1069,9 @@ function bootstrap(): void {
     widescreenEnabled = resolveProfileWidescreen(currentProfile);
 
     syncActiveGameTheme(targetGame);
-    speedrunOverlay.setGame(targetGame);
+    speedrunOverlay?.setGame(targetGame);
     codexDrawer?.setGameMode(targetGame);
-    applyTrainerState(createDefaultTrainerState(targetGame, widescreenEnabled));
+    trainerController.resetForGame(targetGame, widescreenEnabled);
     profilesPanel?.refresh();
     refreshPlayTelemetry();
 
@@ -1052,132 +1096,6 @@ function bootstrap(): void {
       }
       // Error UI and toast notification are handled by runtime.onError.
     }
-  };
-
-  const handleApplyTrainerLoadout = (loadout: TrainerLoadout): void => {
-    probeTrainerBridgeIfDisconnected();
-    const { settings } = loadout;
-    const commands: ReadonlyArray<readonly [string, boolean | number]> = [
-      ['setGodMode', settings.godMode],
-      ['setInfiniteAmmo', settings.infiniteAmmo],
-      ['setInfiniteStamina', settings.infiniteStamina],
-      ['setScrollTempo', settings.scrollTempo],
-      ['setFps', settings.fps],
-    ];
-
-    let lastRaw: string | null = null;
-    for (const [action, arg] of commands) {
-      const raw = runtime.callTrainer(action, arg);
-      if (raw === null) {
-        if (lastRaw === null) {
-          trainerPanel?.updateState(trainerState);
-          appShell.showToast(
-            `Trainer bridge is not connected yet for ${getGameTitle(activeGame)}.`,
-            'warning',
-          );
-          return;
-        }
-        break;
-      }
-      lastRaw = raw;
-    }
-
-    const parsed = parseTrainerStateJson(lastRaw, {
-      ...trainerState,
-      game: activeGame,
-      godMode: settings.godMode,
-      infiniteAmmo: settings.infiniteAmmo,
-      infiniteStamina: settings.infiniteStamina,
-      scrollTempo: settings.scrollTempo,
-      fps: settings.fps,
-      connected: true,
-    });
-    applyTrainerState(parsed);
-    appShell.showToast(`Applied trainer loadout: ${loadout.name}`, 'success');
-  };
-
-  const handleTrainerCommand = (action: string, arg?: string | number | boolean): void => {
-    const raw = runtime.callTrainer(action, arg);
-    if (raw === null) {
-      appShell.showToast(
-        `Trainer bridge is not connected yet for ${getGameTitle(activeGame)}.`,
-        'warning',
-      );
-      return;
-    }
-
-    const parsed = parseTrainerStateJson(raw, {
-      ...trainerState,
-      game: activeGame,
-      connected: true,
-    });
-    applyTrainerState(parsed);
-
-    if (action === 'addSoulons' || action === 'addStars') {
-      try {
-        profileManager.syncLiveToActiveProfile(activeGame);
-      } catch {
-        // Ignore storage write failures during trainer currency grants.
-      }
-      profilesPanel?.refresh();
-      if (activeGame === 'rs2') {
-        refreshSaveSummary();
-      }
-    }
-  };
-
-  const handleUnlockAll = async (): Promise<void> => {
-    if (activeGame === 'rs1') {
-      const raw = runtime.callTrainer('unlockAll');
-      if (raw === null) {
-        appShell.showToast(
-          'Rogue Soul 1 trainer bridge is not ready yet. Wait for the title screen and retry.',
-          'warning',
-        );
-        return;
-      }
-
-      const parsed = parseTrainerStateJson(raw, {
-        ...trainerState,
-        game: 'rs1',
-        connected: true,
-      });
-      applyTrainerState(parsed);
-
-      try {
-        profileManager.syncLiveToActiveProfile('rs1');
-      } catch {
-        // Ignore storage write failures.
-      }
-      refreshSaveSummary();
-      profilesPanel?.refresh();
-      appShell.showToast(
-        'Rogue Soul 1: 100% Unlocked (44 Awards + 7 Platinum Medals)',
-        'success',
-      );
-      return;
-    }
-
-    let buildPresetSaveBundle: (typeof import('./core/saveBuilder'))['buildPresetSaveBundle'];
-    try {
-      ({ buildPresetSaveBundle } = await import('./core/saveBuilder'));
-    } catch {
-      if (!tornDown) {
-        appShell.showToast('Failed to load RS2 save builder.', 'error');
-      }
-      return;
-    }
-    if (tornDown) {
-      return;
-    }
-
-    const maxedBundle = buildPresetSaveBundle('maxed100');
-    profileManager.applyBundleToActiveProfile('rs2', maxedBundle);
-    refreshSaveSummary();
-    profilesPanel?.refresh();
-    appShell.showToast('Rogue Soul 2: 100% Unlocked — reloading...', 'success');
-    await reloadGame('Reloading Rogue Soul 2 (100% Unlocked)...');
-    profilesPanel?.refresh();
   };
 
   const handleToast = (message: string, variant?: ToastVariant): void => {
@@ -1229,7 +1147,15 @@ function bootstrap(): void {
       let rs1SpeedrunPbMs: number | null = null;
       let rs2SpeedrunPbMs: number | null = null;
       try {
-        const exported = JSON.parse(speedrunTimer.exportJson()) as SpeedrunExportPayload;
+        let timerForExport = speedrunTimer;
+        if (timerForExport === null) {
+          const { SpeedrunTimer: SpeedrunTimerCtor } = await import('./core/speedrunTimer');
+          if (tornDown) {
+            return;
+          }
+          timerForExport = new SpeedrunTimerCtor({ initialGame: activeGame, storage });
+        }
+        const exported = JSON.parse(timerForExport.exportJson()) as SpeedrunExportPayload;
         rs1SpeedrunPbMs = exported.games?.rs1?.personalBestMs ?? null;
         rs2SpeedrunPbMs = exported.games?.rs2?.personalBestMs ?? null;
       } catch {
@@ -1274,7 +1200,12 @@ function bootstrap(): void {
       uiSfx.playSave();
       closeTrophyPreview = openTrophyCardPreviewModal(blob, profile.name, handleToast, () => {
         closeTrophyPreview = null;
-        if (!tornDown && !appShell.isHubOpen() && !appShell.isConfirmOpen() && !shortcutSheet.isOpen()) {
+        if (
+          !tornDown &&
+          !appShell.isHubOpen() &&
+          !appShell.isConfirmOpen() &&
+          shortcutSheet?.isOpen() !== true
+        ) {
           runtime.focus();
           gamepadController.startPolling();
         }
@@ -1289,16 +1220,30 @@ function bootstrap(): void {
   };
 
   const toggleShortcutSheet = (): void => {
-    if (shortcutSheet.isOpen()) {
-      uiSfx.playToggle(false);
-      shortcutSheet.close();
-    } else {
+    if (shortcutSheet !== null) {
+      if (shortcutSheet.isOpen()) {
+        uiSfx.playToggle(false);
+        shortcutSheet.close();
+      } else {
+        closeTrophyPreview?.();
+        releaseAllSyntheticInputs();
+        gamepadController.stopPolling();
+        uiSfx.playToggle(true);
+        shortcutSheet.open();
+      }
+      return;
+    }
+
+    void ensureShortcutSheetLoaded().then((sheet) => {
+      if (!sheet || tornDown) {
+        return;
+      }
       closeTrophyPreview?.();
       releaseAllSyntheticInputs();
       gamepadController.stopPolling();
       uiSfx.playToggle(true);
-      shortcutSheet.open();
-    }
+      sheet.open();
+    });
   };
 
   appShell = new AppShell(appRoot, {
@@ -1314,28 +1259,7 @@ function bootstrap(): void {
       } catch {
         // Ignore storage persistence errors.
       }
-
-      const raw = runtime.callTrainer('setWidescreen', enabled);
-      if (raw !== null) {
-        const parsed = parseTrainerStateJson(raw, {
-          ...trainerState,
-          game: activeGame,
-          widescreen: enabled,
-          connected: true,
-        });
-        applyTrainerState(parsed);
-      } else {
-        applyTrainerState({
-          ...trainerState,
-          widescreen: enabled,
-          viewWidth: enabled ? TRAINER_WIDESCREEN_VIEW_WIDTH : TRAINER_STANDARD_VIEW_WIDTH,
-        });
-      }
-
-      appShell.showToast(
-        enabled ? 'Viewport set to Widescreen Extended' : 'Viewport set to Classic 4:3',
-        'info',
-      );
+      trainerController.setWidescreen(enabled);
     },
     onVolumeChange: (volume: number) => {
       mutedForJukebox = false;
@@ -1420,7 +1344,7 @@ function bootstrap(): void {
       void runtime.toggleFullscreen(appShell.getFullscreenTarget());
     },
     onToggleTouch: () => {
-      const nextVisible = !touchOverlay.isVisible();
+      const nextVisible = touchOverlay?.isVisible() !== true;
       uiSfx.playToggle(nextVisible);
       setTouchOverlayVisible(nextVisible);
       appShell.showToast(
@@ -1436,12 +1360,26 @@ function bootstrap(): void {
       void handleExportTrophyCard();
     },
     onToggleSpeedrun: () => {
-      const visible = speedrunOverlay.toggleVisible();
-      uiSfx.playToggle(visible);
-      appShell.showToast(
-        visible ? 'Speedrun timer shown (F9 to start/split)' : 'Speedrun timer hidden',
-        'info',
-      );
+      if (speedrunOverlay !== null) {
+        const visible = speedrunOverlay.toggleVisible();
+        uiSfx.playToggle(visible);
+        appShell.showToast(
+          visible ? 'Speedrun timer shown (F9 to start/split)' : 'Speedrun timer hidden',
+          'info',
+        );
+        return;
+      }
+      void ensureSpeedrunOverlayLoaded().then((overlay) => {
+        if (!overlay || tornDown) {
+          return;
+        }
+        const visible = overlay.toggleVisible();
+        uiSfx.playToggle(visible);
+        appShell.showToast(
+          visible ? 'Speedrun timer shown (F9 to start/split)' : 'Speedrun timer hidden',
+          'info',
+        );
+      });
     },
     onToggleInputHud: () => {
       inputDisplayEnabled = !inputOverlay.isVisible();
@@ -1478,54 +1416,16 @@ function bootstrap(): void {
       syncEmbeddedPanels(appShell.isHubOpen(), tab);
     },
     onStageClick: () => {
-      probeTrainerBridgeIfDisconnected();
+      trainerController.probeIfDisconnected();
       if (!appShell.isHubOpen()) {
         runtime.focus();
       }
     },
   });
 
-  touchOverlay = new TouchOverlay({
-    onActionChange: (action: GameAction, pressed: boolean) => {
-      if (
-        pressed &&
-        (appShell.isHubOpen() ||
-          appShell.isConfirmOpen() ||
-          shortcutSheet.isOpen() ||
-          closeTrophyPreview !== null ||
-          controlsModal?.isOpen() === true)
-      ) {
-        return;
-      }
-      inputOverlay.setActionActive(action, pressed, 'touch');
-      const target = getTargetKeyForGame(activeGame, action);
-      runtime.dispatchSyntheticKey(
-        pressed ? 'keydown' : 'keyup',
-        target.flashKeyCode,
-        target.flashCode,
-        target.flashKey,
-      );
-    },
-  });
-
   uiSfx = new UiSfxEngine({
     enabled: uiSfxEnabled,
     muted: false,
-  });
-
-  shortcutSheet = new ShortcutSheet({
-    bindings: remapper.getAllBindings(),
-    onClose: () => {
-      if (
-        !tornDown &&
-        !appShell.isHubOpen() &&
-        !appShell.isConfirmOpen() &&
-        closeTrophyPreview === null
-      ) {
-        runtime.focus();
-        gamepadController.startPolling();
-      }
-    },
   });
 
   ambientVfx = new AmbientVfxLayer({
@@ -1549,33 +1449,16 @@ function bootstrap(): void {
     },
   });
 
-  speedrunOverlay = new SpeedrunOverlay({
-    timer: speedrunTimer,
-    onVisibilityChange: (visible: boolean) => {
-      appShell.setSpeedrunButtonActive(visible);
-    },
-    onToast: (message: string, variant?: ToastVariant) => {
-      if (message.startsWith('New Personal Best!')) {
-        uiSfx.playPbFanfare();
-      }
-      handleToast(message, variant);
-    },
-    requestConfirm: confirmWithFocusRecovery,
-  });
-
   appShell.attachAmbientVfx(ambientVfx.getElement());
   appShell.attachInputOverlay(inputOverlay.getElement());
   appShell.attachPerfOverlay(perfOverlay.getElement());
-  appShell.attachSpeedrunOverlay(speedrunOverlay.getElement());
-  appShell.attachTouchOverlay(touchOverlay.getElement());
-  appShell.attachShortcutSheet(shortcutSheet.getElement());
 
   gamepadController = new GamepadController({
     getDeadzone: () => gamepadDeadzone,
     isGameplayInputBlocked: () =>
       appShell.isHubOpen() ||
       appShell.isConfirmOpen() ||
-      shortcutSheet.isOpen() ||
+      shortcutSheet?.isOpen() === true ||
       closeTrophyPreview !== null ||
       controlsModal?.isOpen() === true,
     isTesterActive: isGamepadTesterActive,
@@ -1613,14 +1496,14 @@ function bootstrap(): void {
       appShell.setQualityDisplay(runtime.getQuality());
       refreshSaveSummary();
       profilesPanel?.refresh();
-      startTrainerBridgeHandshake();
+      trainerController.startHandshake();
       if (!appShell.isHubOpen()) {
         gamepadController.startPolling();
         runtime.focus();
       }
     },
     onError: (error: Error) => {
-      cancelTrainerPolling();
+      trainerController.cancelPolling();
       appShell.setError(error.message);
       appShell.showToast(`Failed to start ${getGameTitle(activeGame)} runtime.`, 'error');
     },
@@ -1628,6 +1511,41 @@ function bootstrap(): void {
       appShell.setVolumeDisplay(volume, muted);
       uiSfx.setMuted(muted);
       uiSfx.setVolume(volume);
+    },
+  });
+
+  trainerController = new TrainerController({
+    runtime,
+    getActiveGame: () => activeGame,
+    getDesiredWidescreen: () => {
+      const desired = resolveProfileWidescreen(profileManager.getActiveProfile());
+      widescreenEnabled = desired;
+      return desired;
+    },
+    onStateChange: (state, cheatsActive, pillState) => {
+      trainerPanel?.updateState(state);
+      appShell.setCheatIndicator(cheatsActive);
+      appShell.setTrainerPillState(pillState);
+      appShell.setWidescreenDisplay(state.widescreen, state.viewWidth);
+    },
+    onCurrencySynced: (game) => {
+      try {
+        profileManager.syncLiveToActiveProfile(game);
+      } catch {
+        // Ignore storage write failures during trainer currency/unlock sync.
+      }
+      profilesPanel?.refresh();
+      refreshSaveSummary();
+    },
+    onToast: handleToast,
+    onReloadRequired: async (statusMsg) => {
+      await reloadGame(statusMsg);
+      profilesPanel?.refresh();
+    },
+    applyRs2MaxedBundle: (maxedBundle) => {
+      profileManager.applyBundleToActiveProfile('rs2', maxedBundle);
+      refreshSaveSummary();
+      profilesPanel?.refresh();
     },
   });
 
@@ -1643,10 +1561,10 @@ function bootstrap(): void {
   uiSfx.setVolume(runtime.getVolume());
   appShell.setInputHudButtonActive(inputOverlay.isVisible());
   appShell.setPerfHudButtonActive(perfOverlay.isVisible());
-  appShell.setSpeedrunButtonActive(speedrunOverlay.isVisible());
+  appShell.setSpeedrunButtonActive(false);
   appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
   appShell.setQualityDisplay(runtime.getQuality());
-  applyTrainerState(trainerState);
+  trainerController.resetForGame(activeGame, widescreenEnabled);
 
   const isCoarsePointer =
     typeof window.matchMedia === 'function' &&
@@ -1698,35 +1616,33 @@ function bootstrap(): void {
         break;
       }
       case 'toggleGodMode': {
-        probeTrainerBridgeIfDisconnected();
-        const nextGodMode = !trainerState.godMode;
-        const raw = runtime.callTrainer('setGodMode', nextGodMode);
-        if (raw === null) {
-          appShell.showToast(
-            `Trainer bridge is not ready yet for ${getGameTitle(activeGame)}.`,
-            'warning',
-          );
-          return;
-        }
-        const parsed = parseTrainerStateJson(raw, {
-          ...trainerState,
-          game: activeGame,
-          godMode: nextGodMode,
-          connected: true,
-        });
-        applyTrainerState(parsed);
-        appShell.showToast(
-          parsed.godMode ? 'God Mode enabled (F8)' : 'God Mode disabled (F8)',
-          parsed.godMode ? 'success' : 'info',
-        );
+        trainerController.toggleGodMode();
         break;
       }
       case 'speedrunSplit': {
-        speedrunOverlay.triggerStartOrSplit();
+        if (speedrunOverlay !== null) {
+          speedrunOverlay.triggerStartOrSplit();
+        } else {
+          void ensureSpeedrunOverlayLoaded().then((overlay) => {
+            if (!overlay || tornDown) {
+              return;
+            }
+            overlay.triggerStartOrSplit();
+          });
+        }
         break;
       }
       case 'speedrunReset': {
-        speedrunOverlay.triggerReset();
+        if (speedrunOverlay !== null) {
+          speedrunOverlay.triggerReset();
+        } else {
+          void ensureSpeedrunOverlayLoaded().then((overlay) => {
+            if (!overlay || tornDown) {
+              return;
+            }
+            overlay.triggerReset();
+          });
+        }
         break;
       }
       case 'captureSnapshot': {
@@ -1736,7 +1652,7 @@ function bootstrap(): void {
       case 'dismissOverlay': {
         if (closeTrophyPreview !== null) {
           closeTrophyPreview();
-        } else if (shortcutSheet.isOpen()) {
+        } else if (shortcutSheet?.isOpen() === true) {
           shortcutSheet.close();
         } else if (appShell.isConfirmOpen()) {
           appShell.dismissConfirm();
@@ -1775,7 +1691,7 @@ function bootstrap(): void {
       isHubOpen: appShell.isHubOpen(),
       isEditableTarget: isEditable,
       hasActiveSearchText,
-      isShortcutSheetOpen: shortcutSheet.isOpen() || closeTrophyPreview !== null,
+      isShortcutSheetOpen: shortcutSheet?.isOpen() === true || closeTrophyPreview !== null,
     };
 
     // Match hotkeys ignoring repeat so browser defaults (F3 Find, F6 address bar, etc.) stay suppressed
@@ -1807,7 +1723,7 @@ function bootstrap(): void {
     const isBlockedByUi =
       appShell.isHubOpen() ||
       appShell.isConfirmOpen() ||
-      shortcutSheet.isOpen() ||
+      shortcutSheet?.isOpen() === true ||
       closeTrophyPreview !== null ||
       controlsModal?.isOpen() === true ||
       isEditable;
@@ -1905,7 +1821,7 @@ function bootstrap(): void {
     resizeTimerId = window.setTimeout(() => {
       resizeTimerId = null;
       if (runtime.isMounted()) {
-        refreshTrainerState();
+        trainerController.refreshState();
       }
     }, RESIZE_DEBOUNCE_MS);
   };
@@ -1971,7 +1887,7 @@ function bootstrap(): void {
       // Ignore storage write failures during teardown.
     }
 
-    cancelTrainerPolling();
+    trainerController.destroy();
     stopCodexSaveHeartbeat();
     gamepadController.destroy();
     if (resizeTimerId !== null) {
@@ -1992,12 +1908,16 @@ function bootstrap(): void {
     closeTrophyPreview?.();
     closeTrophyPreview = null;
     uiSfx.destroy();
-    shortcutSheet.destroy();
+    shortcutSheet?.destroy();
+    shortcutSheet = null;
     ambientVfx.destroy();
     inputOverlay.destroy();
     perfOverlay.destroy();
-    speedrunOverlay.destroy();
-    touchOverlay.destroy();
+    speedrunOverlay?.destroy();
+    speedrunOverlay = null;
+    speedrunTimer = null;
+    touchOverlay?.destroy();
+    touchOverlay = null;
     trainerPanel?.destroy();
     trainerPanel = null;
     profilesPanel?.destroy();

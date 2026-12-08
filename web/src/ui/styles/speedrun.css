@@ -1,0 +1,617 @@
+/**
+ * Lazy-Loaded Stylesheet — Speedrun Split Timer HUD, Pace Sparkline & Run History
+ *
+ * Author: Duke Nguyen <duc.nguyen@onethesis.com>
+ */
+
+.speedrun-overlay {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  z-index: 16;
+  pointer-events: none;
+  max-width: calc(100vw - 28px);
+}
+
+.speedrun-card {
+  position: relative;
+  overflow: hidden;
+  pointer-events: auto;
+  width: 248px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(226, 179, 104, 0.34);
+  background: rgba(11, 14, 21, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  user-select: none;
+}
+
+.speedrun-card.is-collapsed {
+  width: 196px;
+}
+
+.speedrun-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.speedrun-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.speedrun-title-icon {
+  width: 12px;
+  height: 12px;
+  color: var(--accent-gold);
+  flex-shrink: 0;
+}
+
+.speedrun-game-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(226, 179, 104, 0.16);
+  border: 1px solid rgba(226, 179, 104, 0.42);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-game-badge[data-game='rs1'] {
+  background: rgba(220, 38, 38, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+.speedrun-title {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.speedrun-status-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
+}
+
+.speedrun-status-pill[data-status='running'] {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.speedrun-status-pill[data-status='paused'] {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.speedrun-status-pill[data-status='finished'] {
+  background: rgba(226, 179, 104, 0.22);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.speedrun-icon-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid rgba(226, 179, 104, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.speedrun-icon-btn:hover {
+  background: rgba(226, 179, 104, 0.18);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-clock-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.speedrun-clock {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  color: var(--text-primary);
+}
+
+.speedrun-clock.is-ahead {
+  color: #4ade80;
+}
+
+.speedrun-clock.is-behind {
+  color: #f87171;
+}
+
+.speedrun-clock.is-pb {
+  color: var(--accent-gold-bright);
+  text-shadow: 0 0 14px rgba(226, 179, 104, 0.48);
+}
+
+.speedrun-pb-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(226, 179, 104, 0.22);
+  border: 1px solid var(--accent-gold);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.speedrun-splits {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 162px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.speedrun-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.speedrun-split-row.is-current {
+  background: rgba(226, 179, 104, 0.14);
+  border: 1px solid rgba(226, 179, 104, 0.32);
+  color: var(--text-primary);
+}
+
+.speedrun-split-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speedrun-split-delta,
+.speedrun-split-time {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.speedrun-split-delta.is-ahead {
+  color: #4ade80;
+}
+
+.speedrun-split-delta.is-behind {
+  color: #f87171;
+}
+
+.speedrun-split-delta.is-gold {
+  color: #fde047;
+  font-weight: 700;
+}
+
+.speedrun-split-time.is-pb-ref {
+  color: var(--text-muted);
+}
+
+.speedrun-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(226, 179, 104, 0.16);
+}
+
+.speedrun-summary-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.speedrun-summary-label {
+  color: #939eb0;
+  font-weight: 700;
+}
+
+.speedrun-summary-val {
+  color: var(--accent-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.speedrun-controls {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 0.9fr;
+  gap: 4px;
+}
+
+.speedrun-btn {
+  height: 25px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(226, 179, 104, 0.24);
+  background: rgba(24, 30, 44, 0.85);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.speedrun-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.speedrun-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.speedrun-btn--primary {
+  background: linear-gradient(180deg, rgba(220, 38, 38, 0.34) 0%, rgba(153, 27, 27, 0.34) 100%);
+  border-color: rgba(226, 179, 104, 0.55);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.speedrun-card.is-pb-celebration {
+  border-color: var(--accent-gold-bright);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.62),
+    0 0 24px rgba(226, 179, 104, 0.36);
+}
+
+.speedrun-card.is-gold-shimmer::after,
+.speedrun-card.is-pb-celebration::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(254, 240, 199, 0.24) 48%,
+    rgba(226, 179, 104, 0.14) 54%,
+    transparent 74%
+  );
+  transform: translateX(-120%);
+  animation: rs2-gold-sweep 900ms var(--ease-standard) forwards;
+}
+
+.speedrun-card.is-pb-celebration::after {
+  animation-iteration-count: 2;
+}
+
+@keyframes rs2-gold-sweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(130%);
+  }
+}
+
+.speedrun-pb-toolbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.speedrun-pb-btn {
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(226, 179, 104, 0.22);
+  background: rgba(20, 25, 36, 0.78);
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.speedrun-pb-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-pb-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.speedrun-pb-btn--danger:hover:not(:disabled) {
+  border-color: var(--border-crimson);
+  color: #fecaca;
+}
+
+.speedrun-history-toggle {
+  width: 100%;
+  height: 23px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(226, 179, 104, 0.24);
+  background: rgba(20, 25, 38, 0.78);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.speedrun-history-toggle:hover,
+.speedrun-history-toggle.is-active {
+  background: rgba(226, 179, 104, 0.16);
+  border-color: rgba(226, 179, 104, 0.5);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-history-toggle:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 1px;
+}
+
+.speedrun-history-icon {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.speedrun-history-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(226, 179, 104, 0.2);
+  background: rgba(9, 12, 18, 0.88);
+}
+
+.speedrun-history-panel[hidden] {
+  display: none;
+}
+
+.speedrun-pace-host {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.speedrun-pace-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.speedrun-pace-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+}
+
+.speedrun-legend-dot.is-gold {
+  color: #fde047;
+}
+
+.speedrun-legend-dot.is-ahead {
+  color: #4ade80;
+}
+
+.speedrun-legend-dot.is-behind {
+  color: #f87171;
+}
+
+.speedrun-pace-svg {
+  width: 100%;
+  height: 62px;
+  display: block;
+  border-radius: 4px;
+  background: rgba(15, 20, 32, 0.72);
+}
+
+.speedrun-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(226, 179, 104, 0.14);
+}
+
+.speedrun-history-heading {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.speedrun-clear-history-btn {
+  flex: 0 0 auto;
+  padding: 0 6px;
+}
+
+.speedrun-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 112px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.speedrun-history-row {
+  display: grid;
+  grid-template-columns: 24px auto auto 1fr;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.025);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.speedrun-history-row.is-pb {
+  background: rgba(226, 179, 104, 0.14);
+  border: 1px solid rgba(226, 179, 104, 0.32);
+}
+
+.speedrun-history-rank {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.speedrun-history-rank.is-pb {
+  color: #fde047;
+}
+
+.speedrun-history-time {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.speedrun-history-delta {
+  font-size: 9px;
+}
+
+.speedrun-history-delta.is-ahead {
+  color: #4ade80;
+}
+
+.speedrun-history-delta.is-behind {
+  color: #f87171;
+}
+
+.speedrun-history-delta.is-gold {
+  color: #fde047;
+  font-weight: 700;
+}
+
+.speedrun-history-meta {
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 8.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speedrun-history-empty {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 6px 4px;
+}
+
+.app-shell[data-active-game='rs1'] .speedrun-card {
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.app-shell[data-active-game='rs1'] .speedrun-btn--primary {
+  background: linear-gradient(180deg, rgba(79, 70, 229, 0.38) 0%, rgba(55, 48, 163, 0.36) 100%);
+  border-color: rgba(147, 197, 253, 0.55);
+  color: #e0f2fe;
+}
+
+.app-shell[data-contrast='high'] .speedrun-card {
+  background: #05070c;
+  border-width: 1.5px;
+  border-color: #fde047;
+  opacity: 1;
+}
+
+.app-shell[data-contrast='high'] :is(.speedrun-history-toggle, .speedrun-history-panel) {
+  background: #05070c;
+  border-color: #fde047;
+}
+
+@media (max-width: 560px) {
+  .speedrun-overlay {
+    top: max(52px, calc(env(safe-area-inset-top) + 46px));
+    left: max(8px, env(safe-area-inset-left));
+    max-width: calc(100vw - 16px);
+  }
+
+  .speedrun-card {
+    width: min(220px, calc(100vw - 16px));
+  }
+}
+
+@media (max-height: 540px) {
+  .speedrun-splits {
+    max-height: 36vh;
+  }
+
+  .speedrun-history-list {
+    max-height: 76px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speedrun-card.is-gold-shimmer::after,
+  .speedrun-card.is-pb-celebration::after {
+    animation: none;
+    display: none;
+  }
+}

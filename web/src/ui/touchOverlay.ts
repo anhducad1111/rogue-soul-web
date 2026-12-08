@@ -8,6 +8,8 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import './styles/touch.css';
+
 import type { GameAction } from '../core/keyRemapper';
 
 export interface TouchOverlayDeps {

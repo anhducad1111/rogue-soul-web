@@ -10,6 +10,8 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import './styles/trophyPreview.css';
+
 import type { ProfileAvatar } from '../core/profileManager';
 import { RS2_COMPLETION_POINTS_MAX, RS2_STARS_MAX } from '../core/rs2Schema';
 import type { GameId } from '../core/solCodec';
