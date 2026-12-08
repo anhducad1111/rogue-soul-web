@@ -14,53 +14,112 @@ export interface TouchOverlayDeps {
   onActionChange: (action: GameAction, pressed: boolean) => void;
 }
 
+interface SvgShapeSpec {
+  readonly tag: 'path' | 'polyline' | 'line' | 'rect';
+  readonly attrs: Readonly<Record<string, string>>;
+}
+
+interface SvgIconSpec {
+  readonly strokeWidth: string;
+  readonly shapes: readonly SvgShapeSpec[];
+}
+
 interface TouchButtonSpec {
   readonly action: GameAction;
   readonly label: string;
   readonly ariaLabel: string;
-  readonly iconSvg: string;
+  readonly icon: SvgIconSpec;
   readonly variantClasses?: readonly string[];
 }
 
-const ICON_ARROW_LEFT =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
-const ICON_ARROW_RIGHT =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+const ICON_ARROW_LEFT: SvgIconSpec = {
+  strokeWidth: '2.4',
+  shapes: [{ tag: 'polyline', attrs: { points: '15 18 9 12 15 6' } }],
+};
 
-const ICON_ARROW_DOWN =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+const ICON_ARROW_RIGHT: SvgIconSpec = {
+  strokeWidth: '2.4',
+  shapes: [{ tag: 'polyline', attrs: { points: '9 18 15 12 9 6' } }],
+};
 
-const ICON_JUMP =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline><polyline points="17 9 12 4 7 9"></polyline></svg>';
+const ICON_ARROW_DOWN: SvgIconSpec = {
+  strokeWidth: '2.4',
+  shapes: [{ tag: 'polyline', attrs: { points: '6 9 12 15 18 9' } }],
+};
 
-const ICON_SLIDE =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h12l4-4"></path><polyline points="16 11 20 13 18 17"></polyline><line x1="4" y1="12" x2="11" y2="12"></line></svg>';
+const ICON_JUMP: SvgIconSpec = {
+  strokeWidth: '2.4',
+  shapes: [
+    { tag: 'polyline', attrs: { points: '18 15 12 9 6 15' } },
+    { tag: 'polyline', attrs: { points: '17 9 12 4 7 9' } },
+  ],
+};
 
-const ICON_THROW =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.5L19.5 9.5L9.5 19.5H4.5V14.5L14.5 4.5Z"></path><line x1="12" y1="7" x2="17" y2="12"></line></svg>';
+const ICON_SLIDE: SvgIconSpec = {
+  strokeWidth: '2.2',
+  shapes: [
+    { tag: 'path', attrs: { d: 'M4 17h12l4-4' } },
+    { tag: 'polyline', attrs: { points: '16 11 20 13 18 17' } },
+    { tag: 'line', attrs: { x1: '4', y1: '12', x2: '11', y2: '12' } },
+  ],
+};
 
-const ICON_PAUSE =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>';
+const ICON_THROW: SvgIconSpec = {
+  strokeWidth: '2.2',
+  shapes: [
+    { tag: 'path', attrs: { d: 'M14.5 4.5L19.5 9.5L9.5 19.5H4.5V14.5L14.5 4.5Z' } },
+    { tag: 'line', attrs: { x1: '12', y1: '7', x2: '17', y2: '12' } },
+  ],
+};
+
+const ICON_PAUSE: SvgIconSpec = {
+  strokeWidth: '2.4',
+  shapes: [
+    { tag: 'rect', attrs: { x: '6', y: '4', width: '4', height: '16', rx: '1' } },
+    { tag: 'rect', attrs: { x: '14', y: '4', width: '4', height: '16', rx: '1' } },
+  ],
+};
+
+function createSvgIcon(spec: SvgIconSpec): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', spec.strokeWidth);
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  for (const shape of spec.shapes) {
+    const el = document.createElementNS(SVG_NS, shape.tag);
+    for (const [attr, value] of Object.entries(shape.attrs)) {
+      el.setAttribute(attr, value);
+    }
+    svg.appendChild(el);
+  }
+  return svg;
+}
 
 const LEFT_CLUSTER_BUTTONS: readonly TouchButtonSpec[] = [
   {
     action: 'backwards',
     label: 'Left',
     ariaLabel: 'Move Left',
-    iconSvg: ICON_ARROW_LEFT,
+    icon: ICON_ARROW_LEFT,
   },
   {
     action: 'forwards',
     label: 'Right',
     ariaLabel: 'Move Right',
-    iconSvg: ICON_ARROW_RIGHT,
+    icon: ICON_ARROW_RIGHT,
   },
   {
     action: 'dropDown',
     label: 'Drop / Stomp',
     ariaLabel: 'Drop or Stomp',
-    iconSvg: ICON_ARROW_DOWN,
+    icon: ICON_ARROW_DOWN,
     variantClasses: ['touch-btn--wide'],
   },
 ];
@@ -70,20 +129,20 @@ const RIGHT_CLUSTER_BUTTONS: readonly TouchButtonSpec[] = [
     action: 'slide',
     label: 'Slide',
     ariaLabel: 'Slide',
-    iconSvg: ICON_SLIDE,
+    icon: ICON_SLIDE,
   },
   {
     action: 'projectile',
     label: 'Throw',
     ariaLabel: 'Throw Projectile',
-    iconSvg: ICON_THROW,
+    icon: ICON_THROW,
     variantClasses: ['touch-btn--accent'],
   },
   {
     action: 'jump',
     label: 'Jump / Glide',
     ariaLabel: 'Jump or Glide',
-    iconSvg: ICON_JUMP,
+    icon: ICON_JUMP,
     variantClasses: ['touch-btn--primary', 'touch-btn--wide'],
   },
 ];
@@ -92,7 +151,7 @@ const PAUSE_BUTTON_SPEC: TouchButtonSpec = {
   action: 'pause',
   label: 'Pause',
   ariaLabel: 'Pause Game',
-  iconSvg: ICON_PAUSE,
+  icon: ICON_PAUSE,
   variantClasses: ['touch-btn--pause'],
 };
 
@@ -231,7 +290,7 @@ export class TouchOverlay {
     const iconWrap = document.createElement('span');
     iconWrap.className = 'touch-btn-icon';
     iconWrap.setAttribute('aria-hidden', 'true');
-    iconWrap.innerHTML = spec.iconSvg;
+    iconWrap.appendChild(createSvgIcon(spec.icon));
 
     const labelEl = document.createElement('span');
     labelEl.className = 'touch-btn-label';

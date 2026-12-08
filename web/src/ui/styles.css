@@ -2479,6 +2479,7 @@ kbd {
   .menu-fab {
     top: 8px;
     right: 8px;
+    bottom: auto;
     padding: 5px 9px;
     gap: 6px;
   }

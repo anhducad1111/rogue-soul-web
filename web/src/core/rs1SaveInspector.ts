@@ -136,7 +136,7 @@ function detectFallbackPrefix(explicitFallback?: string): string {
     typeof maybeGlobal.location.hostname === 'string' &&
     maybeGlobal.location.hostname.length > 0
   ) {
-    return deriveDefaultStoragePrefix(maybeGlobal.location.hostname, '/game/roguesoul.swf');
+    return deriveDefaultStoragePrefix(maybeGlobal.location.hostname, '/game/rogue-soul-1-game.swf');
   }
   return '';
 }

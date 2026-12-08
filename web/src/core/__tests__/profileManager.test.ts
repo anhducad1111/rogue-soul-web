@@ -535,4 +535,83 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     expect(list[1].name).toBe('Player 2');
     expect(list[1].avatar).toBe('knight');
   });
+
+  it('handles edge cases across bundle sync, settings-only bundles, empty deletions, and malformed inputs', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const firstId = mgr.getActiveProfileId();
+
+    // Non-alphanumeric profile name uses generic 'profile' ID prefix; invalid avatar falls back to 'rogue'
+    const symbolProfile = mgr.createProfile('!!!', 'invalid-avatar' as ProfileAvatar);
+    expect(symbolProfile.id).toBe('profile-1');
+    expect(symbolProfile.avatar).toBe('rogue');
+
+    // Invalid avatar on renameProfile leaves existing avatar unchanged
+    mgr.renameProfile(symbolProfile.id, 'Renamed', 'bogus' as ProfileAvatar);
+    const afterRename = mgr.listProfiles().find((p) => p.id === symbolProfile.id)!;
+    expect(afterRename.name).toBe('Renamed');
+    expect(afterRename.avatar).toBe('rogue');
+
+    // updateActivePreferences supports clearing keybindsJson to null and ignores invalid values
+    mgr.updateActivePreferences({ keybindsJson: '{"v":1}' });
+    mgr.updateActivePreferences({
+      lastGame: 'invalid' as 'rs1',
+      keybindsJson: null,
+    });
+    expect(mgr.getActiveProfile().preferences.keybindsJson).toBeNull();
+    expect(mgr.getActiveProfile().preferences.lastGame).toBe('rs2');
+
+    // Settings-only RS1 bundle keeps validated bundle when gameEntries is empty
+    const settingsOnlyRs1: SaveBackupBundle = {
+      schemaVersion: 1,
+      game: 'rogue-soul-1',
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      sourcePrefix: '',
+      entries: {
+        '#gameSettings': makeSolB64('gameSettings', { quality: 'high', currentLanguage: 'en', muted: false }),
+      },
+    };
+    mgr.applyBundleToActiveProfile('rs1', settingsOnlyRs1);
+    expect(mgr.getActiveProfile().rs1Bundle?.entries['#gameSettings']).toBeDefined();
+
+    // Sync with different key count vs same key count with updated payload
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('fresh'));
+    mgr.syncLiveToActiveProfile('rs2'); // Identical -> clean no-op
+    importRuffleSaveBundle(
+      storage,
+      applySavePatchToBundle(buildPresetSaveBundle('fresh'), { soulons: 1234 }),
+      PATHS.rs2Prefix,
+      'rs2',
+    );
+    mgr.syncLiveToActiveProfile('rs2'); // Same key count, mutated value -> updates bundle
+    expect(mgr.listProfiles().find((p) => p.id === firstId)?.rs2Soulons).toBe(1234);
+
+    // Deleting active profile when next profile has null RS1 & RS2 bundles clears live storage cleanly
+    expect(mgr.deleteProfile(firstId)).toBe(true);
+    expect(mgr.getActiveProfileId()).toBe(symbolProfile.id);
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).hasSaveData).toBe(false);
+
+    // Non-object & missing-profiles raw store states reset safely
+    storage.setItem(PROFILES_STORAGE_KEY, '123');
+    expect(mgr.getActiveProfile().name).toBe('Duke');
+
+    storage.setItem(PROFILES_STORAGE_KEY, JSON.stringify({ schemaVersion: 2 }));
+    expect(mgr.getActiveProfile().name).toBe('Duke');
+
+    // Invalid rs2Bundle inside importProfile rejects atomically without adding a profile
+    const countBefore = mgr.listProfiles().length;
+    expect(() =>
+      mgr.importProfile({
+        format: 'rogue-soul-profile',
+        schemaVersion: 2,
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        profile: {
+          name: 'Corrupt RS2',
+          rs1Bundle: null,
+          rs2Bundle: makeRs1Bundle({ bestScore: 100 }),
+        },
+      }),
+    ).toThrow(/game mismatch/);
+    expect(mgr.listProfiles()).toHaveLength(countBefore);
+  });
 });

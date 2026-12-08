@@ -13,6 +13,10 @@
  */
 
 import type { GameId } from '../core/solCodec';
+import {
+  TRAINER_STANDARD_VIEW_WIDTH,
+  TRAINER_WIDESCREEN_VIEW_WIDTH,
+} from '../core/trainerState';
 import type { RuffleQuality } from '../runtime/rufflePlayer';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
@@ -191,7 +195,7 @@ export class AppShell {
   private controlsPanelEl: HTMLElement | null = null;
   private codexPanelEl: HTMLElement | null = null;
 
-  private readonly toastTimers = new Set<number>();
+  private readonly toastTimers = new Map<HTMLElement, number>();
   private hubOpen = false;
   private activeHubTab: HubTabId = 'play';
   private activeGame: GameId = 'rs2';
@@ -367,7 +371,11 @@ export class AppShell {
 
     modeToggleGroup.append(this.widescreenBtn, this.classicBtn);
 
-    this.viewportResBadgeEl = createEl('span', 'stat-pill stat-pill--gold', '1067 × 600 Extended');
+    this.viewportResBadgeEl = createEl(
+      'span',
+      'stat-pill stat-pill--gold',
+      `${TRAINER_WIDESCREEN_VIEW_WIDTH} × 600 Extended`,
+    );
     this.viewportResBadgeEl.dataset.testid = 'viewport-resolution';
 
     viewportRow.append(modeToggleGroup, this.viewportResBadgeEl);
@@ -375,7 +383,7 @@ export class AppShell {
     const viewportNote = createEl(
       'div',
       'save-status-note',
-      'Widescreen Extended reveals extra horizontal terrain across the viewport; Classic 4:3 restores the original 800 × 600 stage frame.',
+      `Widescreen Extended reveals extra horizontal terrain across the viewport; Classic 4:3 restores the original ${TRAINER_STANDARD_VIEW_WIDTH} × 600 stage frame.`,
     );
 
     viewportSection.append(viewportRow, viewportNote);
@@ -551,6 +559,15 @@ export class AppShell {
     if (this.hubOpen === open) {
       return;
     }
+    if (!open) {
+      const activeEl = document.activeElement;
+      if (
+        (activeEl instanceof HTMLElement || activeEl instanceof SVGElement) &&
+        this.hubDrawerEl.contains(activeEl)
+      ) {
+        activeEl.blur();
+      }
+    }
     this.hubOpen = open;
     this.hubBackdropEl.classList.toggle('is-open', open);
     this.hubBackdropEl.setAttribute('aria-hidden', String(!open));
@@ -623,8 +640,8 @@ export class AppShell {
       viewWidth !== undefined && Number.isFinite(viewWidth) && viewWidth > 0
         ? Math.round(viewWidth)
         : enabled
-          ? 1067
-          : 800;
+          ? TRAINER_WIDESCREEN_VIEW_WIDTH
+          : TRAINER_STANDARD_VIEW_WIDTH;
 
     this.viewportResBadgeEl.textContent = enabled
       ? `${resolvedWidth} × 600 Extended`
@@ -749,7 +766,7 @@ export class AppShell {
 
   public showToast(message: string, variant: ToastVariant = 'info'): void {
     while (this.toastContainerEl.childElementCount >= MAX_VISIBLE_TOASTS) {
-      this.toastContainerEl.firstElementChild?.remove();
+      this.evictToast(this.toastContainerEl.firstElementChild);
     }
 
     const toast = createEl('div', `toast toast--${variant}`, message);
@@ -758,28 +775,30 @@ export class AppShell {
     this.toastContainerEl.appendChild(toast);
 
     window.requestAnimationFrame(() => {
-      toast.classList.add('is-visible');
+      if (toast.isConnected) {
+        toast.classList.add('is-visible');
+      }
     });
 
     const hideTimer = window.setTimeout(() => {
-      this.toastTimers.delete(hideTimer);
+      this.toastTimers.delete(toast);
       toast.classList.remove('is-visible');
 
       const removeTimer = window.setTimeout(() => {
-        this.toastTimers.delete(removeTimer);
+        this.toastTimers.delete(toast);
         toast.remove();
       }, TOAST_EXIT_MS);
 
-      this.toastTimers.add(removeTimer);
+      this.toastTimers.set(toast, removeTimer);
     }, TOAST_DURATION_MS);
 
-    this.toastTimers.add(hideTimer);
+    this.toastTimers.set(toast, hideTimer);
   }
 
   public destroy(): void {
     document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
 
-    for (const timerId of this.toastTimers) {
+    for (const timerId of this.toastTimers.values()) {
       window.clearTimeout(timerId);
     }
     this.toastTimers.clear();
@@ -890,6 +909,17 @@ export class AppShell {
     });
 
     document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+  }
+
+  private evictToast(toast: Element | null): void {
+    if (toast instanceof HTMLElement) {
+      const timerId = this.toastTimers.get(toast);
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+        this.toastTimers.delete(toast);
+      }
+    }
+    toast?.remove();
   }
 
   private createCommandButton(

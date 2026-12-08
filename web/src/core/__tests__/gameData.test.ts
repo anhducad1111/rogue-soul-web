@@ -172,7 +172,12 @@ describe('getUpgradeCost & searchCodex helpers', () => {
     expect(getUpgradeCost(-100, 1)).toBe(0);
     expect(getUpgradeCost(300, -1)).toBe(0);
     expect(getUpgradeCost(Number.NaN, 1)).toBe(0);
+    expect(getUpgradeCost(Number.POSITIVE_INFINITY, 1)).toBe(0);
+    expect(getUpgradeCost(300, Number.NaN)).toBe(0);
+    expect(getUpgradeCost(300, 1.9)).toBe(600);
     expect(getUpgradeTotalCost(550, 5)).toBe(11_550);
+    expect(getUpgradeTotalCost(300, 0)).toBe(0);
+    expect(getUpgradeTotalCost(300, -3)).toBe(0);
   });
 
   it('searches across all codex categories cleanly', () => {
@@ -181,8 +186,8 @@ describe('getUpgradeCost & searchCodex helpers', () => {
     expect(searchCodex('zzznomatchzzz')).toEqual([]);
 
     const darkZoul = searchCodex('Dark Zoul');
-    expect(darkZoul.some((r) => r.category === 'zone' && r.id === '10')).toBe(true);
-    expect(darkZoul.some((r) => r.category === 'enemy' && r.id === 'wizard')).toBe(true);
+    expect(darkZoul.some((r) => r.category === 'zone' && r.id === '10' && r.matchedField === 'boss')).toBe(true);
+    expect(darkZoul.some((r) => r.category === 'enemy' && r.id === 'wizard' && r.matchedField === 'name')).toBe(true);
     expect(darkZoul.some((r) => r.category === 'arena')).toBe(true);
     expect(darkZoul.some((r) => r.category === 'quirk')).toBe(true);
 
@@ -195,5 +200,68 @@ describe('getUpgradeCost & searchCodex helpers', () => {
     expect(searchCodex('disabledByFoot').some((r) => r.category === 'enemy' || r.category === 'quirk')).toBe(true);
     expect(searchCodex('shield').some((r) => r.category === 'enemy' && r.id === 'soldierelite')).toBe(true);
     expect(searchCodex('snipe').some((r) => r.category === 'enemy' && r.id === 'brute')).toBe(true);
+  });
+
+  it('covers all matchedField and subtitle formatting branches across codex categories', () => {
+    // Zones: name without boss, biome match, skillUnlock match
+    const tutorial = searchCodex('Tutorial').find((r) => r.category === 'zone' && r.id === '0');
+    expect(tutorial?.matchedField).toBe('zone');
+    expect(tutorial?.subtitle).not.toContain('Boss:');
+
+    expect(searchCodex('village').some((r) => r.category === 'zone' && r.matchedField === 'zone')).toBe(true);
+    expect(searchCodex('runWall').some((r) => r.category === 'zone' && r.id === '6' && r.matchedField === 'zone')).toBe(true);
+
+    // Enemies: id, description, defenses, counterplay
+    expect(searchCodex('guardelite').find((r) => r.category === 'enemy' && r.id === 'guardelite')?.matchedField).toBe('id');
+    expect(searchCodex('combo fodder').find((r) => r.category === 'enemy' && r.id === 'soldier')?.matchedField).toBe('description');
+    expect(searchCodex('ruins/village variant').find((r) => r.category === 'enemy' && r.id === 'bandit')?.matchedField).toBe('defenses');
+    expect(searchCodex('melee attack, slide').find((r) => r.category === 'enemy' && r.id === 'bandit')?.matchedField).toBe('counterplay');
+
+    // Upgrades: match by id (title differs) -> matchedField === 'description'
+    const prospectById = searchCodex('Soulons').find((r) => r.category === 'upgrade' && r.id === 'Soulons');
+    expect(prospectById?.matchedField).toBe('description');
+
+    // Shop items: move category + title match, luxe category + id/detail/description match
+    const dropKick = searchCodex('Drop Kick').find((r) => r.category === 'shopItem' && r.id === 'MoveDrop');
+    expect(dropKick?.subtitle).toContain('Move');
+    expect(dropKick?.matchedField).toBe('title');
+
+    const talismanById = searchCodex('Talisman').find((r) => r.category === 'shopItem' && r.id === 'Talisman');
+    expect(talismanById?.subtitle).toContain('Black Market');
+    expect(talismanById?.matchedField).toBe('description');
+
+    expect(searchCodex('12% chance per zone').find((r) => r.category === 'shopItem' && r.id === 'Statue')?.matchedField).toBe('description');
+    expect(searchCodex('local projects').find((r) => r.category === 'shopItem' && r.id === 'Arena')?.matchedField).toBe('description');
+
+    // Skins: name, id, label, category, note
+    expect(searchCodex('Old Suit').find((r) => r.category === 'skin' && r.id === 'CostDefault')?.matchedField).toBe('name');
+    expect(searchCodex('CostGold').find((r) => r.category === 'skin' && r.id === 'CostGold')?.matchedField).toBe('meta');
+    expect(searchCodex('claymore2').find((r) => r.category === 'skin' && r.id === 'WeapClaymore2')?.matchedField).toBe('meta');
+    expect(searchCodex('parachute').some((r) => r.category === 'skin' && r.matchedField === 'meta')).toBe(true);
+    expect(searchCodex('shovel clang').find((r) => r.category === 'skin' && r.id === 'WeapShovel')?.matchedField).toBe('meta');
+
+    // Challenges: standard title, endless description, type match
+    const standardChallenge = searchCodex('Collector I').find((r) => r.category === 'challenge' && r.id === '1');
+    expect(standardChallenge?.subtitle).toContain('Standard');
+    expect(standardChallenge?.matchedField).toBe('title');
+
+    const endlessByDesc = searchCodex('pockets burst').find((r) => r.category === 'challenge' && r.id === '13');
+    expect(endlessByDesc?.subtitle).toContain('Endless');
+    expect(endlessByDesc?.matchedField).toBe('description');
+
+    expect(searchCodex('acrobat').some((r) => r.category === 'challenge' && r.id === '7')).toBe(true);
+
+    // Arenas: title match, description match, bosses match
+    expect(searchCodex('Darksom Duo').find((r) => r.category === 'arena' && r.id === '3')?.matchedField).toBe('title');
+    expect(searchCodex('Royal Rumble').find((r) => r.category === 'arena' && r.id === '5')?.matchedField).toBe('bosses');
+
+    // Powerups: title match and description match
+    expect(searchCodex('MAGNET').find((r) => r.category === 'powerup' && r.id === 'magnet')?.matchedField).toBe('title');
+    expect(searchCodex('bright white').find((r) => r.category === 'powerup' && r.id === 'invincible')?.matchedField).toBe('description');
+
+    // Quirks: title match, source match, summary match
+    expect(searchCodex('Friendly-Fire').find((r) => r.category === 'quirk' && r.id === 'assassin-friendly-fire')?.matchedField).toBe('title');
+    expect(searchCodex('HudManager.displayInfo').find((r) => r.category === 'quirk' && r.id === 'debug-overlay')?.matchedField).toBe('summary');
+    expect(searchCodex('180 frames').find((r) => r.category === 'quirk' && r.id === 'free-soulons-bonus')?.matchedField).toBe('summary');
   });
 });

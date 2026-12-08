@@ -42,6 +42,8 @@ import {
   parseTrainerStateJson,
   TRAINER_DEFAULT_FPS,
   TRAINER_DEFAULT_SCROLL_TEMPO,
+  TRAINER_STANDARD_VIEW_WIDTH,
+  TRAINER_WIDESCREEN_VIEW_WIDTH,
   type TrainerState,
 } from './core/trainerState';
 import {
@@ -68,6 +70,14 @@ const CODEX_SAVE_POLL_INTERVAL_MS = 10_000;
 const TRAINER_POLL_INTERVAL_MS = 250;
 const TRAINER_POLL_MAX_RETRIES = 10;
 const RESIZE_DEBOUNCE_MS = 120;
+
+const LEGACY_SW_CACHE_NAMES: ReadonlySet<string> = new Set([
+  'rs2-web-v1',
+  'rs2-web-v2',
+  'rs2-web-v3',
+  'rs2-web-v4',
+  'rs2-web-v5',
+]);
 
 interface TargetKeySpec {
   readonly flashKeyCode: number;
@@ -222,12 +232,15 @@ function bootstrap(): void {
   let codexPollTimerId: number | null = null;
   let trainerPollTimerId: number | null = null;
   let trainerPollToken = 0;
+  let loadGeneration = 0;
   let resizeTimerId: number | null = null;
   let mutedForJukebox = false;
+  let tornDown = false;
 
   // Track held synthetic inputs so keys never stick on blur, hub open, or game switch
   const activeSyntheticKeyboard = new Map<string, RemappedKeyTarget>();
   let gamepadState: GamepadActionState = createEmptyGamepadState();
+  const gamepadButtonsBuffer: boolean[] = [];
   let connectedGamepadId: string | null = null;
   let gamepadRafId: number | null = null;
 
@@ -257,6 +270,122 @@ function bootstrap(): void {
     releaseAllKeyboardSyntheticKeys();
     releaseAllGamepadActions();
     touchOverlay.releaseAll();
+  };
+
+  const stopGamepadPolling = (): void => {
+    if (gamepadRafId !== null) {
+      window.cancelAnimationFrame(gamepadRafId);
+      gamepadRafId = null;
+    }
+  };
+
+  const startGamepadPolling = (): void => {
+    if (
+      tornDown ||
+      gamepadRafId !== null ||
+      document.hidden ||
+      connectedGamepadId === null ||
+      appShell.isHubOpen() ||
+      controlsModal.isOpen()
+    ) {
+      return;
+    }
+    gamepadRafId = window.requestAnimationFrame(pollGamepadFrame);
+  };
+
+  const syncGamepadConnection = (pad: Gamepad | null, notifyToast: boolean): void => {
+    const nextId = pad ? pad.id : null;
+    const changed = nextId !== connectedGamepadId;
+
+    if (changed) {
+      const wasConnected = connectedGamepadId !== null;
+      connectedGamepadId = nextId;
+
+      const isConnected = pad !== null;
+      appShell.setGamepadConnected(isConnected);
+      controlsModal.setGamepadStatus(isConnected, pad?.id);
+
+      if (!isConnected) {
+        releaseAllGamepadActions();
+        stopGamepadPolling();
+      }
+
+      if (notifyToast) {
+        if (isConnected) {
+          appShell.showToast(`Gamepad connected: ${pad.id}`, 'success');
+        } else if (wasConnected) {
+          appShell.showToast('Gamepad disconnected', 'warning');
+        }
+      }
+    }
+
+    if (pad !== null) {
+      startGamepadPolling();
+    }
+  };
+
+  const pollGamepadFrame = (): void => {
+    gamepadRafId = null;
+
+    if (tornDown || document.hidden) {
+      releaseAllGamepadActions();
+      return;
+    }
+
+    const pad = getFirstConnectedGamepad();
+    if (pad === null) {
+      syncGamepadConnection(null, true);
+      return;
+    }
+
+    if (pad.id !== connectedGamepadId) {
+      syncGamepadConnection(pad, true);
+    }
+
+    if (appShell.isHubOpen() || controlsModal.isOpen()) {
+      releaseAllGamepadActions();
+      return;
+    }
+
+    if (runtime.isMounted()) {
+      const buttonCount = pad.buttons.length;
+      gamepadButtonsBuffer.length = buttonCount;
+      for (let i = 0; i < buttonCount; i += 1) {
+        const button = pad.buttons[i];
+        gamepadButtonsBuffer[i] = button.pressed || button.value > 0.5;
+      }
+
+      const snapshot: GamepadSnapshot = {
+        buttons: gamepadButtonsBuffer,
+        axes: pad.axes,
+      };
+      const delta = pollGamepadDelta(gamepadState, snapshot);
+      gamepadState = delta.next;
+
+      for (const action of delta.pressed) {
+        const target = getTargetKeyForGame(activeGame, action);
+        runtime.dispatchSyntheticKey(
+          'keydown',
+          target.flashKeyCode,
+          target.flashCode,
+          target.flashKey,
+        );
+      }
+
+      for (const action of delta.released) {
+        const target = getTargetKeyForGame(activeGame, action);
+        runtime.dispatchSyntheticKey(
+          'keyup',
+          target.flashKeyCode,
+          target.flashCode,
+          target.flashKey,
+        );
+      }
+    } else {
+      releaseAllGamepadActions();
+    }
+
+    startGamepadPolling();
   };
 
   const cancelTrainerPolling = (): void => {
@@ -368,6 +497,7 @@ function bootstrap(): void {
 
     if (hubOpen) {
       releaseAllSyntheticInputs();
+      stopGamepadPolling();
       refreshTrainerState();
 
       if (tab === 'profiles') {
@@ -382,29 +512,44 @@ function bootstrap(): void {
       }
     } else {
       stopCodexSaveHeartbeat();
+      startGamepadPolling();
       runtime.focus();
     }
   };
 
   const mountGame = async (statusMessage: string): Promise<void> => {
+    const generation = ++loadGeneration;
     releaseAllSyntheticInputs();
     cancelTrainerPolling();
     appShell.setLoading(true, statusMessage);
     try {
       await runtime.mount();
+      if (generation !== loadGeneration) {
+        return;
+      }
     } catch {
+      if (generation !== loadGeneration) {
+        return;
+      }
       // Error UI and toast notification are handled by runtime.onError.
     }
   };
 
   const reloadGame = async (statusMessage: string): Promise<void> => {
+    const generation = ++loadGeneration;
     releaseAllSyntheticInputs();
     cancelTrainerPolling();
     applyTrainerState(createDefaultTrainerState(activeGame, widescreenEnabled));
     appShell.setLoading(true, statusMessage);
     try {
       await runtime.reload();
+      if (generation !== loadGeneration) {
+        return;
+      }
     } catch {
+      if (generation !== loadGeneration) {
+        return;
+      }
       // Error UI and toast notification are handled by runtime.onError.
     }
   };
@@ -414,6 +559,7 @@ function bootstrap(): void {
       return;
     }
 
+    const generation = ++loadGeneration;
     releaseAllSyntheticInputs();
     cancelTrainerPolling();
 
@@ -442,10 +588,16 @@ function bootstrap(): void {
     appShell.setLoading(true, `Loading ${title}...`);
     try {
       await runtime.switchSwf(SWF_URLS[targetGame]);
+      if (generation !== loadGeneration) {
+        return;
+      }
       if (notifyToast) {
         appShell.showToast(`Switched to ${title}`, 'info');
       }
     } catch {
+      if (generation !== loadGeneration) {
+        return;
+      }
       // Error UI and toast notification are handled by runtime.onError.
     }
   };
@@ -549,7 +701,7 @@ function bootstrap(): void {
         applyTrainerState({
           ...trainerState,
           widescreen: enabled,
-          viewWidth: enabled ? 1067 : 800,
+          viewWidth: enabled ? TRAINER_WIDESCREEN_VIEW_WIDTH : TRAINER_STANDARD_VIEW_WIDTH,
         });
       }
 
@@ -730,6 +882,7 @@ function bootstrap(): void {
       profilesPanel.refresh();
       startTrainerBridgeHandshake();
       if (!appShell.isHubOpen()) {
+        startGamepadPolling();
         runtime.focus();
       }
     },
@@ -880,73 +1033,7 @@ function bootstrap(): void {
   window.addEventListener('keydown', handleGlobalKeyEvent, { capture: true });
   window.addEventListener('keyup', handleGlobalKeyEvent, { capture: true });
 
-  // HTML5 Gamepad bridge (dual-game keycode adapted)
-  const syncGamepadConnection = (pad: Gamepad | null, notifyToast: boolean): void => {
-    const nextId = pad ? pad.id : null;
-    if (nextId === connectedGamepadId) {
-      return;
-    }
-
-    const wasConnected = connectedGamepadId !== null;
-    connectedGamepadId = nextId;
-
-    const isConnected = pad !== null;
-    appShell.setGamepadConnected(isConnected);
-    controlsModal.setGamepadStatus(isConnected, pad?.id);
-
-    if (!isConnected) {
-      releaseAllGamepadActions();
-    }
-
-    if (notifyToast) {
-      if (isConnected) {
-        appShell.showToast(`Gamepad connected: ${pad.id}`, 'success');
-      } else if (wasConnected) {
-        appShell.showToast('Gamepad disconnected', 'warning');
-      }
-    }
-  };
-
-  const pollGamepadFrame = (): void => {
-    const pad = getFirstConnectedGamepad();
-    syncGamepadConnection(pad, true);
-
-    if (pad !== null) {
-      if (appShell.isHubOpen() || controlsModal.isOpen() || !runtime.isMounted()) {
-        releaseAllGamepadActions();
-      } else {
-        const snapshot: GamepadSnapshot = {
-          buttons: pad.buttons.map((button) => button.pressed || button.value > 0.5),
-          axes: pad.axes,
-        };
-        const delta = pollGamepadDelta(gamepadState, snapshot);
-        gamepadState = delta.next;
-
-        for (const action of delta.pressed) {
-          const target = getTargetKeyForGame(activeGame, action);
-          runtime.dispatchSyntheticKey(
-            'keydown',
-            target.flashKeyCode,
-            target.flashCode,
-            target.flashKey,
-          );
-        }
-
-        for (const action of delta.released) {
-          const target = getTargetKeyForGame(activeGame, action);
-          runtime.dispatchSyntheticKey(
-            'keyup',
-            target.flashKeyCode,
-            target.flashCode,
-            target.flashKey,
-          );
-        }
-      }
-    }
-
-    gamepadRafId = window.requestAnimationFrame(pollGamepadFrame);
-  };
-
+  // HTML5 Gamepad connection lifecycle (RAF runs strictly on demand)
   const handleGamepadConnected = (event: GamepadEvent): void => {
     syncGamepadConnection(event.gamepad, true);
   };
@@ -971,9 +1058,26 @@ function bootstrap(): void {
     }, RESIZE_DEBOUNCE_MS);
   };
 
-  // Sync save progress & prevent stuck synthetic inputs on window blur / cross-tab storage
+  // Sync save progress & prevent stuck synthetic inputs on blur, tab hide, or page exit
   const handleWindowBlur = (): void => {
     releaseAllSyntheticInputs();
+    refreshSaveSummary();
+  };
+
+  const handleVisibilityChange = (): void => {
+    if (document.hidden) {
+      releaseAllSyntheticInputs();
+      stopGamepadPolling();
+      refreshSaveSummary();
+    } else {
+      syncGamepadConnection(getFirstConnectedGamepad(), false);
+      startGamepadPolling();
+    }
+  };
+
+  const handlePageHide = (): void => {
+    releaseAllSyntheticInputs();
+    stopGamepadPolling();
     refreshSaveSummary();
   };
 
@@ -985,63 +1089,91 @@ function bootstrap(): void {
   };
 
   const handleBeforeUnload = (): void => {
+    if (tornDown) {
+      return;
+    }
+    tornDown = true;
+
+    releaseAllSyntheticInputs();
+    try {
+      profileManager.syncLiveToActiveProfile();
+    } catch {
+      // Ignore storage write failures during teardown.
+    }
+
     cancelTrainerPolling();
     stopCodexSaveHeartbeat();
+    stopGamepadPolling();
     if (resizeTimerId !== null) {
       window.clearTimeout(resizeTimerId);
       resizeTimerId = null;
     }
-    if (gamepadRafId !== null) {
-      window.cancelAnimationFrame(gamepadRafId);
-      gamepadRafId = null;
-    }
+
     window.removeEventListener('keydown', handleGlobalKeyEvent, { capture: true });
     window.removeEventListener('keyup', handleGlobalKeyEvent, { capture: true });
     window.removeEventListener('gamepadconnected', handleGamepadConnected);
     window.removeEventListener('gamepaddisconnected', handleGamepadDisconnected);
     window.removeEventListener('resize', handleWindowResize);
     window.removeEventListener('blur', handleWindowBlur);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('pagehide', handlePageHide);
     window.removeEventListener('storage', handleStorageEvent);
     window.removeEventListener('beforeunload', handleBeforeUnload);
+
+    runtime.destroy();
+    touchOverlay.destroy();
+    trainerPanel.destroy();
+    profilesPanel.destroy();
+    controlsModal.destroy();
+    codexDrawer.destroy();
+    appShell.destroy();
   };
 
   window.addEventListener('resize', handleWindowResize);
   window.addEventListener('blur', handleWindowBlur);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('pagehide', handlePageHide);
   window.addEventListener('storage', handleStorageEvent);
   window.addEventListener('beforeunload', handleBeforeUnload);
 
-  // Initial sync & runtime boot
+  // Initial sync & non-blocking runtime boot
   syncGamepadConnection(getFirstConnectedGamepad(), false);
-  gamepadRafId = window.requestAnimationFrame(pollGamepadFrame);
   refreshSaveSummary();
   profilesPanel.refresh();
 
-  const purgeLegacySwCaches = async (): Promise<void> => {
+  void mountGame(`Loading ${getGameTitle(activeGame)}...`);
+
+  const registerServiceWorkerAndCleanupLegacyCaches = async (): Promise<void> => {
+    const tasks: Promise<unknown>[] = [];
+
     if ('caches' in window) {
-      try {
-        const names = await window.caches.keys();
-        await Promise.all(
-          names
-            .filter((name) => name !== 'rs2-web-v5')
-            .map((name) => window.caches.delete(name)),
-        );
-      } catch {
-        // Ignore cache cleanup errors.
-      }
+      tasks.push(
+        window.caches
+          .keys()
+          .then((names) =>
+            Promise.all(
+              names
+                .filter((name) => LEGACY_SW_CACHE_NAMES.has(name))
+                .map((name) => window.caches.delete(name)),
+            ),
+          )
+          .catch(() => undefined),
+      );
     }
+
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-      try {
-        const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
-        await reg.update();
-      } catch {
-        // Ignore SW registration failure in restricted environments.
-      }
+      tasks.push(
+        navigator.serviceWorker
+          .register('./sw.js', { updateViaCache: 'none' })
+          .then((reg) => reg.update())
+          .catch(() => undefined),
+      );
     }
+
+    await Promise.all(tasks);
   };
 
-  void purgeLegacySwCaches().finally(() => {
-    void mountGame(`Loading ${getGameTitle(activeGame)}...`);
-  });
+  void registerServiceWorkerAndCleanupLegacyCaches();
 }
 
 if (document.readyState === 'loading') {

@@ -11,7 +11,6 @@
 import {
   ALL_GAME_ACTIONS,
   KeyRemapper,
-  WEB_KEYBINDS_STORAGE_KEY,
   type ControlPresetName,
   type GameAction,
 } from '../core/keyRemapper';
@@ -169,6 +168,7 @@ export class ControlsModal {
   private readonly gamepadLabelEl: HTMLSpanElement;
   private readonly gamepadNameEl: HTMLSpanElement;
   private readonly keycapButtons = new Map<GameAction, HTMLButtonElement>();
+  private readonly keycapHandlers = new Map<GameAction, () => void>();
 
   private openState = false;
   private embeddedActive = false;
@@ -276,10 +276,12 @@ export class ControlsModal {
       const keycapBtn = createEl('button', 'keycap-btn');
       keycapBtn.type = 'button';
       keycapBtn.dataset.testid = `keycap-${action}`;
-      keycapBtn.addEventListener('click', () => {
+      const onKeycapClick = (): void => {
         this.toggleListening(action);
-      });
+      };
+      keycapBtn.addEventListener('click', onKeycapClick);
       this.keycapButtons.set(action, keycapBtn);
+      this.keycapHandlers.set(action, onKeycapClick);
 
       const gamepadChip = createEl('span', 'gamepad-chip', meta.gamepadChip);
       inputs.append(keycapBtn, gamepadChip);
@@ -454,6 +456,14 @@ export class ControlsModal {
     this.arrowsBtn.removeEventListener('click', this.handleArrowsPresetClick);
     this.wasdBtn.removeEventListener('click', this.handleWasdPresetClick);
     this.resetBtn.removeEventListener('click', this.handleResetClick);
+    for (const [action, btn] of this.keycapButtons.entries()) {
+      const handler = this.keycapHandlers.get(action);
+      if (handler !== undefined) {
+        btn.removeEventListener('click', handler);
+      }
+    }
+    this.keycapButtons.clear();
+    this.keycapHandlers.clear();
     this.embeddedHostEl.remove();
     this.backdrop.remove();
   }
@@ -490,7 +500,6 @@ export class ControlsModal {
   private readonly handleResetClick = (): void => {
     this.cancelListening();
     this.deps.remapper.reset();
-    this.persistBindings();
     this.syncBindingsUi();
     this.deps.onBindingsChanged();
     this.deps.onToast('Controls reset to default Arrows + Z/X bindings.', 'info');
@@ -533,7 +542,6 @@ export class ControlsModal {
       }
 
       this.listeningAction = null;
-      this.persistBindings();
       this.syncBindingsUi();
       this.deps.onBindingsChanged();
 
@@ -561,7 +569,6 @@ export class ControlsModal {
   private applyPreset(preset: ControlPresetName, label: string): void {
     this.cancelListening();
     this.deps.remapper.applyPreset(preset);
-    this.persistBindings();
     this.syncBindingsUi();
     this.deps.onBindingsChanged();
     this.deps.onToast(`Applied ${label} control preset.`, 'success');
@@ -591,14 +598,6 @@ export class ControlsModal {
       }
     }
     return null;
-  }
-
-  private persistBindings(): void {
-    try {
-      window.localStorage.setItem(WEB_KEYBINDS_STORAGE_KEY, this.deps.remapper.serialize());
-    } catch {
-      this.deps.onToast('Bindings updated for this session, but localStorage is unavailable.', 'warning');
-    }
   }
 
   private syncBindingsUi(): void {

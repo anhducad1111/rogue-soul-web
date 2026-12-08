@@ -159,6 +159,7 @@ export class RogueSoulRuntime {
   private muted = false;
   private quality: RuffleQuality = 'high';
   private destroyed = false;
+  private focusRafId: number | null = null;
 
   public constructor(
     container: HTMLElement,
@@ -224,10 +225,11 @@ export class RogueSoulRuntime {
       this.focus();
       this.callbacks.onReady?.();
     } catch (reason: unknown) {
-      const error = toError(reason);
-      if (this.player === player) {
-        this.unmountPlayer();
+      if (this.destroyed || this.player !== player) {
+        return;
       }
+      const error = toError(reason);
+      this.unmountPlayer();
       this.callbacks.onError?.(error);
       throw error;
     }
@@ -412,18 +414,30 @@ export class RogueSoulRuntime {
   }
 
   public focus(): void {
-    if (!this.player) {
+    if (this.destroyed || !this.player || !this.player.isConnected || document.hidden) {
       return;
     }
 
-    if (this.player.tabIndex < 0) {
-      this.player.tabIndex = 0;
-    }
+    this.cancelPendingFocus();
+    const targetPlayer = this.player;
+    this.focusPlayerElements(targetPlayer);
 
-    try {
-      this.player.focus({ preventScroll: true });
-    } catch {
-      this.player.focus();
+    if (
+      document.activeElement !== targetPlayer &&
+      typeof window.requestAnimationFrame === 'function'
+    ) {
+      this.focusRafId = window.requestAnimationFrame(() => {
+        this.focusRafId = null;
+        if (
+          this.destroyed ||
+          document.hidden ||
+          this.player !== targetPlayer ||
+          !targetPlayer.isConnected
+        ) {
+          return;
+        }
+        this.focusPlayerElements(targetPlayer);
+      });
     }
   }
 
@@ -479,6 +493,7 @@ export class RogueSoulRuntime {
 
   public destroy(): void {
     this.destroyed = true;
+    this.cancelPendingFocus();
     this.unmountPlayer();
   }
 
@@ -531,7 +546,39 @@ export class RogueSoulRuntime {
     }
   }
 
+  private cancelPendingFocus(): void {
+    if (this.focusRafId !== null) {
+      window.cancelAnimationFrame(this.focusRafId);
+      this.focusRafId = null;
+    }
+  }
+
+  private focusPlayerElements(player: RufflePlayerElement): void {
+    if (player.tabIndex < 0) {
+      player.tabIndex = 0;
+    }
+
+    try {
+      player.focus({ preventScroll: true });
+    } catch {
+      player.focus();
+    }
+
+    const shadowCanvas = player.shadowRoot?.querySelector('canvas') ?? null;
+    if (shadowCanvas instanceof HTMLElement) {
+      if (shadowCanvas.tabIndex < 0) {
+        shadowCanvas.tabIndex = 0;
+      }
+      try {
+        shadowCanvas.focus({ preventScroll: true });
+      } catch {
+        shadowCanvas.focus();
+      }
+    }
+  }
+
   private unmountPlayer(): void {
+    this.cancelPendingFocus();
     if (this.player) {
       this.player.remove();
       this.player = null;

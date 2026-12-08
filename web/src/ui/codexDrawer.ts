@@ -252,6 +252,42 @@ function formatTrophyTier(tier: number): string {
   return TROPHY_TIERS[Math.min(tier, TROPHY_TIERS.length) - 1] ?? 'Platinum';
 }
 
+function computeSummarySignature(summary: RogueSoul2SaveSummary | null): string {
+  if (summary === null || !summary.hasSaveData) {
+    return 'none';
+  }
+  const upgradeLevels = summary.upgrades.map((u) => u.level).join(',');
+  return [
+    '1',
+    summary.overallProgressPoints,
+    summary.soulons,
+    summary.starsAvailable,
+    summary.starsSpent,
+    summary.totalKills,
+    summary.bestCombo,
+    summary.zonesCompleted,
+    summary.zonesPerfect,
+    summary.missionsCompleted,
+    summary.prisonersFreed,
+    summary.challengeStars,
+    summary.arenaMedals,
+    summary.skinsOwnedCount,
+    summary.shopItemsBought.length,
+    summary.skillsUnlocked.length,
+    summary.equipped.costume,
+    summary.equipped.weapon,
+    summary.equipped.projectile,
+    summary.equipped.parachute,
+    summary.survivalUnlocked ? '1' : '0',
+    summary.survivalBestDistance,
+    summary.survivalBestScore,
+    summary.survivalBestZone,
+    summary.survivalDistanceTrophy,
+    summary.survivalScoreTrophy,
+    upgradeLevels,
+  ].join('|');
+}
+
 export class CodexDrawer {
   private readonly deps: CodexDrawerDeps;
   private readonly root: HTMLElement;
@@ -268,6 +304,8 @@ export class CodexDrawer {
   private activeTab: CodexTabId = 'zones';
   private searchQuery = '';
   private summary: RogueSoul2SaveSummary | null = null;
+  private lastSummarySignature = 'none';
+  private dirty = false;
 
   private readonly onCloseClick: () => void;
   private readonly onSearchInput: () => void;
@@ -391,6 +429,13 @@ export class CodexDrawer {
     this.root.classList.toggle('is-open', open);
     this.root.dataset.open = open ? 'true' : 'false';
     this.root.setAttribute('aria-hidden', open ? 'false' : 'true');
+
+    if (open && this.dirty) {
+      this.dirty = false;
+      const prevScrollTop = this.bodyEl.scrollTop;
+      this.renderBody();
+      this.bodyEl.scrollTop = prevScrollTop;
+    }
   }
 
   isOpen(): boolean {
@@ -399,8 +444,19 @@ export class CodexDrawer {
 
   updateSaveSummary(summary: RogueSoul2SaveSummary | null): void {
     this.summary = summary;
+    const nextSignature = computeSummarySignature(summary);
+    if (nextSignature === this.lastSummarySignature) {
+      return;
+    }
+    this.lastSummarySignature = nextSignature;
     this.updateHeaderSyncBadge();
 
+    if (!this.open) {
+      this.dirty = true;
+      return;
+    }
+
+    this.dirty = false;
     const prevScrollTop = this.bodyEl.scrollTop;
     this.renderBody();
     this.bodyEl.scrollTop = prevScrollTop;
@@ -466,6 +522,7 @@ export class CodexDrawer {
   }
 
   private renderBody(): void {
+    this.dirty = false;
     const trimmed = this.searchQuery.trim();
 
     if (trimmed.length === 0 && this.activeTab === 'ost') {

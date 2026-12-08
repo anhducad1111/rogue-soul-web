@@ -319,4 +319,69 @@ describe('inspectRs1Saves', () => {
       '#rogueSoulBetaStats',
     ]);
   });
+
+  it('derives default /game/rogue-soul-1-game.swf fallback prefix from global location and handles edge storage cases', () => {
+    const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+    Object.defineProperty(globalThis, 'location', {
+      value: { hostname: 'play.onethesis.test' },
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const emptySummary = inspectRs1Saves(new MemoryStorage());
+      expect(emptySummary.storagePrefix).toBe('play.onethesis.test/game/rogue-soul-1-game.swf/');
+    } finally {
+      if (originalLocation) {
+        Object.defineProperty(globalThis, 'location', originalLocation);
+      } else {
+        delete (globalThis as { location?: unknown }).location;
+      }
+    }
+
+    // Flaky storage where key() returns null + non-matching swfPathMatch falls back to all RS1 keys
+    const realStorage = new MemoryStorage();
+    realStorage.setItem(
+      `${PREFIX}#rogueSoulBetaStats`,
+      makeSol('rogueSoulBetaStats', {
+        equippedSkin: 'assassin',
+        equippedWeapon: 'axe',
+        generalTab: [1, 2, 3], // Non-record generalTab falls back safely
+      }),
+    );
+    realStorage.setItem(
+      `${PREFIX}#rogueSoulBetaInfo`,
+      makeSol('rogueSoulBetaInfo', {
+        tutorialDone: 'invalid-string',
+        gameCompleted: 0,
+        challengesUnlocked: null,
+      }),
+    );
+    realStorage.setItem(`${PREFIX}#award`, makeSol('award', { done: true }));
+
+    const flakyStorage: Pick<Storage, 'length' | 'key' | 'getItem'> = {
+      get length() {
+        return realStorage.length + 1;
+      },
+      key(index: number) {
+        if (index === 0) {
+          return null;
+        }
+        return realStorage.key(index - 1);
+      },
+      getItem(key: string) {
+        return realStorage.getItem(key);
+      },
+    };
+
+    const summary = inspectRs1Saves(flakyStorage, { swfPathMatch: 'no-match-swf' });
+    expect(summary.hasSaveData).toBe(true);
+    expect(summary.equippedSkin).toBe('Assassin');
+    expect(summary.equippedWeapon).toBe('Axe');
+    expect(summary.medalsTotal).toBe(0);
+    expect(summary.awardsUnlocked).toBe(0);
+    expect(summary.tutorialDone).toBe(false);
+    expect(summary.gameCompleted).toBe(false);
+    expect(summary.challengesUnlocked).toBe(false);
+  });
 });

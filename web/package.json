@@ -9,6 +9,7 @@
     "dev": "vite --port 4173 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
+    "check": "tsc --noEmit && vitest run",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

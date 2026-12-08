@@ -1,16 +1,17 @@
 /**
- * Offline-capable PWA Service Worker for Rogue Soul 2 — Web Edition.
+ * Offline-capable PWA Service Worker for Rogue Soul Collection — Web Edition.
  *
  * Caching strategy for same-origin GET requests:
- * - Static binary media (.wasm, .swf, .mp3, .svg): cache-first with network fallback.
- * - App shell & metadata (.html, .js, .css, .json, .webmanifest, navigation):
+ * - Navigation requests and .swf binaries: network-first with cache fallback.
+ * - Static binary media (.wasm, .mp3, .svg): cache-first with network fallback.
+ * - App shell & metadata (.html, .js, .css, .json, .webmanifest):
  *   stale-while-revalidate with offline fallback.
  * - Non-GET, cross-origin, and byte-range requests are never written to cache.
  *
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-const CACHE_NAME = 'rs2-web-v5';
+const CACHE_NAME = 'rs2-web-v6';
 
 const PRECACHE_URLS = [
   './',
@@ -79,7 +80,8 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.has('range')) {
     event.respondWith(
       fetch(request).catch(async () => {
-        const cached = await caches.match(request.url);
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(request.url);
         return (
           cached ||
           new Response('Offline', {
