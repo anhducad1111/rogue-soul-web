@@ -1029,6 +1029,18 @@
   border-color: #fde047;
 }
 
+.app-shell[data-contrast='high'] .collection-backup-card {
+  border-width: 1.5px;
+}
+
+.app-shell[data-contrast='high'] .collection-backup-title {
+  color: #fde047;
+}
+
+.app-shell[data-contrast='high'] .collection-backup-sub {
+  color: #e5e7eb;
+}
+
 .app-shell[data-contrast='high'] .raw-sol-filter {
   background: #000000;
   border-color: #fde047;
@@ -1089,6 +1101,10 @@
 }
 
 @media (max-width: 420px) {
+  .collection-backup-card {
+      padding: 10px 11px;
+    }
+
   .save-actions .btn {
       flex: 1 1 auto;
     }

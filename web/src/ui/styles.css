@@ -2386,6 +2386,18 @@ kbd {
   color: #ffffff;
 }
 
+.app-shell[data-contrast='high'] .ost-mini-btn:hover {
+  background: #fde047;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.app-shell[data-contrast='high'] .ost-mini-game {
+  background: #000000;
+  border-color: #fde047;
+  color: #fde047;
+}
+
 .app-shell[data-contrast='high'] .cmd-btn--gold {
   background: #05070c;
   border-color: #fde047;
@@ -2462,7 +2474,7 @@ kbd {
     }
 
   .ost-mini-player {
-      max-width: calc(100vw - 110px);
+      max-width: calc(100vw - max(106px, env(safe-area-inset-left) + env(safe-area-inset-right) + 90px));
     }
 
   .ost-mini-title {
@@ -2581,7 +2593,9 @@ kbd {
 
   .hub-tab-indicator,
   .input-overlay,
-  .input-keycap {
+  .input-keycap,
+  .ost-mini-player,
+  .ost-mini-btn {
       transition: none;
     }
 

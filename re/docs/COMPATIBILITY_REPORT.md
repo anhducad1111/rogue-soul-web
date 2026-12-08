@@ -109,10 +109,10 @@ window.RufflePlayer.config = {
 | `splashScreen` | `false` | Suppresses Ruffle's loading banner so the web host's medieval cold-boot curtain transitions directly into `interfaces.Preloader`. |
 | `logLevel` | `'warn'` | Suppresses verbose AVM2 debug noise while surfacing genuine emulation warnings; `RogueSoulRuntime.hasTrainerBridge()` further gates `ExternalInterface` probes until `rsTrainer` registers for zero boot warnings. |
 
-### Subpath & Offline Service Worker Integrity (`rs2-web-v10`)
+### Subpath & Offline Service Worker Integrity (`rs2-web-v11`)
 
-- `web/public/sw.js` (`rs2-web-v10`) resolves its fallback index URL (`new URL('./index.html', self.registration.scope)`) and asset route patterns relative to the Service Worker registration scope rather than site root `/`, preventing broken cache lookups on subpath hosts (such as `https://<user>.github.io/rogue-soul-web/`).
-- `.swf` binaries and navigation requests use **Network-First** (`cache: 'no-cache'`, offline cache fallback) so bytecode rebuilds propagate immediately; immutable `.wasm`, `.mp3`, `.svg`, and all content-hashed Vite `/assets/*-*.(js|css)` lazy JS & CSS chunks (`IMMUTABLE_ASSET_PATTERN`) use **Cache-First**; HTTP `Range` requests pass straight through for `<audio>` seeking.
+- `web/public/sw.js` (`rs2-web-v11`) resolves its fallback index URL (`new URL('./index.html', self.registration.scope)`) and asset route patterns relative to the Service Worker registration scope rather than site root `/`, preventing broken cache lookups on subpath hosts (such as `https://<user>.github.io/rogue-soul-web/`).
+- `.swf` binaries and navigation requests use **Network-First** (`cache: 'no-cache'`, offline cache fallback) so bytecode rebuilds propagate immediately; immutable `.wasm`, `.mp3`, `.svg`, and all 21 content-hashed Vite `/assets/*-*.(js|css)` entry & lazy JS/CSS chunks (`IMMUTABLE_ASSET_PATTERN`) use **Cache-First**; HTTP `Range` requests pass straight through for `<audio>` seeking. Legacy `rs2-web-v1`..`rs2-web-v10` caches are purged automatically on Service Worker activation and page startup.
 
 ---
 

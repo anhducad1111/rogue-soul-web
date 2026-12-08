@@ -1165,4 +1165,25 @@ describe('Rogue Soul 1 SharedObject key filtering, export, validation, and clear
     expect(validatedMeta.exportedAt).toBe('');
     expect(validatedMeta.sourcePrefix).toBe('');
   });
+
+  it('rejects AMF3 ByteArrays and dense Arrays exceeding U29 maximum capacity', () => {
+    const oversizedBytes = new Uint8Array(0);
+    Object.defineProperty(oversizedBytes, 'byteLength', { value: 0x10000000 });
+    expect(() =>
+      encodeSol({
+        name: 'sgrg2/test',
+        amfVersion: 3,
+        data: { blob: oversizedBytes },
+      }),
+    ).toThrow(/AMF3 ByteArray exceeds maximum byte length/);
+
+    const oversizedArray = new Array<SolValue>(0x10000000);
+    expect(() =>
+      encodeSol({
+        name: 'sgrg2/test',
+        amfVersion: 3,
+        data: { list: oversizedArray },
+      }),
+    ).toThrow(/AMF3 array length exceeds U29 capacity/);
+  });
 });

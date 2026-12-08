@@ -1715,12 +1715,41 @@
   border-color: rgba(129, 140, 248, 0.34);
 }
 
-.app-shell[data-contrast='high'] .physics-sim-card,
-.app-shell[data-contrast='high'] .physics-sim-control,
-.app-shell[data-contrast='high'] .physics-sim-kpi,
-.app-shell[data-contrast='high'] .physics-sim-svg-wrap {
+.app-shell[data-active-game='rs1'] .jukebox-now-playing {
+  border-color: rgba(129, 140, 248, 0.44);
+  background: linear-gradient(
+    145deg,
+    rgba(79, 70, 229, 0.2) 0%,
+    rgba(24, 30, 48, 0.9) 58%,
+    rgba(96, 165, 250, 0.12) 100%
+  );
+}
+
+.app-shell[data-active-game='rs1'] .jukebox-track.is-playing {
+  border-color: #93c5fd;
+  background: linear-gradient(90deg, rgba(79, 70, 229, 0.28) 0%, rgba(96, 165, 250, 0.16) 100%);
+  color: #e0f2fe;
+}
+
+.app-shell[data-contrast='high'] :is(
+  .physics-sim-card,
+  .physics-sim-control,
+  .physics-sim-kpi,
+  .physics-sim-svg-wrap,
+  .jukebox-now-playing,
+  .jukebox-track,
+  .jukebox-empty-favorites
+) {
   background: #05070c;
   border-color: #fde047;
+}
+
+.app-shell[data-contrast='high'] .physics-sim-ground {
+  stroke: #fde047;
+}
+
+.app-shell[data-contrast='high'] .physics-sim-area {
+  fill: rgba(253, 224, 71, 0.16);
 }
 
 .app-shell[data-contrast='high'] .physics-sim-curve {
@@ -1731,12 +1760,16 @@
   stroke: #93c5fd;
 }
 
-@media (max-width: 420px) {
-  .physics-sim-controls,
-  .physics-sim-controls--3col,
-  .physics-sim-kpis {
-    grid-template-columns: 1fr;
-  }
+.app-shell[data-contrast='high'] :is(.physics-sim-axis, .physics-sim-label) {
+  fill: #ffffff;
+}
+
+.app-shell[data-contrast='high'] .physics-sim-label.is-apex {
+  fill: #fde047;
+}
+
+.app-shell[data-contrast='high'] .physics-sim-label.is-rs1-dive {
+  fill: #93c5fd;
 }
 
 @media (max-width: 1100px) {
@@ -1800,12 +1833,34 @@
       grid-column: 1 / -1;
       text-align: left;
     }
+
+  .physics-sim-controls,
+  .physics-sim-controls--3col,
+  .physics-sim-kpis {
+      grid-template-columns: 1fr;
+    }
+
+  .jukebox-track {
+      padding: 7px 8px;
+      gap: 6px;
+    }
+
+  .jukebox-fav-btn {
+      width: 30px;
+    }
+
+  .jukebox-badge-cut {
+      font-size: 8.5px;
+      padding: 1px 5px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .codex-drawer,
   .rs1-award-fill,
-  .route-boss-btn {
+  .route-boss-btn,
+  .jukebox-track,
+  .jukebox-fav-btn {
       transition: none;
     }
 }
