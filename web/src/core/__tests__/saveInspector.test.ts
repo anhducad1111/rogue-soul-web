@@ -396,6 +396,52 @@ describe('inspectRuffleSaves', () => {
     expect(summary.starsSpent).toBe(9);
     expect(summary.zonesCompleted).toBe(5);
     expect(summary.zonesPerfect).toBe(3);
+    expect(summary.zoneDetails).toHaveLength(10);
+    expect(summary.zoneDetails[0]).toEqual({
+      zoneNumber: 1,
+      unlocked: true,
+      completed: true,
+      perfect: true,
+      prisoners: 3,
+      missionsDone: 3,
+      missionFlags: [true, true, true],
+    });
+    expect(summary.zoneDetails[1]).toEqual({
+      zoneNumber: 2,
+      unlocked: true,
+      completed: true,
+      perfect: true,
+      prisoners: 2,
+      missionsDone: 1,
+      missionFlags: [true, false, false],
+    });
+    expect(summary.zoneDetails[2]).toEqual({
+      zoneNumber: 3,
+      unlocked: true,
+      completed: true,
+      perfect: false,
+      prisoners: 1,
+      missionsDone: 2,
+      missionFlags: [true, true, false],
+    });
+    expect(summary.zoneDetails[5]).toEqual({
+      zoneNumber: 6,
+      unlocked: true,
+      completed: false,
+      perfect: false,
+      prisoners: 0,
+      missionsDone: 0,
+      missionFlags: [false, false, false],
+    });
+    expect(summary.zoneDetails[6]).toEqual({
+      zoneNumber: 7,
+      unlocked: false,
+      completed: false,
+      perfect: false,
+      prisoners: 0,
+      missionsDone: 0,
+      missionFlags: [false, false, false],
+    });
     expect(summary.prisonersFreed).toBe(9);
     expect(summary.missionsCompleted).toBe(6);
     expect(summary.challengeStars).toBe(6);
@@ -554,5 +600,59 @@ describe('inspectRuffleSaves', () => {
     expect(summary.soulons).toBe(0);
     expect(summary.zonesCompleted).toBe(0);
     expect(summary.decodeErrors.sort()).toEqual(['#sgrg2/ressource', '#sgrg2/zone']);
+
+    // Handles numeric booleans, sparse Storage returning null key/empty value, and global location fallback
+    const sparse = {
+      length: 3,
+      key: (i: number) =>
+        i === 0
+          ? null
+          : i === 1
+            ? `${PREFIX}#sgrg2/ressource`
+            : `${PREFIX}#sgrg2/zone`,
+      getItem: (k: string) =>
+        k.endsWith('#sgrg2/ressource')
+          ? ''
+          : encodeAmf3Sol('sgrg2/zone', {
+              zoneStatus: [3, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1],
+              zonePerfect: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+              zoneMissions: [[0, 0, 0], [1, 1, 0]],
+              zonePrisoners: [[0, 0, 0], [1, 0, 0]],
+              survivalUnlocked: 1,
+            }),
+    };
+    const numericSummary = inspectRuffleSaves(sparse);
+    expect(numericSummary.zonesPerfect).toBe(1);
+    expect(numericSummary.missionsCompleted).toBe(2);
+    expect(numericSummary.prisonersFreed).toBe(1);
+    expect(numericSummary.survivalUnlocked).toBe(true);
+
+    // Empty storage with globalThis.location.hostname derives root or subpath prefix cleanly
+    const g = globalThis as { location?: { hostname?: string; href?: string } };
+    const prevLocation = g.location;
+    g.location = { hostname: '127.0.0.1' };
+    try {
+      const fallbackSummary = inspectRuffleSaves(new MemoryStorage());
+      expect(fallbackSummary.storagePrefix).toBe('127.0.0.1/game/rogue-soul-2-game.swf/');
+
+      g.location = {
+        hostname: 'anhducad1111.github.io',
+        href: 'https://anhducad1111.github.io/rogue-soul-web/',
+      };
+      const subpathSummary = inspectRuffleSaves(new MemoryStorage());
+      expect(subpathSummary.storagePrefix).toBe(
+        'anhducad1111.github.io/rogue-soul-web/game/rogue-soul-2-game.swf/',
+      );
+
+      g.location = { hostname: '127.0.0.1', href: ':::not-a-valid-url:::' };
+      const malformedHrefSummary = inspectRuffleSaves(new MemoryStorage());
+      expect(malformedHrefSummary.storagePrefix).toBe('127.0.0.1/game/rogue-soul-2-game.swf/');
+    } finally {
+      if (prevLocation === undefined) {
+        delete g.location;
+      } else {
+        g.location = prevLocation;
+      }
+    }
   });
 });

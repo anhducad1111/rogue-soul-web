@@ -6,6 +6,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import { resolveGameSwfPathname } from './gameCatalog';
 import { deriveDefaultStoragePrefix, type SaveInspectOptions } from './saveInspector';
 import {
   base64ToBytes,
@@ -29,6 +30,13 @@ export const RS1_MEDAL_KEYS = [
   'medalchallenge4',
   'medalchallenge5',
 ] as const;
+
+export type Rs1MedalKey = (typeof RS1_MEDAL_KEYS)[number];
+
+export interface Rs1AwardProgressEntry {
+  readonly done: boolean;
+  readonly current: number;
+}
 
 export const RS1_SKIN_LABELS: readonly string[] = [
   'Default',
@@ -73,6 +81,8 @@ export interface RogueSoul1SaveSummary {
   awardsUnlocked: number;
   awardsTotal: number;
   medalsTotal: number;
+  medals: Readonly<Record<Rs1MedalKey, number>>;
+  awardProgress: Readonly<Record<string, Rs1AwardProgressEntry>>;
   bestScore: number;
   bestDistance: number;
   bestZone: number;
@@ -130,13 +140,14 @@ function detectFallbackPrefix(explicitFallback?: string): string {
   if (explicitFallback !== undefined && explicitFallback.trim().length > 0) {
     return normalizeStoragePrefix(explicitFallback);
   }
-  const maybeGlobal = globalThis as { location?: { hostname?: string } };
+  const maybeGlobal = globalThis as { location?: { hostname?: string; href?: string } };
   if (
     maybeGlobal.location &&
     typeof maybeGlobal.location.hostname === 'string' &&
     maybeGlobal.location.hostname.length > 0
   ) {
-    return deriveDefaultStoragePrefix(maybeGlobal.location.hostname, '/game/roguesoul.swf');
+    const swfPathname = resolveGameSwfPathname('rs1', maybeGlobal.location.href);
+    return deriveDefaultStoragePrefix(maybeGlobal.location.hostname, swfPathname);
   }
   return '';
 }
@@ -244,13 +255,18 @@ export function inspectRs1Saves(
   const infoDoc = docs.get('#rogueSoulBetaInfo')?.data;
   const settingsDoc = docs.get('#gameSettings')?.data;
 
-  // Count unlocked awards across all decoded #award* SharedObjects
+  // Count unlocked awards & per-award progress across all decoded #award* SharedObjects
   let hasAnyAwardDoc = false;
   let awardsUnlocked = 0;
+  const awardProgress: Record<string, Rs1AwardProgressEntry> = {};
   for (const [logicalKey, doc] of docs.entries()) {
     if (logicalKey.startsWith('#award') && logicalKey.length > '#award'.length) {
       hasAnyAwardDoc = true;
-      if (doc.data.done === true) {
+      const solName = logicalKey.slice('#award'.length);
+      const done = doc.data.done === true;
+      const current = Math.max(0, Math.floor(asNumber(doc.data.current, 0)));
+      awardProgress[solName] = { done, current };
+      if (done) {
         awardsUnlocked += 1;
       }
     }
@@ -262,9 +278,20 @@ export function inspectRs1Saves(
 
   // General stats & 7 medals (each clamped 0..4, sum 0..28)
   const generalTab = asRecord(statsDoc?.generalTab);
+  const medals: Record<Rs1MedalKey, number> = {
+    medalDistance: 0,
+    medalReward: 0,
+    medalchallenge1: 0,
+    medalchallenge2: 0,
+    medalchallenge3: 0,
+    medalchallenge4: 0,
+    medalchallenge5: 0,
+  };
   let medalsTotal = 0;
   for (const medalKey of RS1_MEDAL_KEYS) {
-    medalsTotal += clampInt(asNumber(generalTab?.[medalKey], 0), 0, 4);
+    const tier = clampInt(asNumber(generalTab?.[medalKey], 0), 0, 4);
+    medals[medalKey] = tier;
+    medalsTotal += tier;
   }
 
   const bestScore = Math.max(0, Math.round(asNumber(generalTab?.bestScore, 0)));
@@ -302,6 +329,8 @@ export function inspectRs1Saves(
     awardsUnlocked,
     awardsTotal: RS1_AWARDS_TOTAL,
     medalsTotal,
+    medals,
+    awardProgress,
     bestScore,
     bestDistance,
     bestZone,

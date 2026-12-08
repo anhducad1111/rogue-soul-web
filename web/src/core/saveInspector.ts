@@ -4,7 +4,15 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import { CODEX } from './gameData';
+import { resolveGameSwfPathname } from './gameCatalog';
+import {
+  RS2_ARROW_CONTROLS,
+  RS2_SHOP_ITEM_IDS,
+  RS2_SKIN_SCHEMA,
+  RS2_SURVIVAL_DISTANCE_TROPHIES,
+  RS2_SURVIVAL_SCORE_TROPHIES,
+  RS2_UPGRADE_SCHEMA,
+} from './rs2Schema';
 import {
   base64ToBytes,
   decodeSol,
@@ -52,6 +60,16 @@ export interface GameSettingsSummary {
   music: boolean;
 }
 
+export interface Rs2ZoneProgressDetail {
+  readonly zoneNumber: number;
+  readonly unlocked: boolean;
+  readonly completed: boolean;
+  readonly perfect: boolean;
+  readonly prisoners: number;
+  readonly missionsDone: number;
+  readonly missionFlags: readonly [boolean, boolean, boolean];
+}
+
 export interface RogueSoul2SaveSummary {
   hasSaveData: boolean;
   storagePrefix: string;
@@ -63,6 +81,7 @@ export interface RogueSoul2SaveSummary {
   overallProgressPercent: number;
   zonesCompleted: number;
   zonesPerfect: number;
+  zoneDetails: readonly Rs2ZoneProgressDetail[];
   prisonersFreed: number;
   missionsCompleted: number;
   challengeStars: number;
@@ -219,9 +238,14 @@ function detectFallbackPrefix(explicitFallback?: string): string {
   if (explicitFallback !== undefined && explicitFallback.trim().length > 0) {
     return normalizeStoragePrefix(explicitFallback);
   }
-  const maybeGlobal = globalThis as { location?: { hostname?: string } };
-  if (maybeGlobal.location && typeof maybeGlobal.location.hostname === 'string' && maybeGlobal.location.hostname.length > 0) {
-    return deriveDefaultStoragePrefix(maybeGlobal.location.hostname);
+  const maybeGlobal = globalThis as { location?: { hostname?: string; href?: string } };
+  if (
+    maybeGlobal.location &&
+    typeof maybeGlobal.location.hostname === 'string' &&
+    maybeGlobal.location.hostname.length > 0
+  ) {
+    const swfPathname = resolveGameSwfPathname('rs2', maybeGlobal.location.href);
+    return deriveDefaultStoragePrefix(maybeGlobal.location.hostname, swfPathname);
   }
   return '';
 }
@@ -319,7 +343,7 @@ export function inspectRuffleSaves(
 
   // Upgrades
   const upgradesMap = asRecord(ressource?.upgrades);
-  const upgrades: UpgradeProgress[] = CODEX.upgrades.map((u) => {
+  const upgrades: UpgradeProgress[] = RS2_UPGRADE_SCHEMA.map((u) => {
     const tuple = upgradesMap?.[u.id];
     const level = clampInt(asNumber(getIndexed(tuple, 1), 0), 0, u.maxLevel);
     return {
@@ -333,10 +357,10 @@ export function inspectRuffleSaves(
   // Shop Items
   const shopMap = asRecord(ressource?.shopItems);
   const shopItemsBought: string[] = [];
-  for (const item of CODEX.shopItems) {
-    const tuple = shopMap?.[item.id];
+  for (const itemId of RS2_SHOP_ITEM_IDS) {
+    const tuple = shopMap?.[itemId];
     if (asBoolean(getIndexed(tuple, 1), false)) {
-      shopItemsBought.push(item.id);
+      shopItemsBought.push(itemId);
     }
   }
 
@@ -350,7 +374,7 @@ export function inspectRuffleSaves(
 
   const skinsMap = asRecord(skins?.skins);
   let skinsOwnedCount = 0;
-  for (const skin of CODEX.skins.items) {
+  for (const skin of RS2_SKIN_SCHEMA) {
     const tuple = skinsMap?.[skin.id];
     if (tuple !== undefined) {
       if (asBoolean(getIndexed(tuple, 2), false)) {
@@ -363,17 +387,43 @@ export function inspectRuffleSaves(
 
   // Zones (matching ZonesStats.lastZoneComplete, getNbPerfect, getNbComplete)
   let zonesCompleted = 0;
+  let zonesPerfect = 0;
+  const zoneDetails: Rs2ZoneProgressDetail[] = [];
   for (let z = 1; z <= 10; z += 1) {
-    if (asNumber(getIndexed(zone?.zoneStatus, z), 0) >= 3) {
+    const status = asNumber(getIndexed(zone?.zoneStatus, z), 0);
+    const unlocked = status >= 2;
+    const completed = status >= 3;
+    const perfect = asBoolean(getIndexed(zone?.zonePerfect, z), false);
+    if (completed) {
       zonesCompleted = z;
     }
-  }
-
-  let zonesPerfect = 0;
-  for (let z = 1; z <= 10; z += 1) {
-    if (asBoolean(getIndexed(zone?.zonePerfect, z), false)) {
+    if (perfect) {
       zonesPerfect += 1;
     }
+
+    const prisonerRow = getIndexed(zone?.zonePrisoners, z);
+    let prisoners = 0;
+    for (let slot = 0; slot < 3; slot += 1) {
+      if (asBoolean(getIndexed(prisonerRow, slot), false)) {
+        prisoners += 1;
+      }
+    }
+
+    const missionRow = getIndexed(zone?.zoneMissions, z);
+    const m0 = asBoolean(getIndexed(missionRow, 0), false);
+    const m1 = asBoolean(getIndexed(missionRow, 1), false);
+    const m2 = asBoolean(getIndexed(missionRow, 2), false);
+    const missionsDone = (m0 ? 1 : 0) + (m1 ? 1 : 0) + (m2 ? 1 : 0);
+
+    zoneDetails.push({
+      zoneNumber: z,
+      unlocked,
+      completed,
+      perfect,
+      prisoners,
+      missionsDone,
+      missionFlags: [m0, m1, m2],
+    });
   }
 
   const prisonersFreed = countZoneTriplets(zone?.zonePrisoners);
@@ -409,11 +459,11 @@ export function inspectRuffleSaves(
   const survivalBestZone = Math.max(0, Math.floor(asNumber(generalTab?.bestSurvivalZone, 0)));
   const survivalDistanceTrophy = computeSurvivalTrophy(
     survivalBestDistance,
-    CODEX.survival.distanceTrophies,
+    RS2_SURVIVAL_DISTANCE_TROPHIES,
   );
   const survivalScoreTrophy = computeSurvivalTrophy(
     survivalBestScore,
-    CODEX.survival.scoreTrophies,
+    RS2_SURVIVAL_SCORE_TROPHIES,
   );
 
   const totalKills = Math.max(0, Math.floor(asNumber(generalTab?.totalKilled, 0)));
@@ -433,12 +483,12 @@ export function inspectRuffleSaves(
 
   // Controls (default to Arrows preset when absent)
   const controls: Record<string, number> = {
-    forwards: CODEX.controls.arrows.forwards,
-    backwards: CODEX.controls.arrows.backwards,
-    jump: CODEX.controls.arrows.jump,
-    dropDown: CODEX.controls.arrows.dropDown,
-    slide: CODEX.controls.arrows.slide,
-    projectile: CODEX.controls.arrows.projectile,
+    forwards: RS2_ARROW_CONTROLS.forwards,
+    backwards: RS2_ARROW_CONTROLS.backwards,
+    jump: RS2_ARROW_CONTROLS.jump,
+    dropDown: RS2_ARROW_CONTROLS.dropDown,
+    slide: RS2_ARROW_CONTROLS.slide,
+    projectile: RS2_ARROW_CONTROLS.projectile,
   };
   const savedControls = asRecord(system?.controlsTab);
   if (savedControls !== null) {
@@ -481,6 +531,7 @@ export function inspectRuffleSaves(
     overallProgressPercent: progress.percent,
     zonesCompleted,
     zonesPerfect,
+    zoneDetails,
     prisonersFreed,
     missionsCompleted,
     challengeStars,
@@ -495,7 +546,7 @@ export function inspectRuffleSaves(
     upgrades,
     shopItemsBought,
     skinsOwnedCount,
-    skinsTotalCount: CODEX.skins.items.length,
+    skinsTotalCount: RS2_SKIN_SCHEMA.length,
     skillsUnlocked,
     totalKills,
     bestCombo,

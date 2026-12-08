@@ -7,7 +7,12 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import { CODEX, type SkinCategory } from './gameData';
+import {
+  RS2_ARROW_CONTROLS,
+  RS2_SKIN_SCHEMA,
+  RS2_STARS_MAX,
+  type SkinCategory,
+} from './rs2Schema';
 import {
   base64ToBytes,
   bytesToBase64,
@@ -301,12 +306,9 @@ const SKIN_CATEGORY_TO_BUTTON_GROUP: Readonly<Record<SkinCategory, ButtonGroupKe
 const ZONE_COUNT = 11; // Zones 0..10
 const CHALLENGE_COUNT = 16; // Challenges 1..16
 const ARENA_COUNT = 5; // Arenas 1..5
-const TOTAL_SKIN_STARS = CODEX.meta.starsMax; // 108
+const TOTAL_SKIN_STARS = RS2_STARS_MAX; // 108
 
 function clampInt(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) {
-    return min;
-  }
   return Math.max(min, Math.min(max, Math.floor(value)));
 }
 
@@ -353,7 +355,7 @@ function asString(value: SolValue, fallback: string): string {
 }
 
 function findSkinButtonIndex(category: SkinCategory, label: string): number {
-  const match = CODEX.skins.items.find(
+  const match = RS2_SKIN_SCHEMA.find(
     (item) => item.category === category && item.label === label,
   );
   return match ? match.order - 1 : 0;
@@ -374,7 +376,7 @@ function recomputeSkinCategoryIndices(state: MutableSaveState): void {
     Proj: 1,
     Para: 1,
   };
-  for (const skin of CODEX.skins.items) {
+  for (const skin of RS2_SKIN_SCHEMA) {
     if (state.skinsBought[skin.id]) {
       const key = SKIN_CATEGORY_TO_INDEX_KEY[skin.category];
       if (skin.order > highest[key]) {
@@ -397,7 +399,7 @@ function createFreshState(): MutableSaveState {
   }
 
   const skinsBought: Record<string, boolean> = {};
-  for (const skin of CODEX.skins.items) {
+  for (const skin of RS2_SKIN_SCHEMA) {
     skinsBought[skin.id] = skin.starCost === 0;
   }
 
@@ -467,12 +469,12 @@ function createFreshState(): MutableSaveState {
     wikiEnemies,
     wikiLoot,
     controlsTab: {
-      forwards: CODEX.controls.arrows.forwards,
-      backwards: CODEX.controls.arrows.backwards,
-      jump: CODEX.controls.arrows.jump,
-      dropDown: CODEX.controls.arrows.dropDown,
-      slide: CODEX.controls.arrows.slide,
-      projectile: CODEX.controls.arrows.projectile,
+      forwards: RS2_ARROW_CONTROLS.forwards,
+      backwards: RS2_ARROW_CONTROLS.backwards,
+      jump: RS2_ARROW_CONTROLS.jump,
+      dropDown: RS2_ARROW_CONTROLS.dropDown,
+      slide: RS2_ARROW_CONTROLS.slide,
+      projectile: RS2_ARROW_CONTROLS.projectile,
       parachute: 0,
     },
     clickedExtLinkTab: {},
@@ -508,7 +510,7 @@ function serializeStateToBundle(
   for (const spec of UPGRADE_SPECS) {
     upgradesEntries[spec.id] = [
       spec.title,
-      clampInt(state.upgradeLevels[spec.id] ?? 0, 0, spec.maxLevel),
+      clampInt(state.upgradeLevels[spec.id], 0, spec.maxLevel),
       spec.maxLevel,
       spec.baseCost,
     ];
@@ -526,7 +528,7 @@ function serializeStateToBundle(
   }
 
   const skinsEntries: Record<string, SolValue> = {};
-  for (const skin of CODEX.skins.items) {
+  for (const skin of RS2_SKIN_SCHEMA) {
     skinsEntries[skin.id] = [
       skin.name,
       skin.starCost,
@@ -552,16 +554,16 @@ function serializeStateToBundle(
 
   const wikiEnemyEntries: Record<string, SolValue> = {};
   for (const key of WIKI_ENEMY_KEYS) {
-    wikiEnemyEntries[key] = clampInt(state.wikiEnemies[key] ?? 0, 0, 2);
+    wikiEnemyEntries[key] = clampInt(state.wikiEnemies[key], 0, 2);
   }
   const wikiLootEntries: Record<string, SolValue> = {};
   for (const key of WIKI_LOOT_KEYS) {
-    wikiLootEntries[key] = clampInt(state.wikiLoot[key] ?? 0, 0, 2);
+    wikiLootEntries[key] = clampInt(state.wikiLoot[key], 0, 2);
   }
 
   const controlsEntries: Record<string, SolValue> = {};
   for (const key of CONTROL_KEYS) {
-    controlsEntries[key] = state.controlsTab[key] ?? 0;
+    controlsEntries[key] = state.controlsTab[key];
   }
 
   const clickedExtEntries: Record<string, SolValue> = {};
@@ -572,14 +574,14 @@ function serializeStateToBundle(
   const challengesStatusEntries: Record<number, SolValue> = {};
   const challengesStarsEntries: Record<number, SolValue> = {};
   for (let c = 1; c <= CHALLENGE_COUNT; c += 1) {
-    challengesStatusEntries[c] = clampInt(state.challengesStatus[c] ?? 1, 1, 4);
-    const stars = state.challengesStars[c] ?? [false, false, false];
+    challengesStatusEntries[c] = clampInt(state.challengesStatus[c], 1, 4);
+    const stars = state.challengesStars[c];
     challengesStarsEntries[c] = [Boolean(stars[0]), Boolean(stars[1]), Boolean(stars[2])];
   }
 
   const arenaStatusEntries: Record<number, SolValue> = {};
   for (let a = 1; a <= ARENA_COUNT; a += 1) {
-    arenaStatusEntries[a] = clampInt(state.arenaStatus[a] ?? 1, 1, 4);
+    arenaStatusEntries[a] = clampInt(state.arenaStatus[a], 1, 4);
   }
 
   const entries: Record<string, string> = {
@@ -741,7 +743,7 @@ function hydrateStateFromBundle(bundle: SaveBackupBundle): {
 
     const skinsMap = asRecord(skinsDoc.skins);
     if (skinsMap !== null) {
-      for (const skin of CODEX.skins.items) {
+      for (const skin of RS2_SKIN_SCHEMA) {
         const tuple = skinsMap[skin.id];
         if (tuple !== undefined) {
           state.skinsBought[skin.id] = asBoolean(getIndexed(tuple, 2), skin.starCost === 0);
@@ -1055,7 +1057,7 @@ export function buildPresetSaveBundle(preset: SavePresetId): SaveBackupBundle {
       for (const spec of SHOP_ITEM_SPECS) {
         state.shopItemsBought[spec.id] = true;
       }
-      for (const skin of CODEX.skins.items) {
+      for (const skin of RS2_SKIN_SCHEMA) {
         state.skinsBought[skin.id] = true;
       }
       recomputeSkinCategoryIndices(state);
@@ -1153,7 +1155,7 @@ export function applySavePatchToBundle(
   }
 
   if (patch.unlockAllSkins) {
-    for (const skin of CODEX.skins.items) {
+    for (const skin of RS2_SKIN_SCHEMA) {
       state.skinsBought[skin.id] = true;
     }
     recomputeSkinCategoryIndices(state);

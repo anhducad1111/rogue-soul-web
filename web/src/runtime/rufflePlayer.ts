@@ -92,6 +92,8 @@ declare global {
 
 export const SYNTHETIC_KEY_MARKER = '__rs2Synthetic' as const;
 
+export const RUNTIME_AUDIO_STORAGE_KEY = 'rs2_web_runtime_audio_v1' as const;
+
 /**
  * Default player volume (0.85) prevents clipping caused by AS3 `Settings.volumeMax = 1.5`.
  */
@@ -125,7 +127,7 @@ export function isSyntheticKeyEvent(event: Event): boolean {
 }
 
 function clampUnit(value: number): number {
-  if (Number.isNaN(value)) {
+  if (!Number.isFinite(value)) {
     return DEFAULT_RUNTIME_VOLUME;
   }
   if (value <= 0) {
@@ -159,6 +161,7 @@ export class RogueSoulRuntime {
   private muted = false;
   private quality: RuffleQuality = 'high';
   private destroyed = false;
+  private focusRafId: number | null = null;
 
   public constructor(
     container: HTMLElement,
@@ -169,6 +172,7 @@ export class RogueSoulRuntime {
     this.swfUrl = swfUrl;
     this.callbacks = callbacks;
 
+    this.loadPersistedAudioState();
     this.applyGlobalConfig();
   }
 
@@ -199,6 +203,7 @@ export class RogueSoulRuntime {
 
     this.container.appendChild(player);
     this.player = player;
+    this.applyPlayerVolume();
 
     const loadOptions: RuffleLoadOptions = {
       ...config,
@@ -224,10 +229,11 @@ export class RogueSoulRuntime {
       this.focus();
       this.callbacks.onReady?.();
     } catch (reason: unknown) {
-      const error = toError(reason);
-      if (this.player === player) {
-        this.unmountPlayer();
+      if (this.destroyed || this.player !== player) {
+        return;
       }
+      const error = toError(reason);
+      this.unmountPlayer();
       this.callbacks.onError?.(error);
       throw error;
     }
@@ -257,12 +263,23 @@ export class RogueSoulRuntime {
   }
 
   /**
+   * Returns true only after Ruffle has exposed the AS3 `ExternalInterface`
+   * callback (`rsTrainer`) on the `<ruffle-player>` host element.
+   */
+  public hasTrainerBridge(): boolean {
+    if (!this.player || !this.player.isConnected) {
+      return false;
+    }
+    return typeof (this.player as TrainerHostElement).rsTrainer === 'function';
+  }
+
+  /**
    * Invokes the live AS3 `ExternalInterface` trainer callback (`rsTrainer`) on
-   * the active Ruffle player, falling back to the direct element property if
-   * the V1 API wrapper method is unavailable.
+   * the active Ruffle player without emitting unknown-interface warnings before
+   * AS3 registers the callback.
    */
   public callTrainer(action: string, arg?: string | number | boolean): string | null {
-    if (!this.player || !this.player.isConnected) {
+    if (!this.hasTrainerBridge() || !this.player) {
       return null;
     }
 
@@ -292,7 +309,7 @@ export class RogueSoulRuntime {
   }
 
   public isTrainerReady(): boolean {
-    return this.callTrainer('getState') !== null;
+    return this.hasTrainerBridge() && this.callTrainer('getState') !== null;
   }
 
   public setVolume(vol: number): void {
@@ -310,11 +327,12 @@ export class RogueSoulRuntime {
       this.muted = false;
     }
 
+    this.persistAudioState();
     this.applyPlayerVolume();
     this.callbacks.onVolumeChange?.(this.getVolume(), this.isMuted());
   }
 
-  public toggleMute(): boolean {
+  public toggleMute(persist = true): boolean {
     if (this.muted) {
       this.muted = false;
       this.volume = this.preMuteVolume > 0 ? this.preMuteVolume : DEFAULT_RUNTIME_VOLUME;
@@ -325,6 +343,9 @@ export class RogueSoulRuntime {
       this.muted = true;
     }
 
+    if (persist) {
+      this.persistAudioState();
+    }
     this.applyPlayerVolume();
     this.callbacks.onVolumeChange?.(this.getVolume(), this.isMuted());
     return this.muted;
@@ -374,7 +395,11 @@ export class RogueSoulRuntime {
     const api = this.player ? this.getPlayerApi(this.player) : null;
 
     if (document.fullscreenElement) {
-      await document.exitFullscreen();
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Ignore browser fullscreen exit rejections (e.g. concurrent transition).
+      }
       this.focus();
       return;
     }
@@ -412,18 +437,30 @@ export class RogueSoulRuntime {
   }
 
   public focus(): void {
-    if (!this.player) {
+    if (this.destroyed || !this.player || !this.player.isConnected || document.hidden) {
       return;
     }
 
-    if (this.player.tabIndex < 0) {
-      this.player.tabIndex = 0;
-    }
+    this.cancelPendingFocus();
+    const targetPlayer = this.player;
+    this.focusPlayerElements(targetPlayer);
 
-    try {
-      this.player.focus({ preventScroll: true });
-    } catch {
-      this.player.focus();
+    if (
+      document.activeElement !== targetPlayer &&
+      typeof window.requestAnimationFrame === 'function'
+    ) {
+      this.focusRafId = window.requestAnimationFrame(() => {
+        this.focusRafId = null;
+        if (
+          this.destroyed ||
+          document.hidden ||
+          this.player !== targetPlayer ||
+          !targetPlayer.isConnected
+        ) {
+          return;
+        }
+        this.focusPlayerElements(targetPlayer);
+      });
     }
   }
 
@@ -477,17 +514,90 @@ export class RogueSoulRuntime {
     return this.player;
   }
 
+  /**
+   * Captures the active Ruffle shadow-root `<canvas>` as a PNG Blob inside
+   * `requestAnimationFrame` for WebGL/WebGPU readback reliability.
+   * Returns `null` safely if unmounted, hidden, or readback is unavailable.
+   */
+  public async captureSnapshotPng(): Promise<Blob | null> {
+    if (this.destroyed || !this.player || !this.player.isConnected || document.hidden) {
+      return null;
+    }
+
+    const targetPlayer = this.player;
+
+    const readCanvasBlob = (): Promise<Blob | null> =>
+      new Promise<Blob | null>((resolve) => {
+        if (this.destroyed || this.player !== targetPlayer || !targetPlayer.isConnected) {
+          resolve(null);
+          return;
+        }
+
+        const shadowCanvas =
+          targetPlayer.shadowRoot?.querySelector('canvas') ??
+          targetPlayer.querySelector('canvas') ??
+          null;
+
+        if (
+          !(shadowCanvas instanceof HTMLCanvasElement) ||
+          shadowCanvas.width === 0 ||
+          shadowCanvas.height === 0
+        ) {
+          resolve(null);
+          return;
+        }
+
+        try {
+          shadowCanvas.toBlob((blob) => {
+            resolve(blob);
+          }, 'image/png');
+        } catch {
+          resolve(null);
+        }
+      });
+
+    if (typeof window.requestAnimationFrame === 'function') {
+      return new Promise<Blob | null>((resolve) => {
+        window.requestAnimationFrame(() => {
+          void readCanvasBlob().then(resolve);
+        });
+      });
+    }
+
+    return readCanvasBlob();
+  }
+
   public destroy(): void {
     this.destroyed = true;
+    this.cancelPendingFocus();
     this.unmountPlayer();
   }
 
   private resolvePublicPath(): string | undefined {
     const existingPublicPath = window.RufflePlayer?.config?.publicPath;
-    if (typeof existingPublicPath === 'string' && existingPublicPath.length > 0) {
-      return existingPublicPath;
+    const rawPath =
+      typeof existingPublicPath === 'string' && existingPublicPath.length > 0
+        ? existingPublicPath
+        : DEFAULT_RUFFLE_CONFIG.publicPath;
+
+    if (typeof rawPath !== 'string' || rawPath.length === 0) {
+      return rawPath;
     }
-    return DEFAULT_RUFFLE_CONFIG.publicPath;
+
+    const protocol = window.location?.protocol ?? '';
+    if (
+      (protocol === 'http:' || protocol === 'https:') &&
+      typeof window.location?.href === 'string' &&
+      window.location.href.length > 0
+    ) {
+      try {
+        return new URL(rawPath, window.location.href).href;
+      } catch {
+        return rawPath;
+      }
+    }
+
+    return rawPath;
   }
 
   private buildConfig(): RuffleConfig {
@@ -516,22 +626,111 @@ export class RogueSoulRuntime {
     return null;
   }
 
+  private loadPersistedAudioState(): void {
+    try {
+      const raw = window.localStorage.getItem(RUNTIME_AUDIO_STORAGE_KEY);
+      if (!raw) {
+        return;
+      }
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return;
+      }
+      const rec = parsed as Record<string, unknown>;
+      if (typeof rec.preMuteVolume === 'number' && Number.isFinite(rec.preMuteVolume)) {
+        const clampedPre = clampUnit(rec.preMuteVolume);
+        if (clampedPre > 0) {
+          this.preMuteVolume = clampedPre;
+        }
+      }
+      if (typeof rec.volume === 'number' && Number.isFinite(rec.volume)) {
+        this.volume = clampUnit(rec.volume);
+        if (this.volume > 0) {
+          this.preMuteVolume = this.volume;
+        }
+      }
+      if (typeof rec.muted === 'boolean') {
+        this.muted = rec.muted;
+      }
+      if (this.volume === 0) {
+        this.muted = true;
+      }
+    } catch {
+      // Ignore storage access or malformed JSON errors.
+    }
+  }
+
+  private persistAudioState(): void {
+    try {
+      window.localStorage.setItem(
+        RUNTIME_AUDIO_STORAGE_KEY,
+        JSON.stringify({
+          volume: this.volume,
+          preMuteVolume: this.preMuteVolume,
+          muted: this.muted,
+        }),
+      );
+    } catch {
+      // Ignore storage quota or restricted-mode errors.
+    }
+  }
+
   private applyPlayerVolume(): void {
     if (!this.player) {
       return;
     }
 
     const effectiveVolume = this.getVolume();
-    const api = this.getPlayerApi(this.player);
-    if (api && 'volume' in api) {
-      api.volume = effectiveVolume;
+    try {
+      const api = this.getPlayerApi(this.player);
+      if (api && 'volume' in api) {
+        api.volume = effectiveVolume;
+      }
+    } catch {
+      // Ignore transient API volume errors prior to WASM initialization.
     }
-    if (this.player.volume !== effectiveVolume) {
-      this.player.volume = effectiveVolume;
+    try {
+      if (this.player.volume !== effectiveVolume) {
+        this.player.volume = effectiveVolume;
+      }
+    } catch {
+      // Ignore transient element volume errors prior to WASM initialization.
+    }
+  }
+
+  private cancelPendingFocus(): void {
+    if (this.focusRafId !== null) {
+      window.cancelAnimationFrame(this.focusRafId);
+      this.focusRafId = null;
+    }
+  }
+
+  private focusPlayerElements(player: RufflePlayerElement): void {
+    if (player.tabIndex < 0) {
+      player.tabIndex = 0;
+    }
+
+    try {
+      player.focus({ preventScroll: true });
+    } catch {
+      player.focus();
+    }
+
+    const shadowCanvas = player.shadowRoot?.querySelector('canvas') ?? null;
+    if (shadowCanvas instanceof HTMLElement) {
+      if (shadowCanvas.tabIndex < 0) {
+        shadowCanvas.tabIndex = 0;
+      }
+      try {
+        shadowCanvas.focus({ preventScroll: true });
+      } catch {
+        shadowCanvas.focus();
+      }
     }
   }
 
   private unmountPlayer(): void {
+    this.cancelPendingFocus();
     if (this.player) {
       this.player.remove();
       this.player = null;

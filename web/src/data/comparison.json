@@ -1,0 +1,129 @@
+{
+  "comparisonRows": [
+    {
+      "id": "structure",
+      "category": "Game Structure",
+      "rs1": "Endless parkour runner with progressive distance zones and 5 official Challenges.",
+      "rs2": "11-Zone Campaign (Tutorial + Zones 1-10), 16 Challenges (12 finite + 4 endless), 5 Boss Arenas, and Hardcore Survival."
+    },
+    {
+      "id": "completion",
+      "category": "100% Completion Formula",
+      "rs1": "72 points total: 28 Medal tiers (7 medals x 4 tiers) + 44 Awards.",
+      "rs2": "174 points total: 30 Zone Clears + 10 Perfect + 30 Prisoners + 30 Missions + 48 Challenge Stars + 16 Survival Trophies + 10 Arena Medals."
+    },
+    {
+      "id": "traversal",
+      "category": "Parkour & Traversal",
+      "rs1": "Jump, drop-through, slide, bounce platforms, and classic rooftop momentum.",
+      "rs2": "Jump (5-frame coyote), Stomp (Z2, +11.2 px/f^2), Double Jump (Z3, -21.6), Glide/Jetpack (Z4, 130 stamina), Wall Run (Z6), Rope Hang, and Swing Bars."
+    },
+    {
+      "id": "controls",
+      "category": "Default Controls",
+      "rs1": "Arrow keys + F (Slide) and G (Projectile); web edition adds WASD/gamepad/touch remapping.",
+      "rs2": "Arrows + Z (Slide) / X (Projectile) or WASD + K / J; in-game rebindable with automatic conflict swapping."
+    },
+    {
+      "id": "combat",
+      "category": "Combat & Power-Ups",
+      "rs1": "Auto-melee contact slashes and thrown daggers across classic enemy archetypes.",
+      "rs2": "Auto-melee (4 base + 5 shop moves), Dexterity/Piercing projectiles, 13 standard enemies + 3 multi-phase bosses, and 4 Soulette power-ups (+5s with Amulet)."
+    },
+    {
+      "id": "economy",
+      "category": "Shop & Progression Economy",
+      "rs1": "High-score, distance, combo, and award unlocks with skin/weapon selector.",
+      "rs2": "9 Upgrades (80,930 Soulons) + 11 Shop/Black Market items (142,466 Soulons) = 223,396 Soulons total."
+    },
+    {
+      "id": "cosmetics",
+      "category": "Cosmetics & Locker",
+      "rs1": "6 Costumes (Default, Assassin, White, Borin Hood, Black, Soul Driver) + 7 Weapons.",
+      "rs2": "41 Skins across 4 slots (10 Costumes, 16 Weapons, 8 Projectiles, 7 Parachutes) totaling 108 Stars with 3 tier gates (0 / 25 / 60)."
+    },
+    {
+      "id": "bosses",
+      "category": "Boss Encounters",
+      "rs1": "Classic runner encounters without multi-boss Arena rush modes.",
+      "rs2": "3 ranged-immune multi-phase bosses (The Black Captain, The Engineer, Dark Zoul) plus 5 Boss Arenas including 3-boss Ultimate Fight."
+    },
+    {
+      "id": "saves",
+      "category": "SharedObject Save Architecture",
+      "rs1": "#rogueSoulBetaStats, #rogueSoulBetaInfo, #gameSettings, and 44 individual #award* AMF3 .sol files.",
+      "rs2": "9 managed AMF3 .sol containers (#sgrg2/ressource, skins, stats, system, zone + 4 #interface/buttonGroups*) and #settings/gameSettings."
+    },
+    {
+      "id": "stage",
+      "category": "Stage & Simulation",
+      "rs1": "800x600 native 30 FPS Flash stage; web edition extends viewport to widescreen NO_SCALE.",
+      "rs2": "800x600 native 30 FPS Flash stage (groundY=560, gravity=2.8); web edition extends viewport to 1066x600 widescreen."
+    }
+  ],
+  "bossWeaknessCards": [
+    {
+      "id": "knight",
+      "name": "The Black Captain",
+      "as3Class": "Knight",
+      "zone": 4,
+      "hpLabel": "4 HP",
+      "scrollSpeed": 6.0,
+      "rangedImmune": true,
+      "vulnerabilityWindow": "Melee-vulnerable except during jump states (jump*) and high-speed counter attackSlash.",
+      "signatureAttacks": [
+        "Ground Shockwave (speed 18, -180 deg) followed by close-range attackMulti.",
+        "JumpSalto back right if Rogue slips behind him (x < rogue.x - 75).",
+        "Post-hit retaliation: bounces Rogue back, jumpHit retreat, then high-speed attackSlash (impactX = -57)."
+      ],
+      "counterplay": [
+        "Jump over the ground Shockwave and immediately strike during ground recovery.",
+        "Never waste daggers — all RS2 bosses ignore ranged projectiles.",
+        "Anticipate the fast attackSlash immediately after every hit and hop cleanly over it."
+      ],
+      "arenaNote": "Wraps back to x = 3500 (instead of 1000) in simultaneous Arenas 2, 3, and 5."
+    },
+    {
+      "id": "engineer",
+      "name": "The Engineer",
+      "as3Class": "Engineer",
+      "zone": 7,
+      "hpLabel": "4 HP (5 HP in Arena 5)",
+      "scrollSpeed": 7.0,
+      "rangedImmune": true,
+      "vulnerabilityWindow": "Melee-vulnerable in midair (Y=172) except during attackCharge, preSpecial, and attackSpecial.",
+      "signatureAttacks": [
+        "Throws 3 aimed parabolic Dynamite arcs while hovering between x = 350 and 450.",
+        "Rises off-screen, flashes ground alert at y = 510, then charges horizontally across ground (impactX = +/-45).",
+        "On hit, retreats to (400, 150) and fans 5 Dynamite sticks at -30 to -150 degree angles."
+      ],
+      "counterplay": [
+        "Wait for the post-charge bounce-platform chunks (SeqEngineer1/2), then stomp-bounce or double-jump to strike him at Y=172.",
+        "Glide over the 5-stick retaliation dynamite fan after each hit.",
+        "In Boss Rush (Arena 1), Engineer attack delays tighten by 30 frames — stay airborne early."
+      ],
+      "arenaNote": "Gains +1 HP (5 HP total) in Arena 5 (Ultimate Fight)."
+    },
+    {
+      "id": "wizard",
+      "name": "Dark Zoul",
+      "as3Class": "Wizard",
+      "zone": 10,
+      "hpLabel": "4 + 8 HP (11 total hits)",
+      "scrollSpeed": 7.5,
+      "rangedImmune": true,
+      "vulnerabilityWindow": "Protected by MagicShield (115 px knockback). Melee-vulnerable ONLY during getWeak / waitWeak (60 frames after attackBeam, plus final Hit 11).",
+      "signatureAttacks": [
+        "Phase 1 (Hits 1-4): 4 fanned FireballMedium volleys -> ground ThunderBolt -> Beam (exposing waitWeak); Hits 1-3 trigger 1-3 meteor volleys.",
+        "Phase 2 (Hits 5-10): Rapid FireballBig barrage at heights 530/490/440 accelerating as HP drops.",
+        "Every 6th Phase 2 orb is a glowing PearlStaff — touching it deals zero damage and reflects it back into Dark Zoul."
+      ],
+      "counterplay": [
+        "Do not rush MagicShield — wait for the post-beam waitWeak stance in Phase 1 and strike cleanly.",
+        "In Phase 2, dodge dark fireballs and deliberately touch every glowing PearlStaff orb to trigger automatic 10-frame reflect hits (Hits 5-10).",
+        "Once reduced to 1 HP, Dark Zoul drops his shield into waitWeak for the 11th and final melee finishing blow."
+      ],
+      "arenaNote": "Paired with Black Captain (Arena 3), Engineer (Arena 4), and both in Ultimate Fight (Arena 5)."
+    }
+  ]
+}

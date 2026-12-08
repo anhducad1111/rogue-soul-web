@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    One-click local launcher for Rogue Soul 2 (self-hosted Ruffle web app).
+    One-click local launcher for Rogue Soul Collection (Rogue Soul 1 & 2 self-hosted Ruffle web app).
 
 .DESCRIPTION
     Builds the web application if `web\dist\index.html` is missing or when
@@ -93,7 +93,7 @@ if ($null -eq $npmCmd -or $null -eq $npxCmd) {
 }
 
 if (-not (Test-Path -LiteralPath $nodeModulesDir)) {
-    Write-Host '[RS2] Installing web dependencies...' -ForegroundColor Cyan
+    Write-Host '[Rogue Soul] Installing web dependencies...' -ForegroundColor Cyan
     Push-Location -LiteralPath $webDir
     try {
         & $npmCmd.Source install
@@ -108,7 +108,7 @@ if (-not (Test-Path -LiteralPath $nodeModulesDir)) {
 }
 
 if ($Rebuild -or -not (Test-Path -LiteralPath $distIndex)) {
-    Write-Host '[RS2] Building Rogue Soul 2 web bundle...' -ForegroundColor Cyan
+    Write-Host '[Rogue Soul] Building Rogue Soul Collection web bundle...' -ForegroundColor Cyan
     Push-Location -LiteralPath $webDir
     try {
         & $npmCmd.Source run build
@@ -140,7 +140,7 @@ if (Test-LocalPortOpen -HostAddress $hostAddress -TargetPort $Port) {
     }
 
     if ($isRogueSoul) {
-        Write-Host "[RS2] Rogue Soul 2 is already running at $url" -ForegroundColor Green
+        Write-Host "[Rogue Soul] Rogue Soul Collection is already running at $url" -ForegroundColor Green
         if (-not $NoBrowser) {
             Start-Process $url
         }
@@ -159,7 +159,7 @@ $previewArgs = @(
     '--strictPort'
 )
 
-Write-Host "[RS2] Starting local preview server on $url ..." -ForegroundColor Cyan
+Write-Host "[Rogue Soul] Starting local preview server on $url ..." -ForegroundColor Cyan
 
 $serverProcess = $null
 try {
@@ -194,7 +194,7 @@ try {
 
     Write-Host ''
     Write-Host '============================================================' -ForegroundColor DarkYellow
-    Write-Host '  Rogue Soul 2 is running locally' -ForegroundColor Yellow
+    Write-Host '  Rogue Soul Collection (RS1 & RS2) is running locally' -ForegroundColor Yellow
     Write-Host "  URL : $url" -ForegroundColor Green
     Write-Host '  Stop: Press Ctrl+C in this window' -ForegroundColor Gray
     Write-Host '============================================================' -ForegroundColor DarkYellow
@@ -213,7 +213,7 @@ finally {
         try {
             if (-not $serverProcess.HasExited) {
                 Write-Host ''
-                Write-Host '[RS2] Stopping preview server...' -ForegroundColor Yellow
+                Write-Host '[Rogue Soul] Stopping preview server...' -ForegroundColor Yellow
                 & taskkill.exe /PID $serverProcess.Id /T /F 2>&1 | Out-Null
             }
         }

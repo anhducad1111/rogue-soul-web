@@ -168,4 +168,30 @@ describe('parseTrainerStateJson', () => {
     expect(preserveWidth.widescreen).toBe(true);
     expect(preserveWidth.viewWidth).toBe(TRAINER_WIDESCREEN_VIEW_WIDTH);
   });
+
+  it('clamps extreme scrollTempo and fps values strictly within valid AS3 trainer bounds', () => {
+    const fallback = createDefaultTrainerState('rs2', true);
+    const low = parseTrainerStateJson(
+      JSON.stringify({ scrollTempo: 0.01, fps: 1, viewWidth: 0 }),
+      fallback,
+    );
+    expect(low.scrollTempo).toBe(0.3);
+    expect(low.fps).toBe(8);
+    expect(low.viewWidth).toBe(TRAINER_WIDESCREEN_VIEW_WIDTH);
+
+    const high = parseTrainerStateJson(
+      JSON.stringify({ scrollTempo: 9.9, fps: 240 }),
+      fallback,
+    );
+    expect(high.scrollTempo).toBe(1.5);
+    expect(high.fps).toBe(60);
+  });
+
+  it('returns fallback cleanly on null, empty, non-object, or corrupt JSON payloads', () => {
+    const fallback = createDefaultTrainerState('rs1', false);
+    expect(parseTrainerStateJson(null, fallback)).toEqual(fallback);
+    expect(parseTrainerStateJson('', fallback)).toEqual(fallback);
+    expect(parseTrainerStateJson('{broken', fallback)).toEqual(fallback);
+    expect(parseTrainerStateJson('[1,2,3]', fallback)).toEqual(fallback);
+  });
 });

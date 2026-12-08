@@ -2,13 +2,14 @@
   "name": "rogue-soul-2-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Self-hosted web player, save inspector, and reverse-engineered codex for Rogue Soul 2",
+  "description": "Self-hosted offline widescreen web edition, dual-game AMF3 save sandbox, live AS3 trainer, speedrun timer, reverse-engineered Codex, and 24-track OST jukebox for Rogue Soul 1 & 2",
   "author": "Duke Nguyen <duc.nguyen@onethesis.com>",
   "type": "module",
   "scripts": {
     "dev": "vite --port 4173 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
+    "check": "tsc --noEmit && vitest run",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

@@ -1,0 +1,281 @@
+{
+  "meta": {
+    "title": "Rogue Soul",
+    "developer": "SoulGame Studio",
+    "stage": {
+      "width": 800,
+      "height": 600,
+      "fps": 30
+    },
+    "completionPointsMax": 72,
+    "medalsMax": 28,
+    "awardsTotal": 44,
+    "storyClearBounty": 5000
+  },
+  "controls": {
+    "forwards": 39,
+    "backwards": 37,
+    "jump": 38,
+    "dropDown": 40,
+    "slide": 70,
+    "dagger": 71,
+    "parachute": 68,
+    "pause": [80, 27],
+    "confirm": [13, 32]
+  },
+  "physics": {
+    "groundY": 560,
+    "gravity": 2.8,
+    "maxSpeedY": 40,
+    "maxSpeedX": 30,
+    "xDeath": -170,
+    "yDeath": 730,
+    "speedTuto": 6,
+    "speedStart": 7,
+    "maxSpeedStart": 9,
+    "maxSpeed": 14,
+    "maxSpeedPitch": 0.9,
+    "increaseStart": 0.0015,
+    "increasePitch": 0.00025,
+    "firstDiveMeters": 200,
+    "intervalBaseMeters": 250,
+    "intervalPitchMeters": 65,
+    "beginningMeters": 80,
+    "baseKillScore": 10,
+    "comboStepBonus": 5,
+    "comboWindowFrames": 110
+  },
+  "medals": {
+    "distance": [500, 1000, 2000, 3000],
+    "reward": [2000, 4000, 8000, 14000],
+    "challenge": [750, 1000, 1400, 1800]
+  },
+  "enemies": [
+    {
+      "id": "soldier",
+      "name": "Soldier",
+      "as3Class": "Soldier",
+      "firstZone": 1,
+      "bounty": 30,
+      "rangedImmune": false,
+      "awardUnlock": "WeaponSoldier (60 kills -> Sword)",
+      "counterplay": "Bait sword swings by stepping forward or backward, then strike with auto-melee or a thrown dagger."
+    },
+    {
+      "id": "guard",
+      "name": "Spearman",
+      "as3Class": "Guard",
+      "firstZone": 1,
+      "bounty": 35,
+      "rangedImmune": false,
+      "awardUnlock": "WeaponGuard (20 kills -> Spear)",
+      "counterplay": "Jump cleanly over the forward spear thrust and land into auto-melee range, or snipe with a dagger."
+    },
+    {
+      "id": "archer",
+      "name": "Archer",
+      "as3Class": "Archer",
+      "firstZone": 2,
+      "bounty": 40,
+      "rangedImmune": false,
+      "awardUnlock": "WeaponArcher (100 kills -> Bow trophy)",
+      "counterplay": "Track parabolic arrows closely when gliding with a parachute; close distance rapidly or snipe from rooftops."
+    },
+    {
+      "id": "captain",
+      "name": "Captain",
+      "as3Class": "Captain",
+      "firstZone": 3,
+      "bounty": 65,
+      "rangedImmune": false,
+      "awardUnlock": "WeaponCaptain (50 kills -> Scimitar)",
+      "counterplay": "Respect his lunging scimitar reach and counter during recovery frames or eliminate him at range."
+    },
+    {
+      "id": "brute",
+      "name": "Brute",
+      "as3Class": "Brute",
+      "firstZone": 4,
+      "bounty": 75,
+      "rangedImmune": false,
+      "awardUnlock": "WeaponBrute (50 kills -> Axe)",
+      "counterplay": "Slide while holding forward directly underneath his heavy axe swing, or take him down early with daggers."
+    },
+    {
+      "id": "assassin",
+      "name": "Assassin",
+      "as3Class": "Assassin",
+      "firstZone": 5,
+      "bounty": 80,
+      "rangedImmune": false,
+      "awardUnlock": "WeaponAssassin (10 kills -> Assassin Dagger)",
+      "counterplay": "Ambushes along rooftops; landing a hit during his AssassinAppear animation unlocks the Blindfold award."
+    },
+    {
+      "id": "knight",
+      "name": "Black Captain",
+      "as3Class": "Knight",
+      "firstZone": 5,
+      "bounty": 200,
+      "rangedImmune": true,
+      "awardUnlock": "WeaponKnight (5 kills -> Claymore)",
+      "counterplay": "Immune to thrown daggers. Appears at the start of even zones from Zone 5 onward (SeqKnight); melee kills spawn a bonus Chest in normal runs."
+    }
+  ],
+  "challenges": [
+    {
+      "id": "challenge1",
+      "index": 1,
+      "title": "Treasures Hunt",
+      "speedSummary": "7.0 fixed",
+      "hudLoadout": "0 Armor · 2 Parachutes · 0 Daggers",
+      "scoringRule": "Exact treasure Soulon values across U1 -> U2.",
+      "medalThresholds": [750, 1000, 1400, 1800],
+      "description": "Find the best way to collect as much treasures you can. Quality rather than quantity!"
+    },
+    {
+      "id": "challenge2",
+      "index": 2,
+      "title": "Battleground",
+      "speedSummary": "7.0 -> 14.0 (+0.0032/f)",
+      "hudLoadout": "3 Armor · 5 Parachutes · 5 Daggers",
+      "scoringRule": "Enemy bounties (Soldier 30, Spearman 35, Archer 40, Captain 65, Brute 75, Assassin 80, Black Captain 200) across randomized V1-V9.",
+      "medalThresholds": [750, 1000, 1400, 1800],
+      "description": "Fight masses of enemies and become an incredible fighter in the most insane arena ever!"
+    },
+    {
+      "id": "challenge3",
+      "index": 3,
+      "title": "Daggers Master",
+      "speedSummary": "7.2 -> 12.5 (+0.0012/f)",
+      "hudLoadout": "0 Armor · 0 Parachutes · 5 Daggers",
+      "scoringRule": "50 points per enemy hit across W1-W7; missing 3 enemies ends the challenge.",
+      "medalThresholds": [750, 1000, 1400, 1800],
+      "description": "Bring down your enemies with your daggers in this acrobatic challenge. You will lose if you miss three enemies."
+    },
+    {
+      "id": "challenge4",
+      "index": 4,
+      "title": "Watch Your Steps",
+      "speedSummary": "10.5 -> 14.0 (+0.0020/f)",
+      "hudLoadout": "1 Armor · 1 Parachute · 0 Daggers",
+      "scoringRule": "Swan Feather = 10 pts, Eagle Feather = 80 pts (+1 Double Jump) across Y0 -> Y1-Y8; touching street ground ends the run.",
+      "medalThresholds": [750, 1000, 1400, 1800],
+      "description": "Pick up as many feathers as you can but avoid touching the ground. Be careful, Dorzel the alchemist has changed the gravity rules!"
+    },
+    {
+      "id": "challenge5",
+      "index": 5,
+      "title": "Deadly Path",
+      "speedSummary": "9.5 fixed (8.0 on final Z5)",
+      "hudLoadout": "2 Armor · 3 Parachutes · 4 Daggers",
+      "scoringRule": "6 points per meter survived through Z1-Z4 -> SeqKnight -> Z5.",
+      "medalThresholds": [750, 1000, 1400, 1800],
+      "description": "Take up the most perilous challenge: try and finish this path of death... Nothing says you have to!"
+    }
+  ],
+  "skins": [
+    { "index": 0, "id": "default", "name": "Default", "unlockPercent": 0 },
+    { "index": 1, "id": "assassin", "name": "Assassin", "unlockPercent": 15 },
+    { "index": 2, "id": "white", "name": "White", "unlockPercent": 30 },
+    { "index": 3, "id": "robin", "name": "Borin Hood", "unlockPercent": 50 },
+    { "index": 4, "id": "black", "name": "Black", "unlockPercent": 75 },
+    { "index": 5, "id": "driver", "name": "Soul Driver", "unlockPercent": 100 }
+  ],
+  "weapons": [
+    { "id": "daggerRogue", "name": "Rogue Dagger", "unlockAward": null, "requirement": "Starter weapon" },
+    { "id": "spear", "name": "Spear", "unlockAward": "WeaponGuard", "requirement": "Defeat 20 Spearmen" },
+    { "id": "sword", "name": "Sword", "unlockAward": "WeaponSoldier", "requirement": "Defeat 60 Soldiers" },
+    { "id": "cimitar", "name": "Scimitar", "unlockAward": "WeaponCaptain", "requirement": "Defeat 50 Captains" },
+    { "id": "axe", "name": "Axe", "unlockAward": "WeaponBrute", "requirement": "Defeat 50 Brutes" },
+    { "id": "daggerAssassin", "name": "Assassin Dagger", "unlockAward": "WeaponAssassin", "requirement": "Defeat 10 Assassins" },
+    { "id": "claymore", "name": "Claymore", "unlockAward": "WeaponKnight", "requirement": "Defeat 5 Black Captains" }
+  ],
+  "treasures": [
+    { "id": "Soulon1", "name": "Soulon Coin", "value": 1, "note": "Common coin trail pickup" },
+    { "id": "Soulon2", "name": "Small Soulon Pile", "value": 5, "note": "Clustered coin pickup" },
+    { "id": "Soulon3", "name": "Big Soulon Pile", "value": 10, "note": "Large Soulon stack" },
+    { "id": "FlourBag", "name": "Flour Bag", "value": 15, "note": "Stolen at the windmill (unlocks TreasureFlour)" },
+    { "id": "Reward", "name": "Wanted Reward", "value": 20, "note": "50% spawn rate per sequence" },
+    { "id": "Purse", "name": "Gold Purse", "value": 25, "note": "12 needed for TreasurePurse award" },
+    { "id": "Cup", "name": "Golden Cup", "value": 40, "note": "30 needed for TreasureCup award" },
+    { "id": "Lamp", "name": "Golden Lamp", "value": 60, "note": "40 needed for TreasureLamp award" },
+    { "id": "Helmet", "name": "Gold Helmet", "value": 100, "note": "Highest-value single treasure; 50 needed for TreasureHelmet" }
+  ],
+  "awardCollections": [
+    {
+      "id": "weaponCollection",
+      "title": "Weapon Collection",
+      "awards": [
+        { "solName": "WeaponBooks", "title": "The Art of War for Dummies", "target": 25, "description": "Defeat 25 enemies." },
+        { "solName": "WeaponGuard", "title": "Spear", "target": 20, "description": "Defeat 20 Spearmen (unlocks Spear weapon)." },
+        { "solName": "WeaponSoldier", "title": "Sword", "target": 60, "description": "Defeat 60 Soldiers (unlocks Sword weapon)." },
+        { "solName": "WeaponArcher", "title": "Bow", "target": 100, "description": "Defeat 100 Archers." },
+        { "solName": "WeaponCaptain", "title": "Scimitar", "target": 50, "description": "Defeat 50 Captains (unlocks Scimitar weapon)." },
+        { "solName": "WeaponBrute", "title": "Axe", "target": 50, "description": "Defeat 50 Brutes (unlocks Axe weapon)." },
+        { "solName": "WeaponAssassin", "title": "Dagger", "target": 10, "description": "Defeat 10 Assassins (unlocks Assassin Dagger)." },
+        { "solName": "WeaponKnight", "title": "Claymore", "target": 5, "description": "Defeat 5 Black Captains (unlocks Claymore)." },
+        { "solName": "WeaponRogue1", "title": "Hero Sword", "target": 1, "description": "Reach Zone 5 with at least 75% of encountered enemies defeated." },
+        { "solName": "WeaponRogue2", "title": "Hero Dagger", "target": 1, "description": "Shoot down 15 enemies from a distance with 100% dagger accuracy." }
+      ]
+    },
+    {
+      "id": "helmetCollection",
+      "title": "Helmet Collection",
+      "awards": [
+        { "solName": "HelmetGuard", "title": "Spearman Helmet", "target": 1, "description": "Beat the special Spearman near the (!) sign." },
+        { "solName": "HelmetSoldier", "title": "Soldier Helmet", "target": 1, "description": "Beat the special Soldier near the (!) sign." },
+        { "solName": "HelmetArcher", "title": "Archer Hat", "target": 1, "description": "Beat the special Archer near the (!) sign." },
+        { "solName": "HelmetCaptain", "title": "Captain Helmet", "target": 1, "description": "Beat the special Captain near the (!) sign." },
+        { "solName": "HelmetBrute", "title": "Brute Helmet", "target": 1, "description": "Beat the special Brute near the (!) sign." },
+        { "solName": "Blindfold", "title": "Assassin Mask", "target": 1, "description": "Beat an Assassin before he finishes appearing." },
+        { "solName": "HelmetKnight", "title": "Black Captain Helmet", "target": 1, "description": "Beat 2 Black Captains in a single game." }
+      ]
+    },
+    {
+      "id": "treasureCollection",
+      "title": "Treasure Collection",
+      "awards": [
+        { "solName": "TreasureTimer", "title": "Hourglass", "target": 1, "description": "Play for 5 minutes." },
+        { "solName": "TreasureSoulons", "title": "Soulons", "target": 15, "description": "Pick up 15 piles of Soulons." },
+        { "solName": "TreasureFlour", "title": "Flour Bag", "target": 1, "description": "Steal a flour bag at the windmill." },
+        { "solName": "TreasurePurse", "title": "Purse", "target": 12, "description": "Steal 12 Purses." },
+        { "solName": "TreasurePadlock", "title": "Padlock", "target": 1, "description": "Open a chest." },
+        { "solName": "TreasureCup", "title": "Cup", "target": 30, "description": "Steal 30 Cups." },
+        { "solName": "TreasureLamp", "title": "Lamp", "target": 40, "description": "Steal 40 Lamps." },
+        { "solName": "TreasureHelmet", "title": "Gold Helmet", "target": 50, "description": "Steal 50 Gold Helmets." },
+        { "solName": "TreasureChest", "title": "Chest", "target": 60, "description": "Open 60 Chests." }
+      ]
+    },
+    {
+      "id": "successCollection",
+      "title": "Success Collection",
+      "awards": [
+        { "solName": "WantedPlancard", "title": "Hero Poster", "target": 1, "description": "Beat Borin Hood with a bounty exceeding 5,000 Soulons." },
+        { "solName": "SwanFeather", "title": "Swan Feather", "target": 1, "description": "Stay off the street ground for 25 seconds." },
+        { "solName": "EagleFeather", "title": "Eagle Feather", "target": 1, "description": "Stay off the street ground for 45 seconds." },
+        { "solName": "Dove", "title": "Dove", "target": 1, "description": "Do not defeat any enemies in Zone 1." },
+        { "solName": "Crow", "title": "Crow", "target": 1, "description": "Defeat 100% of encountered enemies across Zones 1 and 2." },
+        { "solName": "PrintCombo1", "title": "Art Print #1", "target": 1, "description": "Perform a x10 kill combo." },
+        { "solName": "PrintCombo2", "title": "Art Print #2", "target": 1, "description": "Perform a x20 kill combo." },
+        { "solName": "GoldFigther", "title": "Hero Statuette", "target": 1, "description": "Perform a x25 kill combo (SOL key preserves AS3 spelling GoldFigther)." }
+      ]
+    },
+    {
+      "id": "miscellaneous",
+      "title": "Miscellaneous",
+      "awards": [
+        { "solName": "Haystack", "title": "Straw", "target": 1, "description": "Dive into a haystack at a dive point." },
+        { "solName": "Apples", "title": "Apples", "target": 8, "description": "Bounce off 8 market stalls." },
+        { "solName": "FlowerPot", "title": "Flower", "target": 15, "description": "Give 15 flowers to Soulies." },
+        { "solName": "SoulyPoster", "title": "Souly Poster", "target": 50, "description": "Give 50 flowers to Soulies." },
+        { "solName": "ParachuteBroken", "title": "Holed Parachute", "target": 1, "description": "Die from an arrow while parachuting." },
+        { "solName": "PoetryScroll", "title": "Poem", "target": 1, "description": "Perform a swan dive while holding a flower." },
+        { "solName": "Teddy", "title": "Teddy Bear", "target": 15, "description": "Unhook 15 teddy bears." },
+        { "solName": "BrokenBone", "title": "Broken Tibia", "target": 100, "description": "Defeat 100 enemies by sliding." },
+        { "solName": "Candle", "title": "Candle", "target": 1, "description": "Discover the special tower Souly." },
+        { "solName": "SoulGame", "title": "SoulGame Card", "target": 1, "description": "Open the Credits screen." }
+      ]
+    }
+  ]
+}

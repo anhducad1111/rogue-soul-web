@@ -4,7 +4,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   base64ToBytes,
   bytesToBase64,
@@ -1105,5 +1105,144 @@ describe('Rogue Soul 1 SharedObject key filtering, export, validation, and clear
     expect(storage.getItem(`${rs1Prefix}#gameSettings`)).toBeNull();
     expect(storage.getItem(`${rs2Prefix}#sgrg2/ressource`)).toBe(rs2ResB64);
     expect(storage.getItem(`${rs2Prefix}#settings/gameSettings`)).toBe(rs2SettingsB64);
+  });
+
+  it('rejects unsupported AMF3 value types, sparse null storage keys, and invalid backup bundle fields', () => {
+    // Unsupported JS runtime value type (symbol) throws cleanly in AMF3 encoder
+    expect(() =>
+      encodeSol({
+        name: 'sgrg2/test',
+        amfVersion: 3,
+        data: { bad: Symbol('x') as unknown as SolValue },
+      }),
+    ).toThrow(/Unsupported AMF3 value type/);
+
+    // Sparse Storage returning null keys & empty values handled cleanly by export and clear
+    const sparseStorage = {
+      length: 3,
+      key: (idx: number) =>
+        idx === 0
+          ? null
+          : idx === 1
+            ? '127.0.0.1/game/rogue-soul-2-game.swf/#sgrg2/ressource'
+            : '127.0.0.1/game/rogue-soul-2-game.swf/#sgrg2/zone',
+      getItem: (k: string) => (k.endsWith('#sgrg2/ressource') ? '' : null),
+      removeItem: () => undefined,
+    };
+    const exported = exportRuffleSaveBundle(sparseStorage, 'rogue-soul-2-game.swf', 'rs2');
+    expect(exported.entries).toEqual({});
+    expect(clearRuffleGameSaves(sparseStorage, false, 'rs2')).toBe(2);
+
+    // validateSaveBackupBundle rejects non-object/array entries, blank entry strings, and defaults non-string metadata
+    const validSolB64 = bytesToBase64(
+      encodeSol({ name: 'sgrg2/ressource', amfVersion: 3, data: { soulons: 1 } }),
+    );
+    expect(() =>
+      validateSaveBackupBundle({ schemaVersion: 1, game: 'rogue-soul-2', entries: [] }),
+    ).toThrow(/missing an entries object/);
+    expect(() =>
+      validateSaveBackupBundle({
+        schemaVersion: 1,
+        game: 'rogue-soul-2',
+        entries: { '#sgrg2/ressource': 123 },
+      }),
+    ).toThrow(/Invalid Base64 payload/);
+    expect(() =>
+      validateSaveBackupBundle({
+        schemaVersion: 1,
+        game: 'rogue-soul-2',
+        entries: { '#sgrg2/ressource': '   ' },
+      }),
+    ).toThrow(/Invalid Base64 payload/);
+
+    const validatedMeta = validateSaveBackupBundle({
+      schemaVersion: 1,
+      game: 'rogue-soul-2',
+      exportedAt: 123,
+      sourcePrefix: null,
+      entries: { '#sgrg2/ressource': validSolB64 },
+    });
+    expect(validatedMeta.exportedAt).toBe('');
+    expect(validatedMeta.sourcePrefix).toBe('');
+  });
+
+  it('rejects AMF3 ByteArrays and dense Arrays exceeding U29 maximum capacity', () => {
+    const oversizedBytes = new Uint8Array(0);
+    Object.defineProperty(oversizedBytes, 'byteLength', { value: 0x10000000 });
+    expect(() =>
+      encodeSol({
+        name: 'sgrg2/test',
+        amfVersion: 3,
+        data: { blob: oversizedBytes },
+      }),
+    ).toThrow(/AMF3 ByteArray exceeds maximum byte length/);
+
+    const oversizedArray = new Array<SolValue>(0x10000000);
+    expect(() =>
+      encodeSol({
+        name: 'sgrg2/test',
+        amfVersion: 3,
+        data: { list: oversizedArray },
+      }),
+    ).toThrow(/AMF3 array length exceeds U29 capacity/);
+  });
+
+  it('rejects AMF3 strings whose UTF-8 byte length exceeds U29 maximum capacity', () => {
+    const fakeOversized = new Uint8Array(0);
+    Object.defineProperty(fakeOversized, 'length', { value: 0x10000000 });
+    const realEncode = TextEncoder.prototype.encode;
+    const spy = vi
+      .spyOn(TextEncoder.prototype, 'encode')
+      .mockImplementation(function (this: TextEncoder, input?: string) {
+        if (input === 'trigger-utf8-length-guard') {
+          return fakeOversized;
+        }
+        return realEncode.call(this, input);
+      });
+    try {
+      expect(() =>
+        encodeSol({
+          name: 'sgrg2/test',
+          amfVersion: 3,
+          data: { huge: 'trigger-utf8-length-guard' },
+        }),
+      ).toThrow(/AMF3 string exceeds maximum byte length/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('round-trips negative zero as AMF3 double and preserves distinct signed int29 boundaries', () => {
+    const bytes = encodeSol({
+      name: 'sgrg2/numeric-edges',
+      amfVersion: 3,
+      data: {
+        negZero: -0,
+        minInt29: -268_435_456,
+        maxInt29: 268_435_455,
+        aboveInt29: 268_435_456,
+        belowInt29: -268_435_457,
+      },
+    });
+    const decoded = decodeSol(bytes);
+    expect(Object.is(decoded.data.negZero, -0)).toBe(true);
+    expect(decoded.data.minInt29).toBe(-268_435_456);
+    expect(decoded.data.maxInt29).toBe(268_435_455);
+    expect(decoded.data.aboveInt29).toBe(268_435_456);
+    expect(decoded.data.belowInt29).toBe(-268_435_457);
+  });
+
+  it('classifies RS1 and RS2 logical keys strictly without cross-contamination', () => {
+    expect(isRogueSoul1LogicalKey('#rogueSoulBetaStats')).toBe(true);
+    expect(isRogueSoul1LogicalKey('#awardDove')).toBe(true);
+    expect(isRogueSoul1LogicalKey('#gameSettings')).toBe(true);
+    expect(isRogueSoul1LogicalKey('#sgrg2/ressource')).toBe(false);
+
+    expect(isRogueSoul2LogicalKey('#sgrg2/zone')).toBe(true);
+    expect(isRogueSoul2LogicalKey('#interface/buttonGroupscostumes')).toBe(true);
+    expect(isRogueSoul2LogicalKey('#settings/gameSettings')).toBe(true);
+    expect(isRogueSoul2LogicalKey('#rogueSoulBetaStats')).toBe(false);
+    expect(isSolAssocArray(solAssoc({ a: 1 }))).toBe(true);
+    expect(isSolAssocArray({ a: 1 })).toBe(false);
   });
 });

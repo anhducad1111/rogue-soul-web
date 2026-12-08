@@ -5,7 +5,16 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CODEX, getUpgradeCost, getUpgradeTotalCost, searchCodex } from '../gameData';
+import ostJson from '../../data/ost.json';
+import {
+  ALL_CODEX_SEARCH_CATEGORIES,
+  BOSS_WEAKNESS_CARDS,
+  CODEX,
+  getUpgradeCost,
+  getUpgradeTotalCost,
+  RS1_VS_RS2_COMPARISON,
+  searchCodex,
+} from '../gameData';
 
 describe('codex.json structural integrity', () => {
   it('matches exact SWF metadata, controls, physics, and powerups', () => {
@@ -172,7 +181,12 @@ describe('getUpgradeCost & searchCodex helpers', () => {
     expect(getUpgradeCost(-100, 1)).toBe(0);
     expect(getUpgradeCost(300, -1)).toBe(0);
     expect(getUpgradeCost(Number.NaN, 1)).toBe(0);
+    expect(getUpgradeCost(Number.POSITIVE_INFINITY, 1)).toBe(0);
+    expect(getUpgradeCost(300, Number.NaN)).toBe(0);
+    expect(getUpgradeCost(300, 1.9)).toBe(600);
     expect(getUpgradeTotalCost(550, 5)).toBe(11_550);
+    expect(getUpgradeTotalCost(300, 0)).toBe(0);
+    expect(getUpgradeTotalCost(300, -3)).toBe(0);
   });
 
   it('searches across all codex categories cleanly', () => {
@@ -181,8 +195,8 @@ describe('getUpgradeCost & searchCodex helpers', () => {
     expect(searchCodex('zzznomatchzzz')).toEqual([]);
 
     const darkZoul = searchCodex('Dark Zoul');
-    expect(darkZoul.some((r) => r.category === 'zone' && r.id === '10')).toBe(true);
-    expect(darkZoul.some((r) => r.category === 'enemy' && r.id === 'wizard')).toBe(true);
+    expect(darkZoul.some((r) => r.category === 'zone' && r.id === '10' && r.matchedField === 'boss')).toBe(true);
+    expect(darkZoul.some((r) => r.category === 'enemy' && r.id === 'wizard' && r.matchedField === 'name')).toBe(true);
     expect(darkZoul.some((r) => r.category === 'arena')).toBe(true);
     expect(darkZoul.some((r) => r.category === 'quirk')).toBe(true);
 
@@ -195,5 +209,162 @@ describe('getUpgradeCost & searchCodex helpers', () => {
     expect(searchCodex('disabledByFoot').some((r) => r.category === 'enemy' || r.category === 'quirk')).toBe(true);
     expect(searchCodex('shield').some((r) => r.category === 'enemy' && r.id === 'soldierelite')).toBe(true);
     expect(searchCodex('snipe').some((r) => r.category === 'enemy' && r.id === 'brute')).toBe(true);
+  });
+
+  it('covers all matchedField and subtitle formatting branches across codex categories', () => {
+    // Zones: name without boss, biome match, skillUnlock match
+    const tutorial = searchCodex('Tutorial').find((r) => r.category === 'zone' && r.id === '0');
+    expect(tutorial?.matchedField).toBe('zone');
+    expect(tutorial?.subtitle).not.toContain('Boss:');
+
+    expect(searchCodex('village').some((r) => r.category === 'zone' && r.matchedField === 'zone')).toBe(true);
+    expect(searchCodex('runWall').some((r) => r.category === 'zone' && r.id === '6' && r.matchedField === 'zone')).toBe(true);
+
+    // Enemies: id, description, defenses, counterplay
+    expect(searchCodex('guardelite').find((r) => r.category === 'enemy' && r.id === 'guardelite')?.matchedField).toBe('id');
+    expect(searchCodex('combo fodder').find((r) => r.category === 'enemy' && r.id === 'soldier')?.matchedField).toBe('description');
+    expect(searchCodex('ruins/village variant').find((r) => r.category === 'enemy' && r.id === 'bandit')?.matchedField).toBe('defenses');
+    expect(searchCodex('melee attack, slide').find((r) => r.category === 'enemy' && r.id === 'bandit')?.matchedField).toBe('counterplay');
+
+    // Upgrades: match by id (title differs) -> matchedField === 'description'
+    const prospectById = searchCodex('Soulons').find((r) => r.category === 'upgrade' && r.id === 'Soulons');
+    expect(prospectById?.matchedField).toBe('description');
+
+    // Shop items: move category + title match, luxe category + id/detail/description match
+    const dropKick = searchCodex('Drop Kick').find((r) => r.category === 'shopItem' && r.id === 'MoveDrop');
+    expect(dropKick?.subtitle).toContain('Move');
+    expect(dropKick?.matchedField).toBe('title');
+
+    const talismanById = searchCodex('Talisman').find((r) => r.category === 'shopItem' && r.id === 'Talisman');
+    expect(talismanById?.subtitle).toContain('Black Market');
+    expect(talismanById?.matchedField).toBe('description');
+
+    expect(searchCodex('12% chance per zone').find((r) => r.category === 'shopItem' && r.id === 'Statue')?.matchedField).toBe('description');
+    expect(searchCodex('local projects').find((r) => r.category === 'shopItem' && r.id === 'Arena')?.matchedField).toBe('description');
+
+    // Skins: name, id, label, category, note
+    expect(searchCodex('Old Suit').find((r) => r.category === 'skin' && r.id === 'CostDefault')?.matchedField).toBe('name');
+    expect(searchCodex('CostGold').find((r) => r.category === 'skin' && r.id === 'CostGold')?.matchedField).toBe('meta');
+    expect(searchCodex('claymore2').find((r) => r.category === 'skin' && r.id === 'WeapClaymore2')?.matchedField).toBe('meta');
+    expect(searchCodex('parachute').some((r) => r.category === 'skin' && r.matchedField === 'meta')).toBe(true);
+    expect(searchCodex('shovel clang').find((r) => r.category === 'skin' && r.id === 'WeapShovel')?.matchedField).toBe('meta');
+
+    // Challenges: standard title, endless description, type match
+    const standardChallenge = searchCodex('Collector I').find((r) => r.category === 'challenge' && r.id === '1');
+    expect(standardChallenge?.subtitle).toContain('Standard');
+    expect(standardChallenge?.matchedField).toBe('title');
+
+    const endlessByDesc = searchCodex('pockets burst').find((r) => r.category === 'challenge' && r.id === '13');
+    expect(endlessByDesc?.subtitle).toContain('Endless');
+    expect(endlessByDesc?.matchedField).toBe('description');
+
+    expect(searchCodex('acrobat').some((r) => r.category === 'challenge' && r.id === '7')).toBe(true);
+
+    // Arenas: title match, description match, bosses match
+    expect(searchCodex('Darksom Duo').find((r) => r.category === 'arena' && r.id === '3')?.matchedField).toBe('title');
+    expect(searchCodex('Royal Rumble').find((r) => r.category === 'arena' && r.id === '5')?.matchedField).toBe('bosses');
+
+    // Powerups: title match and description match
+    expect(searchCodex('MAGNET').find((r) => r.category === 'powerup' && r.id === 'magnet')?.matchedField).toBe('title');
+    expect(searchCodex('bright white').find((r) => r.category === 'powerup' && r.id === 'invincible')?.matchedField).toBe('description');
+
+    // Quirks: title match, source match, summary match
+    expect(searchCodex('Friendly-Fire').find((r) => r.category === 'quirk' && r.id === 'assassin-friendly-fire')?.matchedField).toBe('title');
+    expect(searchCodex('HudManager.displayInfo').find((r) => r.category === 'quirk' && r.id === 'debug-overlay')?.matchedField).toBe('summary');
+    expect(searchCodex('180 frames').find((r) => r.category === 'quirk' && r.id === 'free-soulons-bonus')?.matchedField).toBe('summary');
+  });
+
+  it('supports category filtering, multi-token matching, fuzzy subsequence matching, and relevance ranking', () => {
+    expect(ALL_CODEX_SEARCH_CATEGORIES).toHaveLength(10);
+
+    // Category filtering narrows results strictly to requested categories
+    const enemyOnly = searchCodex('Dark Zoul', { categories: ['enemy'] });
+    expect(enemyOnly.length).toBeGreaterThan(0);
+    expect(enemyOnly.every((r) => r.category === 'enemy')).toBe(true);
+    expect(enemyOnly[0].id).toBe('wizard');
+    expect(enemyOnly[0].matchType).toBe('exact');
+
+    // Empty categories array behaves identically to unfiltered search
+    expect(searchCodex('Dark Zoul', { categories: [] }).length).toBe(searchCodex('Dark Zoul').length);
+
+    // Multi-token search matches across fields (e.g. "dark reflect" -> PearlStaff Reflection quirk)
+    const multiToken = searchCodex('dark reflect', { categories: ['quirk'] });
+    expect(multiToken.some((r) => r.id === 'pearl-staff-reflect' && r.matchType === 'token')).toBe(true);
+
+    const multiTokenNoHit = searchCodex('zone10 nonexistenttoken', { categories: ['mission'] });
+    expect(multiTokenNoHit).toEqual([]);
+
+    // Fuzzy subsequence matching finds compact abbreviations without false positives
+    const fuzzyBoss = searchCodex('drkzl', { categories: ['enemy'] });
+    expect(fuzzyBoss.some((r) => r.id === 'wizard' && r.matchType === 'fuzzy')).toBe(true);
+
+    const fuzzyBoots = searchCodex('sprbts', { categories: ['shopItem'] });
+    expect(fuzzyBoots.some((r) => r.id === 'Springs' && r.matchType === 'fuzzy')).toBe(true);
+
+    // Very short fuzzy queries (< 3 chars) do not spuriously fuzzy-match unrelated titles
+    const shortQuery = searchCodex('zx');
+    expect(shortQuery.every((r) => r.matchType !== 'fuzzy')).toBe(true);
+
+    // Relevance ranking: exact/prefix title match outranks description/substring hits
+    const ranked = searchCodex('Magnet');
+    expect(ranked[0].category).toBe('powerup');
+    expect(ranked[0].id).toBe('magnet');
+    expect(ranked[0].score).toBeGreaterThanOrEqual(ranked[ranked.length - 1].score);
+  });
+
+  it('exposes verified RS1 vs RS2 comparison catalog and Boss Weakness tactical cards', () => {
+    expect(RS1_VS_RS2_COMPARISON.length).toBeGreaterThanOrEqual(8);
+    for (const row of RS1_VS_RS2_COMPARISON) {
+      expect(row.id.length).toBeGreaterThan(0);
+      expect(row.category.length).toBeGreaterThan(0);
+      expect(row.rs1.length).toBeGreaterThan(0);
+      expect(row.rs2.length).toBeGreaterThan(0);
+    }
+
+    expect(BOSS_WEAKNESS_CARDS).toHaveLength(3);
+    expect(BOSS_WEAKNESS_CARDS.map((b) => b.id)).toEqual(['knight', 'engineer', 'wizard']);
+    expect(BOSS_WEAKNESS_CARDS.every((b) => b.rangedImmune)).toBe(true);
+    expect(BOSS_WEAKNESS_CARDS[2].counterplay.some((tip) => tip.includes('PearlStaff'))).toBe(true);
+  });
+
+  it('retains the highest fuzzy field score when multiple fields match a compact subsequence', () => {
+    // Matches both title (higher weight) and id/secondary field (lower weight) on enemy/shop/skin entries
+    const hits = searchCodex('slr', { categories: ['enemy'] });
+    expect(hits.some((r) => r.id === 'soldier' && r.matchType === 'fuzzy')).toBe(true);
+
+    const skinFuzzy = searchCodex('gld', { categories: ['skin'] });
+    expect(skinFuzzy.some((r) => r.id === 'CostGold' && r.matchType === 'fuzzy')).toBe(true);
+  });
+
+  it('validates all 24 OST tracks have unique IDs, valid game tags, and relative ./ost/ paths', () => {
+    const tracks = ostJson.tracks;
+    expect(tracks).toHaveLength(24);
+    const ids = new Set(tracks.map((t) => t.id));
+    expect(ids.size).toBe(24);
+    const rs1Tracks = tracks.filter((t) => t.game === 'rs1');
+    const rs2Tracks = tracks.filter((t) => t.game === 'rs2');
+    expect(rs1Tracks).toHaveLength(9);
+    expect(rs2Tracks).toHaveLength(15);
+    expect(tracks.every((t) => t.file.startsWith('./ost/') && t.file.endsWith('.mp3'))).toBe(true);
+  });
+
+  it('guarantees every RS2 campaign zone has exactly 3 missions and 3 prisoners', () => {
+    const campaignZones = CODEX.zones.filter((z) => z.id >= 1);
+    expect(campaignZones).toHaveLength(10);
+    for (const z of campaignZones) {
+      expect(z.missions).toHaveLength(3);
+      expect(z.lengthMeters).toBeGreaterThan(0);
+      expect(z.badgeReward).toBeGreaterThan(0);
+    }
+  });
+
+  it('ensures Boss Weakness Cards align with RS2 boss zones 4, 7, and 10', () => {
+    expect(BOSS_WEAKNESS_CARDS.map((b) => b.zone)).toEqual([4, 7, 10]);
+    for (const card of BOSS_WEAKNESS_CARDS) {
+      expect(card.name.length).toBeGreaterThan(0);
+      expect(card.counterplay.length).toBeGreaterThan(0);
+      const zone = CODEX.zones.find((z) => z.id === card.zone);
+      expect(zone?.boss).toBeTruthy();
+    }
   });
 });

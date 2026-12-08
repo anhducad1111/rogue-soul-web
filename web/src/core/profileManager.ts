@@ -33,6 +33,35 @@ export const VALID_PROFILE_AVATARS: readonly ProfileAvatar[] = [
   'gold',
 ] as const;
 
+export type VisualFilterPreset = 'off' | 'torchlight' | 'retro' | 'night';
+
+export const VALID_VISUAL_FILTERS: readonly VisualFilterPreset[] = [
+  'off',
+  'torchlight',
+  'retro',
+  'night',
+] as const;
+
+export type AmbientVfxIntensity = 'off' | 'subtle' | 'vivid';
+
+export const VALID_AMBIENT_VFX_INTENSITIES = [
+  'off',
+  'subtle',
+  'vivid',
+] as const;
+
+export const MIN_GAMEPAD_DEADZONE = 0.1;
+export const MAX_GAMEPAD_DEADZONE = 0.5;
+export const DEFAULT_GAMEPAD_DEADZONE = 0.35;
+
+export function clampGamepadDeadzone(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_GAMEPAD_DEADZONE;
+  }
+  const clamped = Math.min(MAX_GAMEPAD_DEADZONE, Math.max(MIN_GAMEPAD_DEADZONE, value));
+  return Math.round(clamped * 100) / 100;
+}
+
 export interface ProfilePaths {
   rs1SwfPath: string;
   rs1Prefix: string;
@@ -44,6 +73,13 @@ export interface ProfilePreferences {
   lastGame: GameId;
   widescreen: boolean;
   keybindsJson: string | null;
+  visualFilter: VisualFilterPreset;
+  ambientVfx: boolean;
+  ambientVfxIntensity: AmbientVfxIntensity;
+  highContrast: boolean;
+  inputDisplay: boolean;
+  uiSfx: boolean;
+  gamepadDeadzone: number;
 }
 
 export interface PlayerProfileRecord {
@@ -80,15 +116,56 @@ export interface ProfileExportEnvelope {
   profile: PlayerProfileRecord;
 }
 
+export const MAX_ROLLING_BACKUPS_PER_GAME = 3;
+
+export interface RollingBackupSnapshot {
+  id: string;
+  profileId: string;
+  game: GameId;
+  createdAt: string;
+  reason: string;
+  bundle: SaveBackupBundle;
+}
+
 interface ProfileStoreState {
   schemaVersion: 2;
   activeProfileId: string;
   profiles: PlayerProfileRecord[];
+  rollingBackups: RollingBackupSnapshot[];
 }
 
 const MAX_PROFILE_NAME_LENGTH = 48;
+const MAX_BACKUP_REASON_LENGTH = 80;
 const DEFAULT_PROFILE_NAME = 'Duke';
 const LEGACY_SLOT_IDS = [1, 2, 3] as const;
+
+/**
+ * Detects browser storage quota exhaustion errors across Chromium, Firefox, and WebKit.
+ */
+export function isQuotaExceededError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const candidate = err as { name?: unknown; code?: unknown };
+  return (
+    candidate.name === 'QuotaExceededError' ||
+    candidate.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    candidate.code === 22 ||
+    candidate.code === 1014
+  );
+}
+
+function findOldestEvictableBackupIndex(
+  backups: readonly RollingBackupSnapshot[],
+  activeProfileId: string,
+): number {
+  for (let i = backups.length - 1; i >= 0; i -= 1) {
+    if (backups[i].profileId !== activeProfileId) {
+      return i;
+    }
+  }
+  return backups.length - 1;
+}
 
 function isValidAvatar(value: unknown): value is ProfileAvatar {
   return (
@@ -104,11 +181,31 @@ function isValidGameId(value: unknown): value is GameId {
   return value === 'rs1' || value === 'rs2';
 }
 
+function isValidVisualFilter(value: unknown): value is VisualFilterPreset {
+  return (
+    value === 'off' ||
+    value === 'torchlight' ||
+    value === 'retro' ||
+    value === 'night'
+  );
+}
+
+function isValidAmbientVfxIntensity(value: unknown): value is AmbientVfxIntensity {
+  return value === 'off' || value === 'subtle' || value === 'vivid';
+}
+
 function createDefaultPreferences(keybindsJson: string | null = null): ProfilePreferences {
   return {
     lastGame: 'rs2',
     widescreen: true,
     keybindsJson,
+    visualFilter: 'off',
+    ambientVfx: true,
+    ambientVfxIntensity: 'subtle',
+    highContrast: false,
+    inputDisplay: false,
+    uiSfx: false,
+    gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
   };
 }
 
@@ -117,10 +214,29 @@ function sanitizePreferences(raw: unknown): ProfilePreferences {
     return createDefaultPreferences();
   }
   const rec = raw as Record<string, unknown>;
+  const ambientVfxIntensity: AmbientVfxIntensity = isValidAmbientVfxIntensity(
+    rec.ambientVfxIntensity,
+  )
+    ? rec.ambientVfxIntensity
+    : typeof rec.ambientVfx === 'boolean'
+      ? rec.ambientVfx
+        ? 'subtle'
+        : 'off'
+      : 'subtle';
   return {
     lastGame: isValidGameId(rec.lastGame) ? rec.lastGame : 'rs2',
     widescreen: typeof rec.widescreen === 'boolean' ? rec.widescreen : true,
     keybindsJson: typeof rec.keybindsJson === 'string' ? rec.keybindsJson : null,
+    visualFilter: isValidVisualFilter(rec.visualFilter) ? rec.visualFilter : 'off',
+    ambientVfx: ambientVfxIntensity !== 'off',
+    ambientVfxIntensity,
+    highContrast: typeof rec.highContrast === 'boolean' ? rec.highContrast : false,
+    inputDisplay: typeof rec.inputDisplay === 'boolean' ? rec.inputDisplay : false,
+    uiSfx: typeof rec.uiSfx === 'boolean' ? rec.uiSfx : false,
+    gamepadDeadzone:
+      typeof rec.gamepadDeadzone === 'number' && Number.isFinite(rec.gamepadDeadzone)
+        ? clampGamepadDeadzone(rec.gamepadDeadzone)
+        : DEFAULT_GAMEPAD_DEADZONE,
   };
 }
 
@@ -148,6 +264,98 @@ function cloneProfileRecord(record: PlayerProfileRecord): PlayerProfileRecord {
     rs2Bundle: cloneBundle(record.rs2Bundle),
     preferences: { ...record.preferences },
   };
+}
+
+function cloneRollingBackup(snapshot: RollingBackupSnapshot): RollingBackupSnapshot {
+  return {
+    id: snapshot.id,
+    profileId: snapshot.profileId,
+    game: snapshot.game,
+    createdAt: snapshot.createdAt,
+    reason: snapshot.reason,
+    bundle: cloneBundle(snapshot.bundle) as SaveBackupBundle,
+  };
+}
+
+function sanitizeBackupReason(raw: string): string {
+  const trimmed = raw.trim().slice(0, MAX_BACKUP_REASON_LENGTH);
+  return trimmed.length > 0 ? trimmed : 'Manual backup';
+}
+
+function pruneRollingBackups(
+  backups: readonly RollingBackupSnapshot[],
+  validProfileIds: ReadonlySet<string>,
+): RollingBackupSnapshot[] {
+  const perKeyCounts = new Map<string, number>();
+  const kept: RollingBackupSnapshot[] = [];
+
+  for (const snapshot of backups) {
+    if (!validProfileIds.has(snapshot.profileId)) {
+      continue;
+    }
+    const key = `${snapshot.profileId}:${snapshot.game}`;
+    const count = perKeyCounts.get(key) ?? 0;
+    if (count >= MAX_ROLLING_BACKUPS_PER_GAME) {
+      continue;
+    }
+    perKeyCounts.set(key, count + 1);
+    kept.push(snapshot);
+  }
+
+  return kept;
+}
+
+function sanitizeRollingBackups(
+  raw: unknown,
+  validProfileIds: ReadonlySet<string>,
+  now: string,
+): RollingBackupSnapshot[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  const seenIds = new Set<string>();
+  const parsed: RollingBackupSnapshot[] = [];
+
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+    const item = entry as Record<string, unknown>;
+    if (!isValidGameId(item.game)) {
+      continue;
+    }
+    const profileId = typeof item.profileId === 'string' ? item.profileId.trim() : '';
+    if (!validProfileIds.has(profileId)) {
+      continue;
+    }
+    const bundle = sanitizeStoredBundle(item.bundle, item.game);
+    if (bundle === null) {
+      continue;
+    }
+    const rawId = typeof item.id === 'string' ? item.id.trim() : '';
+    const id =
+      rawId.length > 0 && !seenIds.has(rawId)
+        ? rawId
+        : `bk-${item.game}-${parsed.length + 1}`;
+    seenIds.add(id);
+
+    const createdAt =
+      typeof item.createdAt === 'string' && item.createdAt.length > 0 ? item.createdAt : now;
+    const reason =
+      typeof item.reason === 'string' ? sanitizeBackupReason(item.reason) : 'Manual backup';
+
+    parsed.push({
+      id,
+      profileId,
+      game: item.game,
+      createdAt,
+      reason,
+      bundle,
+    });
+  }
+
+  return pruneRollingBackups(parsed, validProfileIds);
 }
 
 function entriesEqual(
@@ -199,10 +407,10 @@ function createBundleReadStorage(
       return keys.length;
     },
     key(index: number): string | null {
-      return keys[index] ?? null;
+      return keys[index];
     },
     getItem(key: string): string | null {
-      return map.get(key) ?? null;
+      return map.get(key) as string | null;
     },
   };
 }
@@ -306,11 +514,13 @@ function parseStoreState(raw: string | null): ProfileStoreState | null {
   const activeProfileId = profiles.some((p) => p.id === requestedActive)
     ? requestedActive
     : profiles[0].id;
+  const rollingBackups = sanitizeRollingBackups(record.rollingBackups, seenIds, now);
 
   return {
     schemaVersion: 2,
     activeProfileId,
     profiles,
+    rollingBackups,
   };
 }
 
@@ -326,6 +536,7 @@ export class PlayerProfileManager {
     rs2SwfPath: string;
     rs2Prefix: string;
   };
+  private backupSequence = 0;
 
   constructor(storage: StorageLike, paths: ProfilePaths) {
     this.storage = storage;
@@ -388,6 +599,7 @@ export class PlayerProfileManager {
       schemaVersion: 2,
       activeProfileId: defaultProfile.id,
       profiles: [defaultProfile],
+      rollingBackups: [],
     };
   }
 
@@ -459,10 +671,6 @@ export class PlayerProfileManager {
       }
     }
 
-    if (candidates.length === 0) {
-      return null;
-    }
-
     const seenIds = new Set<string>();
     const profiles: PlayerProfileRecord[] = [];
     let activeProfileId = '';
@@ -506,8 +714,9 @@ export class PlayerProfileManager {
 
     return {
       schemaVersion: 2,
-      activeProfileId: activeProfileId || profiles[0].id,
+      activeProfileId,
       profiles,
+      rollingBackups: [],
     };
   }
 
@@ -526,7 +735,21 @@ export class PlayerProfileManager {
   }
 
   private saveState(state: ProfileStoreState): void {
-    this.storage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(state));
+    while (true) {
+      try {
+        this.storage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(state));
+        return;
+      } catch (err: unknown) {
+        if (!isQuotaExceededError(err) || state.rollingBackups.length === 0) {
+          throw err;
+        }
+        const evictIndex = findOldestEvictableBackupIndex(
+          state.rollingBackups,
+          state.activeProfileId,
+        );
+        state.rollingBackups.splice(evictIndex, 1);
+      }
+    }
   }
 
   private findProfileOrThrow(state: ProfileStoreState, id: string): PlayerProfileRecord {
@@ -707,6 +930,8 @@ export class PlayerProfileManager {
 
     const deletingActive = state.activeProfileId === id;
     state.profiles.splice(index, 1);
+    const remainingIds = new Set(state.profiles.map((p) => p.id));
+    state.rollingBackups = pruneRollingBackups(state.rollingBackups, remainingIds);
 
     if (deletingActive) {
       const nextActive = state.profiles[0];
@@ -773,25 +998,179 @@ export class PlayerProfileManager {
     if (patch.keybindsJson === null || typeof patch.keybindsJson === 'string') {
       active.preferences.keybindsJson = patch.keybindsJson;
     }
+    if (patch.visualFilter !== undefined && isValidVisualFilter(patch.visualFilter)) {
+      active.preferences.visualFilter = patch.visualFilter;
+    }
+    if (
+      patch.ambientVfxIntensity !== undefined &&
+      isValidAmbientVfxIntensity(patch.ambientVfxIntensity)
+    ) {
+      active.preferences.ambientVfxIntensity = patch.ambientVfxIntensity;
+      active.preferences.ambientVfx = patch.ambientVfxIntensity !== 'off';
+    } else if (typeof patch.ambientVfx === 'boolean') {
+      active.preferences.ambientVfx = patch.ambientVfx;
+      active.preferences.ambientVfxIntensity = patch.ambientVfx
+        ? active.preferences.ambientVfxIntensity === 'off'
+          ? 'subtle'
+          : active.preferences.ambientVfxIntensity
+        : 'off';
+    }
+    if (typeof patch.highContrast === 'boolean') {
+      active.preferences.highContrast = patch.highContrast;
+    }
+    if (typeof patch.inputDisplay === 'boolean') {
+      active.preferences.inputDisplay = patch.inputDisplay;
+    }
+    if (typeof patch.uiSfx === 'boolean') {
+      active.preferences.uiSfx = patch.uiSfx;
+    }
+    if (typeof patch.gamepadDeadzone === 'number' && Number.isFinite(patch.gamepadDeadzone)) {
+      active.preferences.gamepadDeadzone = clampGamepadDeadzone(patch.gamepadDeadzone);
+    }
 
     active.updatedAt = new Date().toISOString();
     this.saveState(state);
   }
 
+  private pushRollingBackupInState(
+    state: ProfileStoreState,
+    profileId: string,
+    gameId: GameId,
+    reason: string,
+    bundle: SaveBackupBundle,
+  ): RollingBackupSnapshot {
+    const now = new Date().toISOString();
+    const existingIds = new Set(state.rollingBackups.map((b) => b.id));
+    let id: string;
+    do {
+      this.backupSequence += 1;
+      id = `bk-${gameId}-${Date.now()}-${this.backupSequence}`;
+    } while (existingIds.has(id));
+
+    const snapshot: RollingBackupSnapshot = {
+      id,
+      profileId,
+      game: gameId,
+      createdAt: now,
+      reason: sanitizeBackupReason(reason),
+      bundle: cloneBundle(bundle) as SaveBackupBundle,
+    };
+
+    const validProfileIds = new Set(state.profiles.map((p) => p.id));
+    state.rollingBackups = pruneRollingBackups(
+      [snapshot, ...state.rollingBackups],
+      validProfileIds,
+    );
+    return snapshot;
+  }
+
   /**
-   * Strictly validates a SaveBackupBundle for the requested game, writes it into
-   * live Ruffle storage, and records it into the active profile.
+   * Captures a rolling backup snapshot (max 3 per game per profile) of the
+   * active profile's current live or stored save for `gameId`.
+   * Returns `null` when no save data exists yet for `gameId`.
+   */
+  createRollingBackup(gameId: GameId, reason: string): RollingBackupSnapshot | null {
+    const state = this.loadState();
+    const active = this.findProfileOrThrow(state, state.activeProfileId);
+    const liveBundle = this.snapshotLiveBundle(gameId);
+    const sourceBundle = liveBundle ?? (gameId === 'rs1' ? active.rs1Bundle : active.rs2Bundle);
+    if (sourceBundle === null || Object.keys(sourceBundle.entries).length === 0) {
+      return null;
+    }
+
+    const snapshot = this.pushRollingBackupInState(state, active.id, gameId, reason, sourceBundle);
+    this.saveState(state);
+    if (!state.rollingBackups.some((item) => item.id === snapshot.id)) {
+      return null;
+    }
+    return cloneRollingBackup(snapshot);
+  }
+
+  /**
+   * Lists rolling save backups newest-first for `profileId` (defaults to active profile)
+   * and optional `gameId`.
+   */
+  listRollingBackups(profileId?: string, gameId?: GameId): RollingBackupSnapshot[] {
+    const state = this.loadState();
+    const targetProfileId = profileId ?? state.activeProfileId;
+
+    return state.rollingBackups
+      .filter(
+        (item) =>
+          item.profileId === targetProfileId && (gameId === undefined || item.game === gameId),
+      )
+      .map(cloneRollingBackup);
+  }
+
+  /**
+   * Restores a rolling backup snapshot into its owning profile (and into live
+   * Ruffle storage when that profile is active).
+   */
+  restoreRollingBackup(snapshotId: string): RollingBackupSnapshot {
+    const state = this.loadState();
+    const snapshot = state.rollingBackups.find((item) => item.id === snapshotId);
+    if (!snapshot) {
+      throw new Error(`Rolling backup not found: "${snapshotId}"`);
+    }
+
+    const targetProfile = this.findProfileOrThrow(state, snapshot.profileId);
+    const validated = validateSaveBackupBundle(snapshot.bundle, snapshot.game);
+    const prefix = this.getPrefix(snapshot.game);
+
+    if (targetProfile.id === state.activeProfileId) {
+      clearRuffleGameSaves(this.storage, false, snapshot.game);
+      importRuffleSaveBundle(this.storage, validated, prefix, snapshot.game);
+    }
+
+    if (snapshot.game === 'rs1') {
+      targetProfile.rs1Bundle = validated;
+    } else {
+      targetProfile.rs2Bundle = validated;
+    }
+    targetProfile.updatedAt = new Date().toISOString();
+    this.saveState(state);
+    return cloneRollingBackup(snapshot);
+  }
+
+  /**
+   * Deletes a rolling backup snapshot by ID. Returns true if removed, false if not found.
+   */
+  deleteRollingBackup(snapshotId: string): boolean {
+    const state = this.loadState();
+    const index = state.rollingBackups.findIndex((item) => item.id === snapshotId);
+    if (index < 0) {
+      return false;
+    }
+    state.rollingBackups.splice(index, 1);
+    this.saveState(state);
+    return true;
+  }
+
+  /**
+   * Strictly validates a SaveBackupBundle for the requested game, automatically
+   * captures a rolling backup of any pre-existing save, writes the new bundle
+   * into live Ruffle storage, and records it into the active profile.
    * Throws without mutating storage if validation fails.
    */
-  applyBundleToActiveProfile(gameId: GameId, bundle: SaveBackupBundle): void {
+  applyBundleToActiveProfile(
+    gameId: GameId,
+    bundle: SaveBackupBundle,
+    backupReason = 'Before save overwrite',
+  ): void {
     const validated = validateSaveBackupBundle(bundle, gameId);
     const prefix = this.getPrefix(gameId);
+
+    const state = this.loadState();
+    const active = this.findProfileOrThrow(state, state.activeProfileId);
+    const existingBundle =
+      this.snapshotLiveBundle(gameId) ?? (gameId === 'rs1' ? active.rs1Bundle : active.rs2Bundle);
+    if (existingBundle !== null && Object.keys(existingBundle.entries).length > 0) {
+      this.pushRollingBackupInState(state, active.id, gameId, backupReason, existingBundle);
+    }
 
     clearRuffleGameSaves(this.storage, false, gameId);
     importRuffleSaveBundle(this.storage, validated, prefix, gameId);
 
-    const state = this.loadState();
-    const active = this.findProfileOrThrow(state, state.activeProfileId);
     const gameEntries = filterGameEntries(validated.entries, gameId);
     const storedBundle: SaveBackupBundle =
       Object.keys(gameEntries).length > 0
@@ -812,13 +1191,20 @@ export class PlayerProfileManager {
   }
 
   /**
-   * Clears live Ruffle saves and stored snapshot for a single game on the active profile
-   * without affecting the other game or global settings.
+   * Automatically captures a rolling backup, then clears live Ruffle saves and
+   * stored snapshot for a single game on the active profile without affecting
+   * the other game or global settings.
    */
   clearActiveProfileGame(gameId: GameId): void {
-    clearRuffleGameSaves(this.storage, false, gameId);
     const state = this.loadState();
     const active = this.findProfileOrThrow(state, state.activeProfileId);
+    const existingBundle =
+      this.snapshotLiveBundle(gameId) ?? (gameId === 'rs1' ? active.rs1Bundle : active.rs2Bundle);
+    if (existingBundle !== null && Object.keys(existingBundle.entries).length > 0) {
+      this.pushRollingBackupInState(state, active.id, gameId, 'Before save clear', existingBundle);
+    }
+
+    clearRuffleGameSaves(this.storage, false, gameId);
 
     if (gameId === 'rs1') {
       active.rs1Bundle = null;

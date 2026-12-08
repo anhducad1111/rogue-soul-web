@@ -1,0 +1,201 @@
+/**
+ * Lazy-Loaded Stylesheet — Accessible Keyboard & Controller Shortcut Sheet (F1 / ?)
+ *
+ * Author: Duke Nguyen <duc.nguyen@onethesis.com>
+ */
+
+.shortcut-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+  background: rgba(5, 7, 11, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.shortcut-sheet-backdrop.is-open {
+  opacity: 1;
+}
+
+.shortcut-sheet-dialog {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: min(88vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-medium);
+  background: linear-gradient(180deg, #181e2c 0%, #0f131d 100%);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+
+.shortcut-sheet-dialog::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--game-accent), var(--accent-gold-bright), transparent);
+}
+
+.shortcut-sheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.shortcut-sheet-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--accent-gold-bright);
+}
+
+.shortcut-sheet-sub {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.shortcut-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 18px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.shortcut-sheet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(10, 13, 21, 0.8);
+}
+
+.shortcut-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.shortcut-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+
+.shortcut-sheet-row kbd {
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.shortcut-sheet-label {
+  color: var(--text-secondary);
+  text-align: right;
+  flex: 1 1 110px;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.shortcut-sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(8, 10, 16, 0.78);
+  flex-shrink: 0;
+}
+
+.shortcut-sheet-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.app-shell[data-active-game='rs1'] .shortcut-sheet-dialog {
+  border-color: rgba(129, 140, 248, 0.5);
+}
+
+.app-shell[data-contrast='high'] :is(.shortcut-sheet-dialog, .shortcut-sheet-card) {
+  background: #05070c;
+  border-width: 1.5px;
+  border-color: #fde047;
+  opacity: 1;
+}
+
+.app-shell[data-contrast='high'] .shortcut-sheet-footer {
+  background: #05070c;
+}
+
+@media (max-width: 560px) {
+  .shortcut-sheet-backdrop {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .shortcut-sheet-header,
+  .shortcut-sheet-grid,
+  .shortcut-sheet-footer {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .shortcut-sheet-title {
+    font-size: 14px;
+  }
+
+  .shortcut-sheet-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shortcut-sheet-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 420px) {
+  .shortcut-sheet-row {
+    align-items: flex-start;
+  }
+
+  .shortcut-sheet-label {
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shortcut-sheet-backdrop {
+    transition: none;
+  }
+}

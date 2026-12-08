@@ -413,4 +413,216 @@ describe('saveBuilder applySavePatchToBundle', () => {
       music: false,
     });
   });
+
+  it('hydrates numeric booleans, unknown equipped skins, buttonGroups, and malformed sub-fields cleanly', () => {
+    const numericBoolSystem = bytesToBase64(
+      encodeSol({
+        name: 'sgrg2/system',
+        amfVersion: 3,
+        data: {
+          fastModeEnabled: 1,
+          gameCompleted: 0,
+          hasCongrats100: 1,
+          hasSelectedKeys: 1,
+          hasUsedShop: 1,
+          hasUsedSkins: 0,
+          pathState: 7,
+          skillDemoSeen: solAssoc({ doubleJump: 1, stomp: 0 }),
+          wikiStatus: solAssoc({
+            enemies: solAssoc({ bandit: 2 }),
+            loot: solAssoc({ purse: 1 }),
+          }),
+          controlsTab: solAssoc({ forwards: 68 }),
+          clickedExtLinkTab: solAssoc({ promoLink: 1 }),
+        },
+      }),
+    );
+
+    const weirdSkins = bytesToBase64(
+      encodeSol({
+        name: 'sgrg2/skins',
+        amfVersion: 3,
+        data: {
+          costume: 'nonexistentSkinLabel',
+          weapon: '',
+          projectile: 'default',
+          parachute: 'default',
+          skins: solAssoc({ CostGold: ['Goldy', 3, 1, 10] }),
+          index: solAssoc({ Cost: 10, Weap: 2, Proj: 1, Para: 1 }),
+        },
+      }),
+    );
+
+    const weirdStats = bytesToBase64(
+      encodeSol({
+        name: 'sgrg2/stats',
+        amfVersion: 3,
+        data: {
+          generalTab: solAssoc({ totalKilled: 42, badStat: 'ignored' }),
+          skills: solAssoc({ doubleJump: 1, glide: 0 }),
+        },
+      }),
+    );
+
+    const weirdZone = bytesToBase64(
+      encodeSol({
+        name: 'sgrg2/zone',
+        amfVersion: 3,
+        data: {
+          zoneStatus: 'not-an-array',
+          zonePerfect: [0, 1],
+          zoneMissions: [[1, 0, 1]],
+          zonePrisoners: [[0, 1, 0]],
+          challengesStatus: solAssoc({ '1': 3 }),
+          challengesStars: solAssoc({ '1': [1, 1, 0] }),
+          arenaStatus: 999,
+          survivalUnlocked: 1,
+        },
+      }),
+    );
+
+    const costumeBtn = bytesToBase64(
+      encodeSol({
+        name: 'interface/buttonGroupscostumes',
+        amfVersion: 3,
+        data: { buttonIndex: 4 },
+      }),
+    );
+
+    const existing: SaveBackupBundle = {
+      schemaVersion: 1,
+      game: 'rogue-soul-2',
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      sourcePrefix: '',
+      entries: {
+        '#sgrg2/system': numericBoolSystem,
+        '#sgrg2/skins': weirdSkins,
+        '#sgrg2/stats': weirdStats,
+        '#sgrg2/zone': weirdZone,
+        '#interface/buttonGroupscostumes': costumeBtn,
+        '#foreign/ignoredKey': 'ignored',
+      },
+    };
+
+    const patched = applySavePatchToBundle(existing, {
+      soulons: Number.NaN,
+      starsAvailable: -20,
+    });
+
+    expect(patched.entries['#foreign/ignoredKey']).toBeUndefined();
+    expect(decodeEntry(patched, '#interface/buttonGroupscostumes').data.buttonIndex).toBe(4);
+    expect(decodeEntry(patched, '#sgrg2/system').data.fastModeEnabled).toBe(true);
+    expect(decodeEntry(patched, '#sgrg2/system').data.gameCompleted).toBe(false);
+    expect(decodeEntry(patched, '#sgrg2/system').data.pathState).toBe(7);
+
+    const summary = inspectBundle(patched);
+    expect(summary.decodeErrors).toEqual([]);
+    expect(summary.soulons).toBe(0);
+    expect(summary.starsAvailable).toBe(0);
+    expect(summary.survivalUnlocked).toBe(true);
+    expect(summary.skillsUnlocked).toEqual(['doubleJump']);
+    expect(summary.challengeStars).toBe(2);
+    expect(summary.equipped.costume).toBe('nonexistentSkinLabel');
+    expect(summary.equipped.weapon).toBe('default');
+
+    // Patching a bundle with missing sourcePrefix and non-finite numeric fields clamps safely
+    const sparsePatched = applySavePatchToBundle(
+      {
+        schemaVersion: 1,
+        game: 'rogue-soul-2',
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        sourcePrefix: undefined as unknown as string,
+        entries: undefined as unknown as Record<string, string>,
+      },
+      { soulons: 100, starsAvailable: Number.NaN },
+    );
+    expect(sparsePatched.sourcePrefix).toBe('');
+    expect(inspectBundle(sparsePatched).soulons).toBe(100);
+    expect(inspectBundle(sparsePatched).starsAvailable).toBe(0);
+  });
+
+  it('clamps non-finite upgrade levels in existing #sgrg2/ressource containers cleanly via clampInt', () => {
+    const nanUpgrades = bytesToBase64(
+      encodeSol({
+        name: 'sgrg2/ressource',
+        amfVersion: 3,
+        data: {
+          soulons: 500,
+          starsTotal: 3,
+          starsSpent: 0,
+          upgrades: solAssoc({
+            Agility: ['Agility', Number.NaN, 5, 300],
+            Armor: ['Armor', Number.POSITIVE_INFINITY, 1, 2000],
+          }),
+        },
+      }),
+    );
+
+    const patched = applySavePatchToBundle(
+      {
+        schemaVersion: 1,
+        game: 'rogue-soul-2',
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        sourcePrefix: PREFIX,
+        entries: { '#sgrg2/ressource': nanUpgrades },
+      },
+      {},
+    );
+
+    const summary = inspectBundle(patched);
+    expect(summary.decodeErrors).toEqual([]);
+    expect(summary.upgrades.find((u) => u.id === 'Agility')?.level).toBe(0);
+    expect(summary.upgrades.find((u) => u.id === 'Armor')?.level).toBe(0);
+  });
+
+  it('verifies deterministic monotonic progression across fresh -> allSkills -> bossRush -> survival -> maxed100', () => {
+    const percents = (['fresh', 'allSkills', 'bossRush', 'survival', 'maxed100'] as const).map(
+      (preset) => inspectBundle(buildPresetSaveBundle(preset)).overallProgressPercent,
+    );
+    expect(percents[0]).toBe(0);
+    expect(percents[4]).toBe(100);
+    for (let i = 1; i < percents.length; i += 1) {
+      expect(percents[i]).toBeGreaterThanOrEqual(percents[i - 1]);
+    }
+  });
+
+  it('preserves existing buttonGroup selections when patching unrelated currencies', () => {
+    const maxed = buildPresetSaveBundle('maxed100');
+    const patched = applySavePatchToBundle(maxed, { soulons: 12_345 });
+    expect(decodeEntry(patched, '#interface/buttonGroupscostumes').data.buttonIndex).toBe(
+      decodeEntry(maxed, '#interface/buttonGroupscostumes').data.buttonIndex,
+    );
+    expect(decodeEntry(patched, '#interface/buttonGroupsweapons').data.buttonIndex).toBe(
+      decodeEntry(maxed, '#interface/buttonGroupsweapons').data.buttonIndex,
+    );
+    expect(inspectBundle(patched).soulons).toBe(12_345);
+  });
+
+  it('applies individual unlock flags independently without leaking other unlocks', () => {
+    const fresh = buildPresetSaveBundle('fresh');
+    const onlySurvival = applySavePatchToBundle(fresh, { unlockSurvival: true });
+    const summary = inspectBundle(onlySurvival);
+    expect(summary.survivalUnlocked).toBe(true);
+    expect(summary.skillsUnlocked).toEqual([]);
+    expect(summary.skinsOwnedCount).toBe(4);
+    expect(summary.shopItemsBought).not.toContain('Arena');
+  });
+
+  it('keeps total skin star spend synchronized at 108 when unlockAllSkins is applied to a fresh save', () => {
+    const fresh = buildPresetSaveBundle('fresh');
+    const allSkins = applySavePatchToBundle(fresh, { unlockAllSkins: true, starsAvailable: 15 });
+    const summary = inspectBundle(allSkins);
+    expect(summary.skinsOwnedCount).toBe(41);
+    expect(summary.starsSpent).toBe(108);
+    expect(summary.starsAvailable).toBe(15);
+  });
+
+  it('sets arena shop item and unlocks all 5 arenas cleanly when unlockArena is patched', () => {
+    const fresh = buildPresetSaveBundle('fresh');
+    const arenaReady = applySavePatchToBundle(fresh, { unlockArena: true });
+    const summary = inspectBundle(arenaReady);
+    expect(summary.shopItemsBought).toContain('Arena');
+    const zoneData = decodeEntry(arenaReady, '#sgrg2/zone').data;
+    expect(zoneData.arenaStatus).toEqual([undefined, 2, 2, 2, 2, 2]);
+  });
 });

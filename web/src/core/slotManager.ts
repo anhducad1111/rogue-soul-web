@@ -120,10 +120,10 @@ function createBundleReadStorage(
       return keys.length;
     },
     key(index: number): string | null {
-      return keys[index] ?? null;
+      return keys[index];
     },
     getItem(key: string): string | null {
-      return map.get(key) ?? null;
+      return map.get(key) as string | null;
     },
   };
 }

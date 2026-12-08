@@ -147,6 +147,16 @@ describe('inspectRs1Saves', () => {
       awardsUnlocked: 0,
       awardsTotal: 44,
       medalsTotal: 0,
+      medals: {
+        medalDistance: 0,
+        medalReward: 0,
+        medalchallenge1: 0,
+        medalchallenge2: 0,
+        medalchallenge3: 0,
+        medalchallenge4: 0,
+        medalchallenge5: 0,
+      },
+      awardProgress: {},
       bestScore: 0,
       bestDistance: 0,
       bestZone: 0,
@@ -230,7 +240,22 @@ describe('inspectRs1Saves', () => {
     expect(summary.storagePrefix).toBe(PREFIX);
     expect(summary.rawKeyCount).toBe(7);
     expect(summary.medalsTotal).toBe(15); // 3+3+4+2+1+0+2
+    expect(summary.medals).toEqual({
+      medalDistance: 3,
+      medalReward: 3,
+      medalchallenge1: 4,
+      medalchallenge2: 2,
+      medalchallenge3: 1,
+      medalchallenge4: 0,
+      medalchallenge5: 2,
+    });
     expect(summary.awardsUnlocked).toBe(3);
+    expect(summary.awardProgress).toEqual({
+      GoldFigther: { done: true, current: 1 },
+      WeaponGuard: { done: true, current: 20 },
+      SoulGame: { done: true, current: 1 },
+      WeaponKnight: { done: false, current: 3 },
+    });
     expect(summary.awardsTotal).toBe(44);
     expect(summary.completionPercent).toBe(Math.round((100 * (15 + 3)) / 72)); // 25
     expect(summary.bestScore).toBe(11_450);
@@ -318,5 +343,94 @@ describe('inspectRs1Saves', () => {
       '#rogueSoulBetaInfo',
       '#rogueSoulBetaStats',
     ]);
+  });
+
+  it('derives default /game/rogue-soul-1-game.swf fallback prefix from global location and handles edge storage cases', () => {
+    const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+    Object.defineProperty(globalThis, 'location', {
+      value: { hostname: 'play.onethesis.test' },
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const emptySummary = inspectRs1Saves(new MemoryStorage());
+      expect(emptySummary.storagePrefix).toBe('play.onethesis.test/game/rogue-soul-1-game.swf/');
+
+      Object.defineProperty(globalThis, 'location', {
+        value: {
+          hostname: 'anhducad1111.github.io',
+          href: 'https://anhducad1111.github.io/rogue-soul-web/',
+        },
+        configurable: true,
+        writable: true,
+      });
+      const subpathSummary = inspectRs1Saves(new MemoryStorage());
+      expect(subpathSummary.storagePrefix).toBe(
+        'anhducad1111.github.io/rogue-soul-web/game/rogue-soul-1-game.swf/',
+      );
+
+      Object.defineProperty(globalThis, 'location', {
+        value: {
+          hostname: 'play.onethesis.test',
+          href: ':::not-a-valid-url:::',
+        },
+        configurable: true,
+        writable: true,
+      });
+      const badHrefSummary = inspectRs1Saves(new MemoryStorage());
+      expect(badHrefSummary.storagePrefix).toBe('play.onethesis.test/game/rogue-soul-1-game.swf/');
+    } finally {
+      if (originalLocation) {
+        Object.defineProperty(globalThis, 'location', originalLocation);
+      } else {
+        delete (globalThis as { location?: unknown }).location;
+      }
+    }
+
+    // Flaky storage where key() returns null + non-matching swfPathMatch falls back to all RS1 keys
+    const realStorage = new MemoryStorage();
+    realStorage.setItem(
+      `${PREFIX}#rogueSoulBetaStats`,
+      makeSol('rogueSoulBetaStats', {
+        equippedSkin: 'assassin',
+        equippedWeapon: 'axe',
+        generalTab: [1, 2, 3], // Non-record generalTab falls back safely
+      }),
+    );
+    realStorage.setItem(
+      `${PREFIX}#rogueSoulBetaInfo`,
+      makeSol('rogueSoulBetaInfo', {
+        tutorialDone: 'invalid-string',
+        gameCompleted: 0,
+        challengesUnlocked: null,
+      }),
+    );
+    realStorage.setItem(`${PREFIX}#award`, makeSol('award', { done: true }));
+
+    const flakyStorage: Pick<Storage, 'length' | 'key' | 'getItem'> = {
+      get length() {
+        return realStorage.length + 1;
+      },
+      key(index: number) {
+        if (index === 0) {
+          return null;
+        }
+        return realStorage.key(index - 1);
+      },
+      getItem(key: string) {
+        return realStorage.getItem(key);
+      },
+    };
+
+    const summary = inspectRs1Saves(flakyStorage, { swfPathMatch: 'no-match-swf' });
+    expect(summary.hasSaveData).toBe(true);
+    expect(summary.equippedSkin).toBe('Assassin');
+    expect(summary.equippedWeapon).toBe('Axe');
+    expect(summary.medalsTotal).toBe(0);
+    expect(summary.awardsUnlocked).toBe(0);
+    expect(summary.tutorialDone).toBe(false);
+    expect(summary.gameCompleted).toBe(false);
+    expect(summary.challengesUnlocked).toBe(false);
   });
 });

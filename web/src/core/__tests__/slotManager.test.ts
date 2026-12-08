@@ -310,5 +310,93 @@ describe('SaveSlotManager', () => {
     expect(slots[1].soulons).toBe(100_000);
     expect(slots[2].label).toBe('Slot 3');
     expect(slots[2].hasData).toBe(false);
+
+    // Non-string & whitespace labels fall back to default "Slot N"
+    storage.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 1,
+        slots: {
+          '1': { label: 99, updatedAt: null, bundle: null },
+          '2': { label: '   ', updatedAt: null, bundle: null },
+        },
+      }),
+    );
+    const labelSlots = manager.listSlots();
+    expect(labelSlots[0].label).toBe('Slot 1');
+    expect(labelSlots[1].label).toBe('Slot 2');
+
+    // Differing key counts in live storage trigger entriesEqual length-mismatch branch
+    manager.applyBundleToActiveSlot(buildPresetSaveBundle('allSkills'));
+    storage.removeItem(`${PREFIX}#interface/buttonGroupscostumes`);
+    manager.syncActiveSlotFromLive();
+    expect(manager.listSlots()[0].hasData).toBe(true);
+
+    // Prefix-less live key exercises fallback to targetPrefix in syncActiveSlotFromLive
+    const noPrefixStorage = new MemoryStorage();
+    noPrefixStorage.setItem(
+      '#sgrg2/ressource',
+      buildPresetSaveBundle('fresh').entries['#sgrg2/ressource'],
+    );
+    const noPrefixMgr = new SaveSlotManager(noPrefixStorage, SWF_MATCH, PREFIX);
+    noPrefixMgr.syncActiveSlotFromLive();
+    expect(noPrefixMgr.listSlots()[0].hasData).toBe(true);
+
+    // Applying a settings-only bundle stores validated bundle when gameEntries is empty
+    const settingsOnly: SaveBackupBundle = {
+      schemaVersion: 1,
+      game: 'rogue-soul-2',
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      sourcePrefix: '',
+      entries: {
+        '#settings/gameSettings': bytesToBase64(
+          encodeSol({
+            name: 'settings/gameSettings',
+            amfVersion: 3,
+            data: { quality: 'high', muted: false, sounds: true, music: true },
+          }),
+        ),
+      },
+    };
+    manager.applyBundleToActiveSlot(settingsOnly);
+    expect(storage.getItem(`${PREFIX}#settings/gameSettings`)).toBe(
+      settingsOnly.entries['#settings/gameSettings'],
+    );
+  });
+
+  it('handles switching to the already-active slot as an idempotent live sync', () => {
+    const storage = new MemoryStorage();
+    const manager = new SaveSlotManager(storage, SWF_MATCH, PREFIX);
+    manager.applyBundleToActiveSlot(buildPresetSaveBundle('bossRush'));
+
+    manager.switchSlot(1);
+    const active = manager.listSlots().find((s) => s.id === 1)!;
+    expect(active.id).toBe(1);
+    expect(active.hasData).toBe(true);
+    expect(active.soulons).toBe(50_000);
+  });
+
+  it('trims and clamps overly long custom slot labels while preserving slot isolation', () => {
+    const storage = new MemoryStorage();
+    const manager = new SaveSlotManager(storage, SWF_MATCH, PREFIX);
+    const longLabel = '   ' + 'A'.repeat(80) + '   ';
+    manager.renameSlot(2, longLabel);
+
+    const slot2 = manager.listSlots().find((s) => s.id === 2)!;
+    expect(slot2.label).toHaveLength(48);
+    expect(slot2.label.startsWith('AAAA')).toBe(true);
+  });
+
+  it('clears an inactive slot cleanly without altering active slot live Ruffle saves', () => {
+    const storage = new MemoryStorage();
+    const manager = new SaveSlotManager(storage, SWF_MATCH, PREFIX);
+    manager.applyBundleToActiveSlot(buildPresetSaveBundle('bossRush'));
+    manager.switchSlot(2);
+    manager.applyBundleToActiveSlot(buildPresetSaveBundle('allSkills'));
+    manager.switchSlot(1);
+
+    manager.clearSlot(2);
+    expect(manager.listSlots().find((s) => s.id === 2)?.hasData).toBe(false);
+    expect(manager.listSlots().find((s) => s.id === 1)?.soulons).toBe(50_000);
   });
 });
