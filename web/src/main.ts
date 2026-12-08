@@ -651,6 +651,59 @@ function bootstrap(): void {
     return trainerPanelPromise;
   };
 
+  const applyProfilePreferences = (
+    profile: PlayerProfileRecord,
+    preferStorageKeybinds: boolean,
+  ): void => {
+    appShell.setActiveProfileDisplay(profile.name);
+
+    releaseAllKeyboardSyntheticKeys();
+    const liveStorage = getSafeLocalStorage();
+    const storedKeybinds = preferStorageKeybinds
+      ? liveStorage?.getItem(WEB_KEYBINDS_STORAGE_KEY) ?? null
+      : null;
+
+    if (storedKeybinds !== null && remapper.deserialize(storedKeybinds)) {
+      // Restored explicit keybinds section from collection backup.
+    } else if (profile.preferences.keybindsJson !== null) {
+      remapper.deserialize(profile.preferences.keybindsJson);
+    } else {
+      remapper.reset();
+    }
+
+    if (liveStorage) {
+      try {
+        remapper.saveToStorage(liveStorage);
+      } catch {
+        // Ignore storage persistence errors.
+      }
+    }
+
+    controlsModal?.refresh();
+    const updatedBindings = remapper.getAllBindings();
+    inputOverlay.setBindings(updatedBindings);
+    shortcutSheet?.setBindings(updatedBindings);
+
+    widescreenEnabled = resolveProfileWidescreen(profile);
+    appShell.setWidescreenDisplay(widescreenEnabled);
+
+    visualFilter = profile.preferences.visualFilter;
+    ambientVfxIntensity = profile.preferences.ambientVfxIntensity;
+    highContrastEnabled = profile.preferences.highContrast;
+    inputDisplayEnabled = profile.preferences.inputDisplay;
+    uiSfxEnabled = profile.preferences.uiSfx;
+    gamepadDeadzone = clampGamepadDeadzone(profile.preferences.gamepadDeadzone);
+    appShell.setVisualFilter(visualFilter);
+    appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
+    appShell.setHighContrast(highContrastEnabled);
+    appShell.setUiSfxDisplay(uiSfxEnabled);
+    uiSfx.setEnabled(uiSfxEnabled);
+    inputOverlay.setVisible(inputDisplayEnabled);
+    appShell.setInputHudButtonActive(inputDisplayEnabled);
+    ambientVfx.setIntensity(ambientVfxIntensity);
+    controlsModal?.setDeadzone(gamepadDeadzone);
+  };
+
   const ensureProfilesPanelLoaded = (): Promise<ProfilesPanel | null> => {
     if (profilesPanel !== null) {
       return Promise.resolve(profilesPanel);
@@ -684,46 +737,7 @@ function bootstrap(): void {
           },
           requestConfirm: confirmWithFocusRecovery,
           onProfileSwitched: async (profile: PlayerProfileRecord) => {
-            appShell.setActiveProfileDisplay(profile.name);
-
-            // Restore switched profile keybindings
-            releaseAllKeyboardSyntheticKeys();
-            if (profile.preferences.keybindsJson !== null) {
-              remapper.deserialize(profile.preferences.keybindsJson);
-            } else {
-              remapper.reset();
-            }
-            const liveStorage = getSafeLocalStorage();
-            if (liveStorage) {
-              try {
-                remapper.saveToStorage(liveStorage);
-              } catch {
-                // Ignore storage persistence errors.
-              }
-            }
-            controlsModal?.refresh();
-            const switchedBindings = remapper.getAllBindings();
-            inputOverlay.setBindings(switchedBindings);
-            shortcutSheet?.setBindings(switchedBindings);
-
-            widescreenEnabled = resolveProfileWidescreen(profile);
-            appShell.setWidescreenDisplay(widescreenEnabled);
-
-            visualFilter = profile.preferences.visualFilter;
-            ambientVfxIntensity = profile.preferences.ambientVfxIntensity;
-            highContrastEnabled = profile.preferences.highContrast;
-            inputDisplayEnabled = profile.preferences.inputDisplay;
-            uiSfxEnabled = profile.preferences.uiSfx;
-            gamepadDeadzone = clampGamepadDeadzone(profile.preferences.gamepadDeadzone);
-            appShell.setVisualFilter(visualFilter);
-            appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
-            appShell.setHighContrast(highContrastEnabled);
-            appShell.setUiSfxDisplay(uiSfxEnabled);
-            uiSfx.setEnabled(uiSfxEnabled);
-            inputOverlay.setVisible(inputDisplayEnabled);
-            appShell.setInputHudButtonActive(inputDisplayEnabled);
-            ambientVfx.setIntensity(ambientVfxIntensity);
-            controlsModal?.setDeadzone(gamepadDeadzone);
+            applyProfilePreferences(profile, false);
 
             const targetGame: GameId = profile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
             if (targetGame !== activeGame) {
@@ -734,6 +748,57 @@ function bootstrap(): void {
             }
 
             refreshSaveSummary();
+          },
+          onCollectionRestored: async () => {
+            const liveStorage = getSafeLocalStorage();
+            const restoredProfile = profileManager.getActiveProfile();
+            applyProfilePreferences(restoredProfile, true);
+
+            if (speedrunTimer !== null) {
+              const rawSpeedrun = liveStorage?.getItem('rs2_web_speedrun_v1') ?? null;
+              if (rawSpeedrun !== null) {
+                speedrunTimer.importJson(rawSpeedrun);
+              } else {
+                speedrunTimer.clearPersonalBest('rs1');
+                speedrunTimer.clearRunHistory('rs1');
+                speedrunTimer.clearPersonalBest('rs2');
+                speedrunTimer.clearRunHistory('rs2');
+                liveStorage?.removeItem('rs2_web_speedrun_v1');
+              }
+              speedrunOverlay?.refresh();
+            }
+
+            if (trainerPanel !== null) {
+              trainerPanel.destroy();
+              trainerPanel = null;
+              trainerPanelPromise = null;
+            }
+
+            if (codexDrawer !== null) {
+              if (mutedForJukebox && runtime.isMuted()) {
+                runtime.toggleMute(false);
+                appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
+                mutedForJukebox = false;
+              }
+              codexDrawer.destroy();
+              codexDrawer = null;
+              codexDrawerPromise = null;
+              appShell.setOstMiniPlayerState(null);
+            }
+
+            const targetGame: GameId =
+              restoredProfile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
+            if (targetGame !== activeGame) {
+              await switchActiveGame(targetGame, false);
+            } else {
+              syncActiveGameTheme(activeGame);
+              await reloadGame(
+                `Reloading ${getGameTitle(activeGame)} with restored collection...`,
+              );
+            }
+
+            refreshSaveSummary();
+            profilesPanel?.refresh();
           },
           onGameReloadRequired: async () => {
             await reloadGame(`Reloading ${getGameTitle(activeGame)} with updated save data...`);

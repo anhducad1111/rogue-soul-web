@@ -25,6 +25,10 @@ import {
   type ZoneEntry,
 } from '../core/gameData';
 import {
+  simulateRs1Progression,
+  simulateRs2Trajectory,
+} from '../core/physicsCalc';
+import {
   ALL_RS1_SEARCH_CATEGORIES,
   getRs1ZoneDiveDistance,
   RS1_CODEX,
@@ -118,6 +122,25 @@ const RS1_SEARCH_CATEGORY_META: Readonly<
   weapon: { label: 'Weapon', tab: 'rs1-gear', variant: 'gold' },
   treasure: { label: 'Treasure', tab: 'rs1-gear', variant: 'slate' },
 };
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createSvgEl<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs?: Readonly<Record<string, string | number>>,
+  text?: string,
+): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVG_NS, tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, String(v));
+    }
+  }
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
 
 const SKILL_LABELS: Readonly<Record<string, string>> = {
   stomp: 'Stomp',
@@ -420,6 +443,15 @@ export class CodexDrawer {
   private lastSummarySignature = 'none';
   private lastRs1SummarySignature = 'none';
   private plannerTargets: Record<Rs2UpgradeId, number> | null = null;
+  private rs2SimTempo = 1.0;
+  private rs2SimFps = 30;
+  private rs2SimAgility = 0;
+  private rs2SimGlideLevel = 0;
+  private rs2SimDoubleJump = true;
+  private rs2SimGlide = true;
+  private rs1SimTempo = 1.0;
+  private rs1SimFps = 30;
+  private rs1SimZones = 10;
   private dirty = false;
 
   private readonly onCloseClick: () => void;
@@ -2292,10 +2324,13 @@ export class CodexDrawer {
 
     const meta = createEl('div', 'codex-section-meta');
     meta.append(
-      createEl('span', undefined, `Engine Constants · Power-Ups · ${CODEX.quirks.length} Quirks`),
+      createEl('span', undefined, `AS3 Physics Sim · Power-Ups · ${CODEX.quirks.length} Quirks`),
       createBadge(`${stage.width}×${stage.height} @ ${stage.fps} FPS`, 'default'),
     );
     container.append(meta);
+
+    // 0. Interactive AS3 Jump & Glide Trajectory Simulator
+    container.append(this.buildRs2PhysicsSimulator());
 
     // 1. Physics & Simulation Constants
     container.append(createEl('h3', 'section-heading', 'Simulation & Physics Constants'));
@@ -2821,16 +2856,572 @@ export class CodexDrawer {
     container.append(lootCard);
   }
 
+  private buildRs2PhysicsSimulator(): HTMLElement {
+    const section = createEl('section', 'physics-sim-card');
+    section.dataset.testid = 'physics-sim';
+    section.setAttribute('aria-label', 'Rogue Soul 2 AS3 Physics Trajectory Simulator');
+
+    const header = createEl('div', 'physics-sim-header');
+    const titleWrap = createEl('div', 'physics-sim-title-block');
+    const heading = createEl('h3', 'section-heading physics-sim-heading', 'AS3 Physics & Trajectory Simulator');
+    const subtitle = createEl(
+      'span',
+      'physics-sim-sub',
+      'Exact AS3 frame integrator (Physics.as & Rogue.as)',
+    );
+    titleWrap.append(heading, subtitle);
+
+    const actions = createEl('div', 'physics-sim-actions');
+    const syncBtn = createEl('button', 'btn btn-sm btn-ghost', 'Sync Save');
+    syncBtn.type = 'button';
+    syncBtn.dataset.testid = 'physics-sim-sync';
+    syncBtn.title = 'Load Agility & Gliding upgrade levels from live RS2 save';
+
+    const resetBtn = createEl('button', 'btn btn-sm btn-ghost', 'Reset');
+    resetBtn.type = 'button';
+    resetBtn.dataset.testid = 'physics-sim-reset';
+    actions.append(syncBtn, resetBtn);
+    header.append(titleWrap, actions);
+
+    // Controls
+    const controlsGrid = createEl('div', 'physics-sim-controls');
+
+    const makeRangeControl = (
+      label: string,
+      testId: string,
+      min: number,
+      max: number,
+      step: number,
+      value: number,
+      formatVal: (v: number) => string,
+    ): {
+      wrap: HTMLLabelElement;
+      input: HTMLInputElement;
+      readout: HTMLSpanElement;
+    } => {
+      const wrap = createEl('label', 'physics-sim-control');
+      const top = createEl('span', 'physics-sim-control-top');
+      top.append(createEl('span', 'physics-sim-control-label', label));
+      const readout = createEl('span', 'physics-sim-control-val', formatVal(value));
+      top.append(readout);
+
+      const input = createEl('input', 'jukebox-scrubber physics-sim-range');
+      input.type = 'range';
+      input.min = String(min);
+      input.max = String(max);
+      input.step = String(step);
+      input.value = String(value);
+      input.dataset.testid = testId;
+
+      wrap.append(top, input);
+      return { wrap, input, readout };
+    };
+
+    const tempoCtrl = makeRangeControl(
+      'Scroll Tempo',
+      'physics-sim-tempo',
+      0.3,
+      1.5,
+      0.05,
+      this.rs2SimTempo,
+      (v) => `${v.toFixed(2).replace(/0$/, '')}×`,
+    );
+    const fpsCtrl = makeRangeControl(
+      'Tick Rate',
+      'physics-sim-fps',
+      8,
+      60,
+      2,
+      this.rs2SimFps,
+      (v) => `${Math.round(v)} FPS`,
+    );
+    const agilityCtrl = makeRangeControl(
+      'Agility Lv',
+      'physics-sim-agility',
+      0,
+      3,
+      1,
+      this.rs2SimAgility,
+      (v) => `Lv ${Math.round(v)}/3`,
+    );
+    const glideLvlCtrl = makeRangeControl(
+      'Gliding Lv',
+      'physics-sim-glide-lvl',
+      0,
+      5,
+      1,
+      this.rs2SimGlideLevel,
+      (v) => `Lv ${Math.round(v)}/5`,
+    );
+
+    controlsGrid.append(tempoCtrl.wrap, fpsCtrl.wrap, agilityCtrl.wrap, glideLvlCtrl.wrap);
+
+    // Toggle chips
+    const togglesRow = createEl('div', 'physics-sim-toggles');
+    const djBtn = createEl('button', 'codex-filter-chip', 'Double Jump');
+    djBtn.type = 'button';
+    djBtn.dataset.testid = 'physics-sim-dj';
+
+    const glideBtn = createEl('button', 'codex-filter-chip', 'Parachute Glide');
+    glideBtn.type = 'button';
+    glideBtn.dataset.testid = 'physics-sim-glide';
+
+    togglesRow.append(djBtn, glideBtn);
+
+    // SVG Stage
+    const svgHost = createEl('div', 'physics-sim-svg-wrap');
+    const svgEl = createSvgEl('svg', {
+      class: 'physics-sim-svg',
+      role: 'img',
+      'aria-label': 'Simulated Rogue Soul 2 jump trajectory curve',
+    });
+    svgEl.dataset.testid = 'physics-sim-svg';
+    svgHost.append(svgEl);
+
+    // KPI Grid
+    const kpiGrid = createEl('div', 'physics-sim-kpis');
+    kpiGrid.dataset.testid = 'physics-sim-kpis';
+
+    const makeKpi = (label: string, testId: string): { card: HTMLDivElement; val: HTMLSpanElement; sub: HTMLSpanElement } => {
+      const card = createEl('div', 'physics-sim-kpi');
+      const lbl = createEl('span', 'physics-sim-kpi-label', label);
+      const val = createEl('span', 'physics-sim-kpi-val', '--');
+      val.dataset.testid = testId;
+      const sub = createEl('span', 'physics-sim-kpi-sub', '');
+      card.append(lbl, val, sub);
+      return { card, val, sub };
+    };
+
+    const apexKpi = makeKpi('Peak Apex', 'physics-kpi-apex');
+    const hangKpi = makeKpi('Hang Time', 'physics-kpi-hang');
+    const spanKpi = makeKpi('Horiz. Span', 'physics-kpi-span');
+    const winKpi = makeKpi('Coyote / Invuln', 'physics-kpi-windows');
+    kpiGrid.append(apexKpi.card, hangKpi.card, spanKpi.card, winKpi.card);
+
+    const updateView = (): void => {
+      const res = simulateRs2Trajectory({
+        doubleJump: this.rs2SimDoubleJump,
+        glide: this.rs2SimGlide,
+        glideLevel: this.rs2SimGlideLevel,
+        agilityLevel: this.rs2SimAgility,
+        scrollTempo: this.rs2SimTempo,
+        fps: this.rs2SimFps,
+      });
+
+      tempoCtrl.input.value = String(res.params.scrollTempo);
+      tempoCtrl.readout.textContent = `${res.params.scrollTempo.toFixed(2).replace(/0$/, '')}×`;
+      fpsCtrl.input.value = String(res.params.fps);
+      fpsCtrl.readout.textContent = `${res.params.fps} FPS`;
+      agilityCtrl.input.value = String(res.params.agilityLevel);
+      agilityCtrl.readout.textContent = `Lv ${res.params.agilityLevel}/3`;
+      glideLvlCtrl.input.value = String(res.params.glideLevel);
+      glideLvlCtrl.readout.textContent = `Lv ${res.params.glideLevel}/5`;
+      glideLvlCtrl.input.disabled = !this.rs2SimGlide;
+
+      djBtn.classList.toggle('is-active', this.rs2SimDoubleJump);
+      djBtn.setAttribute('aria-pressed', String(this.rs2SimDoubleJump));
+      glideBtn.classList.toggle('is-active', this.rs2SimGlide);
+      glideBtn.setAttribute('aria-pressed', String(this.rs2SimGlide));
+
+      // Render declarative SVG curve
+      svgEl.setAttribute('viewBox', res.svgViewBox);
+      svgEl.replaceChildren();
+
+      const [, , vbW, vbH] = res.svgViewBox.split(' ').map(Number);
+      const width = Number.isFinite(vbW) ? vbW : 360;
+      const height = Number.isFinite(vbH) ? vbH : 150;
+      const midY = Math.round(res.svgGroundY * 0.5);
+
+      svgEl.append(
+        createSvgEl('line', {
+          x1: 12,
+          y1: midY,
+          x2: width - 12,
+          y2: midY,
+          class: 'physics-sim-grid',
+        }),
+        createSvgEl('line', {
+          x1: 12,
+          y1: res.svgGroundY,
+          x2: width - 12,
+          y2: res.svgGroundY,
+          class: 'physics-sim-ground',
+        }),
+      );
+
+      if (res.svgAreaPoints.length > 0) {
+        svgEl.append(
+          createSvgEl('polygon', {
+            points: res.svgAreaPoints,
+            class: 'physics-sim-area',
+          }),
+        );
+      }
+
+      if (res.svgPolylinePoints.length > 0) {
+        svgEl.append(
+          createSvgEl('polyline', {
+            points: res.svgPolylinePoints,
+            class: 'physics-sim-curve',
+          }),
+        );
+      }
+
+      if (res.svgDoubleJumpMarker) {
+        svgEl.append(
+          createSvgEl('circle', {
+            cx: res.svgDoubleJumpMarker.x,
+            cy: res.svgDoubleJumpMarker.y,
+            r: 3.5,
+            class: 'physics-sim-dot is-dj',
+          }),
+          createSvgEl(
+            'text',
+            {
+              x: Math.min(width - 28, res.svgDoubleJumpMarker.x + 6),
+              y: Math.max(12, res.svgDoubleJumpMarker.y - 4),
+              class: 'physics-sim-label',
+            },
+            '2×J',
+          ),
+        );
+      }
+
+      svgEl.append(
+        createSvgEl('circle', {
+          cx: res.svgApexMarker.x,
+          cy: res.svgApexMarker.y,
+          r: 4,
+          class: 'physics-sim-dot is-apex',
+        }),
+        createSvgEl(
+          'text',
+          {
+            x: Math.min(width - 54, Math.max(14, res.svgApexMarker.x + 6)),
+            y: Math.max(12, res.svgApexMarker.y - 5),
+            class: 'physics-sim-label is-apex',
+          },
+          `${Math.round(res.apexHeightPx)}px`,
+        ),
+        createSvgEl(
+          'text',
+          {
+            x: 14,
+            y: height - 3,
+            class: 'physics-sim-axis',
+          },
+          `0m · ${res.effectiveScrollPxPerFrame.toFixed(1)} px/f`,
+        ),
+        createSvgEl(
+          'text',
+          {
+            x: width - 14,
+            y: height - 3,
+            'text-anchor': 'end',
+            class: 'physics-sim-axis',
+          },
+          `${res.horizontalSpanMeters.toFixed(1)}m · ${res.hangTimeMs}ms`,
+        ),
+      );
+
+      apexKpi.val.textContent = `${Math.round(res.apexHeightPx)} px`;
+      apexKpi.sub.textContent = `Apex @ frame ${res.apexFrame}`;
+      hangKpi.val.textContent = `${res.hangTimeMs} ms`;
+      hangKpi.sub.textContent = `${res.hangTimeFrames}f · Glide ${res.glideDurationFrames}f`;
+      spanKpi.val.textContent = `${res.horizontalSpanMeters.toFixed(1)} m`;
+      spanKpi.sub.textContent = `${Math.round(res.horizontalSpanPx)} px · ${Math.round(res.staminaRemaining)} stam left`;
+      winKpi.val.textContent = `${res.coyoteWindowMs} / ${res.invulnWindowMs} ms`;
+      winKpi.sub.textContent = `Combo ${(res.comboWindowMs / 1000).toFixed(1)}s (+${((res.comboGauntletWindowMs - res.comboWindowMs) / 1000).toFixed(1)}s)`;
+    };
+
+    tempoCtrl.input.addEventListener('input', () => {
+      this.rs2SimTempo = Number(tempoCtrl.input.value);
+      updateView();
+    });
+    fpsCtrl.input.addEventListener('input', () => {
+      this.rs2SimFps = Number(fpsCtrl.input.value);
+      updateView();
+    });
+    agilityCtrl.input.addEventListener('input', () => {
+      this.rs2SimAgility = Number(agilityCtrl.input.value);
+      updateView();
+    });
+    glideLvlCtrl.input.addEventListener('input', () => {
+      this.rs2SimGlideLevel = Number(glideLvlCtrl.input.value);
+      updateView();
+    });
+    djBtn.addEventListener('click', () => {
+      this.rs2SimDoubleJump = !this.rs2SimDoubleJump;
+      updateView();
+    });
+    glideBtn.addEventListener('click', () => {
+      this.rs2SimGlide = !this.rs2SimGlide;
+      updateView();
+    });
+    syncBtn.addEventListener('click', () => {
+      const live = this.getLiveSave();
+      if (live) {
+        const lvls = extractCurrentUpgradeLevels(live);
+        this.rs2SimAgility = lvls.Agility;
+        this.rs2SimGlideLevel = lvls.Parachute;
+      }
+      updateView();
+    });
+    resetBtn.addEventListener('click', () => {
+      this.rs2SimTempo = 1.0;
+      this.rs2SimFps = 30;
+      this.rs2SimAgility = 0;
+      this.rs2SimGlideLevel = 0;
+      this.rs2SimDoubleJump = true;
+      this.rs2SimGlide = true;
+      updateView();
+    });
+
+    const liveSave = this.getLiveSave();
+    syncBtn.disabled = liveSave === null;
+
+    section.append(header, controlsGrid, togglesRow, svgHost, kpiGrid);
+    updateView();
+    return section;
+  }
+
+  private buildRs1PhysicsSimulator(): HTMLElement {
+    const section = createEl('section', 'physics-sim-card physics-sim-card--rs1');
+    section.dataset.testid = 'physics-sim';
+    section.setAttribute('aria-label', 'Rogue Soul 1 Zone-Dive Speed Curve Simulator');
+
+    const header = createEl('div', 'physics-sim-header');
+    const titleWrap = createEl('div', 'physics-sim-title-block');
+    const heading = createEl('h3', 'section-heading physics-sim-heading', 'RS1 Zone-Dive & Scroll Speed Simulator');
+    const subtitle = createEl(
+      'span',
+      'physics-sim-sub',
+      'Exact AS3 speed ramp & zone-dive progression (ScrollingManager.as)',
+    );
+    titleWrap.append(heading, subtitle);
+
+    const resetBtn = createEl('button', 'btn btn-sm btn-ghost', 'Reset');
+    resetBtn.type = 'button';
+    resetBtn.dataset.testid = 'physics-sim-reset';
+    header.append(titleWrap, resetBtn);
+
+    const controlsGrid = createEl('div', 'physics-sim-controls physics-sim-controls--3col');
+
+    const makeRangeControl = (
+      label: string,
+      testId: string,
+      min: number,
+      max: number,
+      step: number,
+      value: number,
+      formatVal: (v: number) => string,
+    ): {
+      wrap: HTMLLabelElement;
+      input: HTMLInputElement;
+      readout: HTMLSpanElement;
+    } => {
+      const wrap = createEl('label', 'physics-sim-control');
+      const top = createEl('span', 'physics-sim-control-top');
+      top.append(createEl('span', 'physics-sim-control-label', label));
+      const readout = createEl('span', 'physics-sim-control-val', formatVal(value));
+      top.append(readout);
+
+      const input = createEl('input', 'jukebox-scrubber physics-sim-range');
+      input.type = 'range';
+      input.min = String(min);
+      input.max = String(max);
+      input.step = String(step);
+      input.value = String(value);
+      input.dataset.testid = testId;
+
+      wrap.append(top, input);
+      return { wrap, input, readout };
+    };
+
+    const tempoCtrl = makeRangeControl(
+      'Scroll Tempo',
+      'physics-sim-rs1-tempo',
+      0.3,
+      1.5,
+      0.05,
+      this.rs1SimTempo,
+      (v) => `${v.toFixed(2).replace(/0$/, '')}×`,
+    );
+    const fpsCtrl = makeRangeControl(
+      'Tick Rate',
+      'physics-sim-rs1-fps',
+      8,
+      60,
+      2,
+      this.rs1SimFps,
+      (v) => `${Math.round(v)} FPS`,
+    );
+    const zonesCtrl = makeRangeControl(
+      'Zones',
+      'physics-sim-rs1-zones',
+      4,
+      15,
+      1,
+      this.rs1SimZones,
+      (v) => `Z1–Z${Math.round(v)}`,
+    );
+
+    controlsGrid.append(tempoCtrl.wrap, fpsCtrl.wrap, zonesCtrl.wrap);
+
+    const svgHost = createEl('div', 'physics-sim-svg-wrap');
+    const svgEl = createSvgEl('svg', {
+      class: 'physics-sim-svg',
+      role: 'img',
+      'aria-label': 'Simulated Rogue Soul 1 zone-dive and scroll speed progression curve',
+    });
+    svgEl.dataset.testid = 'physics-sim-svg';
+    svgHost.append(svgEl);
+
+    const kpiGrid = createEl('div', 'physics-sim-kpis');
+    kpiGrid.dataset.testid = 'physics-sim-kpis';
+
+    const makeKpi = (label: string, testId: string): { card: HTMLDivElement; val: HTMLSpanElement; sub: HTMLSpanElement } => {
+      const card = createEl('div', 'physics-sim-kpi');
+      const lbl = createEl('span', 'physics-sim-kpi-label', label);
+      const val = createEl('span', 'physics-sim-kpi-val', '--');
+      val.dataset.testid = testId;
+      const sub = createEl('span', 'physics-sim-kpi-sub', '');
+      card.append(lbl, val, sub);
+      return { card, val, sub };
+    };
+
+    const capKpi = makeKpi('Max Speed Cap', 'physics-kpi-cap');
+    const distKpi = makeKpi('Total Dive Dist', 'physics-kpi-dist');
+    const timeKpi = makeKpi('Est. Run Time', 'physics-kpi-time');
+    const comboKpi = makeKpi('Combo Window', 'physics-kpi-combo');
+    kpiGrid.append(capKpi.card, distKpi.card, timeKpi.card, comboKpi.card);
+
+    const updateView = (): void => {
+      const res = simulateRs1Progression({
+        zones: this.rs1SimZones,
+        scrollTempo: this.rs1SimTempo,
+        fps: this.rs1SimFps,
+      });
+
+      tempoCtrl.input.value = String(res.params.scrollTempo);
+      tempoCtrl.readout.textContent = `${res.params.scrollTempo.toFixed(2).replace(/0$/, '')}×`;
+      fpsCtrl.input.value = String(res.params.fps);
+      fpsCtrl.readout.textContent = `${res.params.fps} FPS`;
+      zonesCtrl.input.value = String(res.params.zones);
+      zonesCtrl.readout.textContent = `Z1–Z${res.params.zones}`;
+
+      svgEl.setAttribute('viewBox', res.svgViewBox);
+      svgEl.replaceChildren();
+
+      const [, , vbW, vbH] = res.svgViewBox.split(' ').map(Number);
+      const width = Number.isFinite(vbW) ? vbW : 360;
+      const height = Number.isFinite(vbH) ? vbH : 150;
+      const groundY = height - 16;
+
+      svgEl.append(
+        createSvgEl('line', {
+          x1: 12,
+          y1: Math.round(groundY * 0.5),
+          x2: width - 12,
+          y2: Math.round(groundY * 0.5),
+          class: 'physics-sim-grid',
+        }),
+        createSvgEl('line', {
+          x1: 12,
+          y1: groundY,
+          x2: width - 12,
+          y2: groundY,
+          class: 'physics-sim-ground',
+        }),
+      );
+
+      if (res.svgDivePolylinePoints.length > 0) {
+        svgEl.append(
+          createSvgEl('polyline', {
+            points: res.svgDivePolylinePoints,
+            class: 'physics-sim-curve is-rs1-dive',
+          }),
+        );
+      }
+
+      if (res.svgSpeedPolylinePoints.length > 0) {
+        svgEl.append(
+          createSvgEl('polyline', {
+            points: res.svgSpeedPolylinePoints,
+            class: 'physics-sim-curve is-rs1-speed',
+          }),
+        );
+      }
+
+      svgEl.append(
+        createSvgEl(
+          'text',
+          { x: 14, y: 13, class: 'physics-sim-label is-apex' },
+          '— Speed Cap',
+        ),
+        createSvgEl(
+          'text',
+          { x: 96, y: 13, class: 'physics-sim-label is-rs1-dive' },
+          '— Dive Distance',
+        ),
+        createSvgEl(
+          'text',
+          { x: 14, y: height - 3, class: 'physics-sim-axis' },
+          `Z1 (${res.startScrollPxPerFrame.toFixed(1)} px/f)`,
+        ),
+        createSvgEl(
+          'text',
+          { x: width - 14, y: height - 3, 'text-anchor': 'end', class: 'physics-sim-axis' },
+          `Z${res.params.zones} · ${formatNumber(res.totalDistanceMeters)}m`,
+        ),
+      );
+
+      capKpi.val.textContent = `${res.capScrollPxPerFrame.toFixed(1)} px/f`;
+      capKpi.sub.textContent = `${Math.round(res.capScrollPxPerSec)} px/s`;
+      distKpi.val.textContent = `${formatNumber(res.totalDistanceMeters)} m`;
+      distKpi.sub.textContent = `Across ${res.params.zones} zones`;
+      timeKpi.val.textContent = `${res.totalEstimatedTimeSec.toFixed(1)} s`;
+      timeKpi.sub.textContent = `Start ${res.startScrollPxPerFrame.toFixed(1)} px/f`;
+      comboKpi.val.textContent = `${res.comboWindowMs} ms`;
+      comboKpi.sub.textContent = `${res.comboWindowFrames} frames @ ${res.params.fps} FPS`;
+    };
+
+    tempoCtrl.input.addEventListener('input', () => {
+      this.rs1SimTempo = Number(tempoCtrl.input.value);
+      updateView();
+    });
+    fpsCtrl.input.addEventListener('input', () => {
+      this.rs1SimFps = Number(fpsCtrl.input.value);
+      updateView();
+    });
+    zonesCtrl.input.addEventListener('input', () => {
+      this.rs1SimZones = Number(zonesCtrl.input.value);
+      updateView();
+    });
+    resetBtn.addEventListener('click', () => {
+      this.rs1SimTempo = 1.0;
+      this.rs1SimFps = 30;
+      this.rs1SimZones = 10;
+      updateView();
+    });
+
+    section.append(header, controlsGrid, svgHost, kpiGrid);
+    updateView();
+    return section;
+  }
+
   private renderRs1PhysicsTab(container: DocumentFragment): void {
     const p = RS1_CODEX.physics;
     const stage = RS1_CODEX.meta.stage;
 
     const meta = createEl('div', 'codex-section-meta');
     meta.append(
-      createEl('span', undefined, 'AS3 Physics, Medal Thresholds & Zone Dive Curve'),
+      createEl('span', undefined, 'AS3 Physics Sim, Medal Thresholds & Zone Dive Curve'),
       createBadge(`${stage.width}×${stage.height} @ ${stage.fps} FPS`, 'default'),
     );
     container.append(meta);
+
+    container.append(this.buildRs1PhysicsSimulator());
 
     container.append(createEl('h3', 'section-heading', 'RS1 Physics & Scroll Constants'));
     const physCard = createEl('div', 'codex-card');

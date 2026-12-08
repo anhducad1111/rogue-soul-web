@@ -951,6 +951,44 @@
   font-style: italic;
 }
 
+.collection-backup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(226, 179, 104, 0.34);
+  background: linear-gradient(155deg, rgba(22, 27, 40, 0.88) 0%, rgba(11, 14, 22, 0.94) 100%);
+}
+
+.collection-backup-header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.collection-backup-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-gold-bright);
+}
+
+.collection-backup-sub {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.app-shell[data-active-game='rs1'] .collection-backup-card {
+  border-color: rgba(129, 140, 248, 0.44);
+  background: linear-gradient(155deg, rgba(20, 24, 46, 0.9) 0%, rgba(11, 14, 24, 0.94) 100%);
+}
+
 .app-shell[data-active-game='rs1'] .profile-card.is-active,
 .app-shell[data-active-game='rs1'] .metric-card--highlight {
   border-color: rgba(129, 140, 248, 0.56);
@@ -980,6 +1018,7 @@
 .app-shell[data-contrast='high'] .raw-sol-toggle,
 .app-shell[data-contrast='high'] .raw-sol-panel,
 .app-shell[data-contrast='high'] .raw-sol-entry,
+.app-shell[data-contrast='high'] .collection-backup-card,
 .app-shell[data-contrast='high'] .metric-card,
 .app-shell[data-contrast='high'] .rolling-backups-section,
 .app-shell[data-contrast='high'] .rolling-backup-row,

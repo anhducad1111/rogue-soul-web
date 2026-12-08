@@ -60,11 +60,19 @@ import {
   type RawSolFieldNode,
 } from '../core/solInspector';
 import {
+  importCollectionBackup,
+  parseCollectionBackup,
+  serializeCollectionBackup,
+  type CollectionBackupSummary,
+} from '../core/collectionBackup';
+import {
   extractSolFileFromBase64,
   mergeSolFilesIntoBundle,
   type SolBinaryInput,
 } from '../core/solTransfer';
 import type { ConfirmDialogOptions } from './confirmDialog';
+
+export type { CollectionBackupSummary };
 
 export interface ProfilesPanelDeps {
   profileManager: PlayerProfileManager;
@@ -77,6 +85,7 @@ export interface ProfilesPanelDeps {
   onToast: (message: string, variant?: 'info' | 'success' | 'warning' | 'error') => void;
   onRenameProfile?: (profileId: string, newName: string) => void;
   onExportTrophyCard?: () => void;
+  onCollectionRestored?: (summary: CollectionBackupSummary) => Promise<void> | void;
   requestConfirm?: (opts: ConfirmDialogOptions) => Promise<boolean>;
 }
 
@@ -447,6 +456,9 @@ export class ProfilesPanel {
   private readonly trophyCardBtn: HTMLButtonElement;
   private readonly importFileInput: HTMLInputElement;
   private readonly dropzoneEl: HTMLDivElement;
+  private readonly collectionExportBtn: HTMLButtonElement;
+  private readonly collectionImportBtn: HTMLButtonElement;
+  private readonly collectionImportInput: HTMLInputElement;
   private readonly avatarOptions: AvatarOptionEntry[] = [];
   private profileActionButtons: ProfileButtonEntry[] = [];
   private cachedProfiles: PlayerProfileSummary[] = [];
@@ -658,6 +670,43 @@ export class ProfilesPanel {
 
     this.createFormEl.append(this.newNameInput, avatarRow, createActionsRow, this.dropzoneEl);
     profilesSection.appendChild(this.createFormEl);
+
+    // 1b. Unified Full Collection Backup (All Profiles, RS1/RS2 Saves, Backups, Loadouts, Speedruns, Keybinds & OST Favorites)
+    const collectionCard = createEl('section', 'collection-backup-card');
+    collectionCard.dataset.testid = 'collection-backup-card';
+    collectionCard.setAttribute('aria-label', 'Full Collection Backup');
+
+    const collectionHeader = createEl('div', 'collection-backup-header');
+    const collectionTitle = createEl('h4', 'collection-backup-title', 'Full Collection Backup');
+    const collectionSub = createEl(
+      'p',
+      'collection-backup-sub',
+      'Export or restore all profiles, RS1 & RS2 saves, rolling backups, custom loadouts, speedrun PBs/history, keybinds, and OST favorites in one .json file.',
+    );
+    collectionHeader.append(collectionTitle, collectionSub);
+
+    const collectionActions = createEl('div', 'save-actions');
+    this.collectionExportBtn = createEl('button', 'btn btn-sm btn-secondary', 'Export Full Collection');
+    this.collectionExportBtn.type = 'button';
+    this.collectionExportBtn.dataset.testid = 'collection-export-btn';
+
+    this.collectionImportBtn = createEl('button', 'btn btn-sm btn-primary', 'Import Full Collection');
+    this.collectionImportBtn.type = 'button';
+    this.collectionImportBtn.dataset.testid = 'collection-import-btn';
+
+    this.collectionImportInput = createEl('input', 'save-file-input');
+    this.collectionImportInput.type = 'file';
+    this.collectionImportInput.accept = '.json,application/json';
+    this.collectionImportInput.dataset.testid = 'collection-import-input';
+
+    collectionActions.append(
+      this.collectionExportBtn,
+      this.collectionImportBtn,
+      this.collectionImportInput,
+    );
+    collectionCard.append(collectionHeader, collectionActions);
+    profilesSection.appendChild(collectionCard);
+
     this.root.appendChild(profilesSection);
 
     this.root.appendChild(createEl('hr', 'divider'));
@@ -1071,6 +1120,9 @@ export class ProfilesPanel {
     this.importProfileBtn.addEventListener('click', this.handleImportBtnClick);
     this.trophyCardBtn.addEventListener('click', this.handleTrophyCardClick);
     this.importFileInput.addEventListener('change', this.handleImportFileChange);
+    this.collectionExportBtn.addEventListener('click', this.handleCollectionExportClick);
+    this.collectionImportBtn.addEventListener('click', this.handleCollectionImportBtnClick);
+    this.collectionImportInput.addEventListener('change', this.handleCollectionImportChange);
     this.dropzoneEl.addEventListener('click', this.handleImportBtnClick);
     this.dropzoneEl.addEventListener('keydown', this.handleDropzoneKeyDown);
     this.dropzoneEl.addEventListener('dragenter', this.handleDropzoneDragEnter);
@@ -1130,6 +1182,9 @@ export class ProfilesPanel {
     this.importProfileBtn.removeEventListener('click', this.handleImportBtnClick);
     this.trophyCardBtn.removeEventListener('click', this.handleTrophyCardClick);
     this.importFileInput.removeEventListener('change', this.handleImportFileChange);
+    this.collectionExportBtn.removeEventListener('click', this.handleCollectionExportClick);
+    this.collectionImportBtn.removeEventListener('click', this.handleCollectionImportBtnClick);
+    this.collectionImportInput.removeEventListener('change', this.handleCollectionImportChange);
     this.dropzoneEl.removeEventListener('click', this.handleImportBtnClick);
     this.dropzoneEl.removeEventListener('keydown', this.handleDropzoneKeyDown);
     this.dropzoneEl.removeEventListener('dragenter', this.handleDropzoneDragEnter);
@@ -1199,6 +1254,8 @@ export class ProfilesPanel {
     this.createBtn.disabled = nextBusy;
     this.importProfileBtn.disabled = nextBusy;
     this.trophyCardBtn.disabled = nextBusy;
+    this.collectionExportBtn.disabled = nextBusy;
+    this.collectionImportBtn.disabled = nextBusy;
     this.dropzoneEl.classList.toggle('is-disabled', nextBusy);
     this.dropzoneEl.setAttribute('aria-disabled', String(nextBusy));
     this.deleteConfirmCancelBtn.disabled = nextBusy;
@@ -2990,6 +3047,129 @@ export class ProfilesPanel {
     }
     void this.executeClearActiveGameSave();
   };
+
+  private readonly handleCollectionExportClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    try {
+      this.deps.profileManager.syncLiveToActiveProfile();
+      const json = serializeCollectionBackup(window.localStorage);
+      const parsed = parseCollectionBackup(json);
+      const stamp = parsed.exportedAt.slice(0, 10);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `rogue-soul-collection-backup-${stamp}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      const s = parsed.summary;
+      this.deps.onToast(
+        `Exported Full Collection (${s.profileCount} profile${s.profileCount === 1 ? '' : 's'}, ${s.rollingBackupCount} backup${s.rollingBackupCount === 1 ? '' : 's'}, ${s.customLoadoutCount} loadout${s.customLoadoutCount === 1 ? '' : 's'}, ${s.ostFavoriteCount} OST fav${s.ostFavoriteCount === 1 ? '' : 's'}).`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to export full collection';
+      this.deps.onToast(`Collection export failed: ${message}`, 'error');
+    }
+  };
+
+  private readonly handleCollectionImportBtnClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    this.collectionImportInput.value = '';
+    this.collectionImportInput.click();
+  };
+
+  private readonly handleCollectionImportChange = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const file = this.collectionImportInput.files?.[0];
+    this.collectionImportInput.value = '';
+    if (!file) {
+      return;
+    }
+    void this.importCollectionFromFile(file);
+  };
+
+  private async importCollectionFromFile(file: File): Promise<void> {
+    let raw: string;
+    try {
+      raw = await file.text();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to read collection backup file';
+      this.deps.onToast(`Collection import failed: ${message}`, 'error');
+      return;
+    }
+
+    let parsedSummary: CollectionBackupSummary;
+    try {
+      const envelope = parseCollectionBackup(raw);
+      parsedSummary = envelope.summary;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Invalid collection backup JSON';
+      this.deps.onToast(`Invalid collection backup: ${message}`, 'error');
+      return;
+    }
+
+    const activeLabel = parsedSummary.activeProfileName ?? 'Active Profile';
+    const confirmMsg =
+      `Restore full collection from "${file.name}"? Contains ${parsedSummary.profileCount} profile${parsedSummary.profileCount === 1 ? '' : 's'} ` +
+      `(active: "${activeLabel}"), ${parsedSummary.rs2SavesCount} RS2 & ${parsedSummary.rs1SavesCount} RS1 save${parsedSummary.rs1SavesCount === 1 ? '' : 's'}, ` +
+      `${parsedSummary.rollingBackupCount} rolling backup${parsedSummary.rollingBackupCount === 1 ? '' : 's'}, ${parsedSummary.customLoadoutCount} custom loadout${parsedSummary.customLoadoutCount === 1 ? '' : 's'}, ` +
+      `${parsedSummary.speedrunHistoryCount} speedrun run${parsedSummary.speedrunHistoryCount === 1 ? '' : 's'}, and ${parsedSummary.ostFavoriteCount} OST favorite${parsedSummary.ostFavoriteCount === 1 ? '' : 's'}. ` +
+      'This replaces current browser collection data and reloads the game.';
+
+    if (this.deps.requestConfirm) {
+      const approved = await this.deps.requestConfirm({
+        title: 'Restore Full Collection Backup?',
+        message: confirmMsg,
+        confirmLabel: 'Restore Collection',
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (!approved || this.destroyed || this.busy) {
+        return;
+      }
+    }
+
+    this.setBusy(true);
+    try {
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+      const paths = {
+        rs1SwfPath: this.deps.rs1SwfPath,
+        rs1Prefix: deriveDefaultStoragePrefix(hostname, this.deps.rs1SwfPath),
+        rs2SwfPath: this.deps.rs2SwfPath,
+        rs2Prefix: deriveDefaultStoragePrefix(hostname, this.deps.rs2SwfPath),
+      };
+      const restored = importCollectionBackup(window.localStorage, raw, paths);
+      this.hideConfirmBars();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      if (this.deps.onCollectionRestored) {
+        await this.deps.onCollectionRestored(restored);
+      } else {
+        await this.deps.onGameReloadRequired();
+      }
+      this.deps.onToast(
+        `Restored Full Collection (${restored.profileCount} profile${restored.profileCount === 1 ? '' : 's'}, ${restored.customLoadoutCount} loadout${restored.customLoadoutCount === 1 ? '' : 's'}, ${restored.ostFavoriteCount} OST fav${restored.ostFavoriteCount === 1 ? '' : 's'}).`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to restore collection backup';
+      this.deps.onToast(`Collection restore failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
 
   private async executeClearActiveGameSave(): Promise<void> {
     this.setBusy(true);
