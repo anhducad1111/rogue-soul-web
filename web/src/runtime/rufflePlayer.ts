@@ -263,12 +263,23 @@ export class RogueSoulRuntime {
   }
 
   /**
+   * Returns true only after Ruffle has exposed the AS3 `ExternalInterface`
+   * callback (`rsTrainer`) on the `<ruffle-player>` host element.
+   */
+  public hasTrainerBridge(): boolean {
+    if (!this.player || !this.player.isConnected) {
+      return false;
+    }
+    return typeof (this.player as TrainerHostElement).rsTrainer === 'function';
+  }
+
+  /**
    * Invokes the live AS3 `ExternalInterface` trainer callback (`rsTrainer`) on
-   * the active Ruffle player, falling back to the direct element property if
-   * the V1 API wrapper method is unavailable.
+   * the active Ruffle player without emitting unknown-interface warnings before
+   * AS3 registers the callback.
    */
   public callTrainer(action: string, arg?: string | number | boolean): string | null {
-    if (!this.player || !this.player.isConnected) {
+    if (!this.hasTrainerBridge() || !this.player) {
       return null;
     }
 
@@ -298,7 +309,7 @@ export class RogueSoulRuntime {
   }
 
   public isTrainerReady(): boolean {
-    return this.callTrainer('getState') !== null;
+    return this.hasTrainerBridge() && this.callTrainer('getState') !== null;
   }
 
   public setVolume(vol: number): void {

@@ -6,6 +6,9 @@
 
 import codexJson from '../data/codex.json';
 import comparisonJson from '../data/comparison.json';
+import type { SkinCategory } from './rs2Schema';
+
+export type { SkinCategory };
 
 export interface StageMeta {
   width: number;
@@ -147,8 +150,6 @@ export interface ShopItemEntry {
   detail: string;
   description: string;
 }
-
-export type SkinCategory = 'costume' | 'weapon' | 'projectile' | 'parachute';
 
 export interface SkinEntry {
   id: string;

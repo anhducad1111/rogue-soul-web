@@ -60,7 +60,7 @@ import {
 } from './runtime/rufflePlayer';
 import { AmbientVfxLayer } from './ui/ambientVfx';
 import { AppShell, type HubTabId, type ToastVariant } from './ui/appShell';
-import { CodexDrawer } from './ui/codexDrawer';
+import type { CodexDrawer } from './ui/codexDrawer';
 import { ControlsModal } from './ui/controlsModal';
 import { ProfilesPanel } from './ui/profilesPanel';
 import { SpeedrunOverlay } from './ui/speedrunOverlay';
@@ -76,8 +76,10 @@ const RS1_SWF_PATHNAME = new URL(SWF_URLS.rs1, window.location.href).pathname;
 const RS2_SWF_PATHNAME = new URL(SWF_URLS.rs2, window.location.href).pathname;
 
 const CODEX_SAVE_POLL_INTERVAL_MS = 10_000;
-const TRAINER_POLL_INTERVAL_MS = 250;
-const TRAINER_POLL_MAX_RETRIES = 10;
+const TRAINER_BACKOFF_SCHEDULE_MS: readonly number[] = [
+  250, 250, 500, 500, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000,
+  1000,
+];
 const RESIZE_DEBOUNCE_MS = 120;
 
 const LEGACY_SW_CACHE_NAMES: ReadonlySet<string> = new Set([
@@ -86,6 +88,7 @@ const LEGACY_SW_CACHE_NAMES: ReadonlySet<string> = new Set([
   'rs2-web-v3',
   'rs2-web-v4',
   'rs2-web-v5',
+  'rs2-web-v6',
 ]);
 
 interface TargetKeySpec {
@@ -250,7 +253,9 @@ function bootstrap(): void {
   let trainerPanel!: TrainerPanel;
   let profilesPanel!: ProfilesPanel;
   let controlsModal!: ControlsModal;
-  let codexDrawer!: CodexDrawer;
+  let codexDrawer: CodexDrawer | null = null;
+  let codexDrawerPromise: Promise<CodexDrawer | null> | null = null;
+  let latestSaveSummary: RogueSoul2SaveSummary | null = null;
   let touchOverlay!: TouchOverlay;
 
   let codexPollTimerId: number | null = null;
@@ -454,40 +459,64 @@ function bootstrap(): void {
     return true;
   };
 
+  const tryConnectTrainerBridge = (): boolean => {
+    if (!runtime.hasTrainerBridge()) {
+      return false;
+    }
+
+    const raw = runtime.callTrainer('getState');
+    if (raw === null) {
+      return false;
+    }
+
+    const activeProfile = profileManager.getActiveProfile();
+    const desiredWidescreen = resolveProfileWidescreen(activeProfile);
+    widescreenEnabled = desiredWidescreen;
+
+    const afterWidescreenRaw = runtime.callTrainer('setWidescreen', desiredWidescreen);
+    const parsed = parseTrainerStateJson(afterWidescreenRaw ?? raw, {
+      ...trainerState,
+      game: activeGame,
+      widescreen: desiredWidescreen,
+      connected: true,
+    });
+    applyTrainerState(parsed);
+    cancelTrainerPolling();
+    return true;
+  };
+
   const startTrainerBridgeHandshake = (): void => {
     cancelTrainerPolling();
     const token = trainerPollToken;
-    let retriesRemaining = TRAINER_POLL_MAX_RETRIES;
+    let attemptIndex = 0;
 
     const pollOnce = (): void => {
-      if (token !== trainerPollToken) {
+      trainerPollTimerId = null;
+      if (tornDown || token !== trainerPollToken) {
         return;
       }
 
-      const raw = runtime.callTrainer('getState');
-      if (raw !== null) {
-        const activeProfile = profileManager.getActiveProfile();
-        const desiredWidescreen = resolveProfileWidescreen(activeProfile);
-        widescreenEnabled = desiredWidescreen;
-
-        const afterWidescreenRaw = runtime.callTrainer('setWidescreen', desiredWidescreen);
-        const parsed = parseTrainerStateJson(afterWidescreenRaw ?? raw, {
-          ...trainerState,
-          game: activeGame,
-          widescreen: desiredWidescreen,
-          connected: true,
-        });
-        applyTrainerState(parsed);
+      if (tryConnectTrainerBridge()) {
         return;
       }
 
-      if (retriesRemaining > 0) {
-        retriesRemaining -= 1;
-        trainerPollTimerId = window.setTimeout(pollOnce, TRAINER_POLL_INTERVAL_MS);
+      if (attemptIndex < TRAINER_BACKOFF_SCHEDULE_MS.length) {
+        const delayMs = TRAINER_BACKOFF_SCHEDULE_MS[attemptIndex];
+        attemptIndex += 1;
+        trainerPollTimerId = window.setTimeout(pollOnce, delayMs);
       }
     };
 
     pollOnce();
+  };
+
+  const probeTrainerBridgeIfDisconnected = (): void => {
+    if (trainerState.connected || !runtime.isMounted()) {
+      return;
+    }
+    if (!tryConnectTrainerBridge() && trainerPollTimerId === null) {
+      startTrainerBridgeHandshake();
+    }
   };
 
   const setTouchOverlayVisible = (visible: boolean): void => {
@@ -506,8 +535,84 @@ function bootstrap(): void {
       swfPathMatch: RS2_SWF_PATHNAME,
       fallbackPrefix: rs2Prefix,
     });
-    codexDrawer.updateSaveSummary(summary);
+    latestSaveSummary = summary;
+    codexDrawer?.updateSaveSummary(summary);
     return summary;
+  };
+
+  const createCodexLoadingPlaceholder = (): HTMLElement => {
+    const box = document.createElement('div');
+    box.className = 'codex-lazy-loading';
+    box.dataset.testid = 'codex-lazy-loading';
+
+    const spinner = document.createElement('div');
+    spinner.className = 'codex-lazy-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+
+    const label = document.createElement('p');
+    label.textContent = 'Loading Codex & OST Jukebox...';
+
+    box.append(spinner, label);
+    return box;
+  };
+
+  const ensureCodexDrawerLoaded = (): Promise<CodexDrawer | null> => {
+    if (codexDrawer !== null) {
+      return Promise.resolve(codexDrawer);
+    }
+    if (tornDown) {
+      return Promise.resolve(null);
+    }
+    if (codexDrawerPromise !== null) {
+      return codexDrawerPromise;
+    }
+
+    appShell.attachCodexPanel(createCodexLoadingPlaceholder());
+
+    codexDrawerPromise = import('./ui/codexDrawer')
+      .then(({ CodexDrawer: CodexDrawerCtor }) => {
+        if (tornDown) {
+          return null;
+        }
+        const drawer = new CodexDrawerCtor({
+          onClose: () => {
+            appShell.setHubOpen(false);
+          },
+          onAudioPlaybackChange: (playing: boolean) => {
+            if (playing) {
+              if (!runtime.isMuted()) {
+                runtime.toggleMute(false);
+                mutedForJukebox = true;
+                appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
+                appShell.showToast('Game audio muted while previewing OST', 'info');
+              }
+            } else if (mutedForJukebox) {
+              if (runtime.isMuted()) {
+                runtime.toggleMute(false);
+                appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
+              }
+              mutedForJukebox = false;
+            }
+          },
+        });
+
+        codexDrawer = drawer;
+        appShell.attachCodexPanel(drawer.getElement());
+        if (latestSaveSummary !== null) {
+          drawer.updateSaveSummary(latestSaveSummary);
+        }
+        drawer.setOpen(appShell.isHubOpen() && appShell.getActiveHubTab() === 'codex');
+        return drawer;
+      })
+      .catch(() => {
+        codexDrawerPromise = null;
+        if (!tornDown) {
+          appShell.showToast('Failed to load Codex & OST panel.', 'error');
+        }
+        return null;
+      });
+
+    return codexDrawerPromise;
   };
 
   const stopCodexSaveHeartbeat = (): void => {
@@ -530,11 +635,13 @@ function bootstrap(): void {
 
   const syncEmbeddedPanels = (hubOpen: boolean, tab: HubTabId): void => {
     controlsModal.setEmbeddedActive(hubOpen && tab === 'controls');
-    codexDrawer.setOpen(hubOpen && tab === 'codex');
 
     if (hubOpen) {
       releaseAllSyntheticInputs();
       stopGamepadPolling();
+      if (tab === 'trainer') {
+        probeTrainerBridgeIfDisconnected();
+      }
       refreshTrainerState();
 
       if (tab === 'profiles') {
@@ -542,12 +649,19 @@ function bootstrap(): void {
       }
 
       if (tab === 'codex') {
+        if (codexDrawer !== null) {
+          codexDrawer.setOpen(true);
+        } else {
+          void ensureCodexDrawerLoaded();
+        }
         refreshSaveSummary();
         startCodexSaveHeartbeat();
       } else {
+        codexDrawer?.setOpen(false);
         stopCodexSaveHeartbeat();
       }
     } else {
+      codexDrawer?.setOpen(false);
       stopCodexSaveHeartbeat();
       startGamepadPolling();
       runtime.focus();
@@ -854,6 +968,7 @@ function bootstrap(): void {
       syncEmbeddedPanels(appShell.isHubOpen(), tab);
     },
     onStageClick: () => {
+      probeTrainerBridgeIfDisconnected();
       if (!appShell.isHubOpen()) {
         runtime.focus();
       }
@@ -946,28 +1061,6 @@ function bootstrap(): void {
     onToast: handleToast,
   });
 
-  codexDrawer = new CodexDrawer({
-    onClose: () => {
-      appShell.setHubOpen(false);
-    },
-    onAudioPlaybackChange: (playing: boolean) => {
-      if (playing) {
-        if (!runtime.isMuted()) {
-          runtime.toggleMute(false);
-          mutedForJukebox = true;
-          appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
-          appShell.showToast('Game audio muted while previewing OST', 'info');
-        }
-      } else if (mutedForJukebox) {
-        if (runtime.isMuted()) {
-          runtime.toggleMute(false);
-          appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
-        }
-        mutedForJukebox = false;
-      }
-    },
-  });
-
   touchOverlay = new TouchOverlay({
     onActionChange: (action: GameAction, pressed: boolean) => {
       if (
@@ -1005,7 +1098,6 @@ function bootstrap(): void {
   appShell.attachTrainerPanel(trainerPanel.getElement());
   appShell.attachProfilesPanel(profilesPanel.getElement());
   appShell.attachControlsPanel(controlsModal.getEmbeddedElement());
-  appShell.attachCodexPanel(codexDrawer.getElement());
 
   runtime = new RogueSoulRuntime(appShell.getMountElement(), SWF_URLS[activeGame], {
     onReady: () => {
@@ -1076,6 +1168,7 @@ function bootstrap(): void {
         break;
       }
       case 'toggleGodMode': {
+        probeTrainerBridgeIfDisconnected();
         const nextGodMode = !trainerState.godMode;
         const raw = runtime.callTrainer('setGodMode', nextGodMode);
         if (raw === null) {
@@ -1357,7 +1450,8 @@ function bootstrap(): void {
     trainerPanel.destroy();
     profilesPanel.destroy();
     controlsModal.destroy();
-    codexDrawer.destroy();
+    codexDrawer?.destroy();
+    codexDrawer = null;
     appShell.destroy();
   };
 

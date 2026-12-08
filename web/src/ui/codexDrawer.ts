@@ -311,6 +311,7 @@ export class CodexDrawer {
   private readonly closeBtn: HTMLButtonElement;
   private readonly searchInput: HTMLInputElement;
   private readonly searchClearBtn: HTMLButtonElement;
+  private readonly tabsBarEl: HTMLDivElement;
   private readonly bodyEl: HTMLDivElement;
   private readonly jukeboxPanel: JukeboxPanel;
   private readonly tabButtons = new Map<CodexTabId, HTMLButtonElement>();
@@ -328,6 +329,7 @@ export class CodexDrawer {
   private readonly onSearchInput: () => void;
   private readonly onSearchKeyDown: (event: KeyboardEvent) => void;
   private readonly onSearchClearClick: () => void;
+  private readonly onTabsKeyDown: (event: KeyboardEvent) => void;
 
   constructor(deps: CodexDrawerDeps) {
     this.deps = deps;
@@ -376,18 +378,21 @@ export class CodexDrawer {
 
     searchWrap.append(this.searchInput, this.searchClearBtn);
 
-    // Tabs
-    const tabsBar = createEl('div', 'codex-tabs');
-    tabsBar.setAttribute('role', 'tablist');
-    tabsBar.setAttribute('aria-label', 'Codex categories');
+    // Tabs (WAI-ARIA roving tabindex)
+    this.tabsBarEl = createEl('div', 'codex-tabs');
+    this.tabsBarEl.setAttribute('role', 'tablist');
+    this.tabsBarEl.setAttribute('aria-label', 'Codex categories');
 
     for (const tab of TABS) {
       const btn = createEl('button', 'codex-tab', tab.label);
       btn.type = 'button';
+      btn.id = `codex-tab-${tab.id}`;
       btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-controls', 'codex-tabpanel');
       btn.dataset.testid = `codex-tab-${tab.id}`;
       const isSelected = tab.id === this.activeTab;
       btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.tabIndex = isSelected ? 0 : -1;
       if (isSelected) {
         btn.classList.add('is-active');
       }
@@ -398,15 +403,17 @@ export class CodexDrawer {
       btn.addEventListener('click', handler);
       this.tabButtons.set(tab.id, btn);
       this.tabClickHandlers.set(tab.id, handler);
-      tabsBar.append(btn);
+      this.tabsBarEl.append(btn);
     }
 
     // Body
     this.bodyEl = createEl('div', 'codex-body');
+    this.bodyEl.id = 'codex-tabpanel';
     this.bodyEl.dataset.testid = 'codex-body';
     this.bodyEl.setAttribute('role', 'tabpanel');
+    this.bodyEl.setAttribute('aria-labelledby', `codex-tab-${this.activeTab}`);
 
-    this.root.append(header, searchWrap, tabsBar, this.bodyEl);
+    this.root.append(header, searchWrap, this.tabsBarEl, this.bodyEl);
 
     // Event listeners
     this.onCloseClick = (): void => {
@@ -428,11 +435,39 @@ export class CodexDrawer {
       this.clearSearch();
       this.searchInput.focus();
     };
+    this.onTabsKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.key !== 'ArrowLeft' &&
+        event.key !== 'ArrowRight' &&
+        event.key !== 'Home' &&
+        event.key !== 'End'
+      ) {
+        return;
+      }
+      event.preventDefault();
+      const currentIndex = TABS.findIndex((t) => t.id === this.activeTab);
+      let nextIndex = currentIndex >= 0 ? currentIndex : 0;
+      if (event.key === 'ArrowRight') {
+        nextIndex = (nextIndex + 1) % TABS.length;
+      } else if (event.key === 'ArrowLeft') {
+        nextIndex = (nextIndex - 1 + TABS.length) % TABS.length;
+      } else if (event.key === 'Home') {
+        nextIndex = 0;
+      } else if (event.key === 'End') {
+        nextIndex = TABS.length - 1;
+      }
+      const nextTab = TABS[nextIndex];
+      if (nextTab) {
+        this.selectTab(nextTab.id);
+        this.tabButtons.get(nextTab.id)?.focus();
+      }
+    };
 
     this.closeBtn.addEventListener('click', this.onCloseClick);
     this.searchInput.addEventListener('input', this.onSearchInput);
     this.searchInput.addEventListener('keydown', this.onSearchKeyDown);
     this.searchClearBtn.addEventListener('click', this.onSearchClearClick);
+    this.tabsBarEl.addEventListener('keydown', this.onTabsKeyDown);
 
     this.renderBody();
   }
@@ -484,6 +519,7 @@ export class CodexDrawer {
     this.searchInput.removeEventListener('input', this.onSearchInput);
     this.searchInput.removeEventListener('keydown', this.onSearchKeyDown);
     this.searchClearBtn.removeEventListener('click', this.onSearchClearClick);
+    this.tabsBarEl.removeEventListener('keydown', this.onTabsKeyDown);
 
     for (const [tabId, btn] of this.tabButtons.entries()) {
       const handler = this.tabClickHandlers.get(tabId);
@@ -512,7 +548,9 @@ export class CodexDrawer {
       const active = id === tabId;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      btn.tabIndex = active ? 0 : -1;
     }
+    this.bodyEl.setAttribute('aria-labelledby', `codex-tab-${tabId}`);
     this.renderBody();
     this.bodyEl.scrollTop = 0;
   }

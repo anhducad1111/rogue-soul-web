@@ -3142,85 +3142,8 @@ kbd {
 }
 
 /* ============================================================================
- * Phase 2: Save Slots & Sandbox Presets (Save Modal)
+ * Sandbox Presets & Custom Save Patcher
  * ============================================================================ */
-
-.slot-bar {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.slot-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 13px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: linear-gradient(180deg, rgba(27, 33, 48, 0.72) 0%, rgba(14, 18, 26, 0.88) 100%);
-  text-align: left;
-  transition:
-    border-color var(--transition-fast),
-    background var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.slot-card:hover {
-  border-color: var(--border-medium);
-  background: linear-gradient(180deg, rgba(35, 43, 61, 0.78) 0%, rgba(20, 24, 33, 0.92) 100%);
-}
-
-.slot-card.is-active {
-  border-color: var(--accent-gold);
-  background: linear-gradient(
-    145deg,
-    rgba(220, 38, 38, 0.14) 0%,
-    rgba(27, 33, 48, 0.92) 52%,
-    rgba(226, 179, 104, 0.14) 100%
-  );
-  box-shadow: 0 0 0 1px rgba(226, 179, 104, 0.24), 0 8px 22px rgba(0, 0, 0, 0.4);
-}
-
-.slot-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.slot-card-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: rgba(11, 13, 18, 0.78);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.slot-card.is-active .slot-card-badge {
-  border-color: rgba(226, 179, 104, 0.55);
-  background: var(--accent-gold-soft);
-  color: var(--accent-gold-bright);
-}
-
-.slot-card-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
 
 .preset-grid {
   display: grid;
@@ -3301,12 +3224,6 @@ kbd {
   outline: none;
   border-color: var(--border-strong);
   box-shadow: 0 0 0 3px rgba(226, 179, 104, 0.14);
-}
-
-@media (max-width: 720px) {
-  .slot-bar {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* ============================================================================
@@ -4270,4 +4187,55 @@ kbd {
   .speedrun-card {
     width: 214px;
   }
+}
+
+/* ============================================================================
+ * Round 5: Lazy Codex Loader & WCAG AA Focus / Contrast Polish
+ * ============================================================================ */
+
+.codex-lazy-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 200px;
+  padding: 28px 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(14, 18, 26, 0.68);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.codex-lazy-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(226, 179, 104, 0.22);
+  border-top-color: var(--accent-gold-bright);
+  animation: rs2-spin 850ms linear infinite;
+}
+
+.filter-pill-btn:focus-visible,
+.speedrun-btn:focus-visible,
+.speedrun-icon-btn:focus-visible,
+.trainer-pill-main:focus-visible,
+.trainer-pill-toggle:focus-visible,
+.codex-filter-chip:focus-visible,
+.rolling-backup-row .btn:focus-visible,
+.jukebox-scrubber:focus-visible,
+.hub-tab:focus-visible,
+.codex-tab:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.profile-progress-label,
+.rolling-backup-sub,
+.speedrun-summary-label,
+.atmosphere-toggle-sub,
+.profile-dropzone-sub {
+  color: #939eb0;
 }

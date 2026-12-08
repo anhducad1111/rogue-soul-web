@@ -4,7 +4,14 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import { CODEX } from './gameData';
+import {
+  RS2_ARROW_CONTROLS,
+  RS2_SHOP_ITEM_IDS,
+  RS2_SKIN_SCHEMA,
+  RS2_SURVIVAL_DISTANCE_TROPHIES,
+  RS2_SURVIVAL_SCORE_TROPHIES,
+  RS2_UPGRADE_SCHEMA,
+} from './rs2Schema';
 import {
   base64ToBytes,
   decodeSol,
@@ -319,7 +326,7 @@ export function inspectRuffleSaves(
 
   // Upgrades
   const upgradesMap = asRecord(ressource?.upgrades);
-  const upgrades: UpgradeProgress[] = CODEX.upgrades.map((u) => {
+  const upgrades: UpgradeProgress[] = RS2_UPGRADE_SCHEMA.map((u) => {
     const tuple = upgradesMap?.[u.id];
     const level = clampInt(asNumber(getIndexed(tuple, 1), 0), 0, u.maxLevel);
     return {
@@ -333,10 +340,10 @@ export function inspectRuffleSaves(
   // Shop Items
   const shopMap = asRecord(ressource?.shopItems);
   const shopItemsBought: string[] = [];
-  for (const item of CODEX.shopItems) {
-    const tuple = shopMap?.[item.id];
+  for (const itemId of RS2_SHOP_ITEM_IDS) {
+    const tuple = shopMap?.[itemId];
     if (asBoolean(getIndexed(tuple, 1), false)) {
-      shopItemsBought.push(item.id);
+      shopItemsBought.push(itemId);
     }
   }
 
@@ -350,7 +357,7 @@ export function inspectRuffleSaves(
 
   const skinsMap = asRecord(skins?.skins);
   let skinsOwnedCount = 0;
-  for (const skin of CODEX.skins.items) {
+  for (const skin of RS2_SKIN_SCHEMA) {
     const tuple = skinsMap?.[skin.id];
     if (tuple !== undefined) {
       if (asBoolean(getIndexed(tuple, 2), false)) {
@@ -409,11 +416,11 @@ export function inspectRuffleSaves(
   const survivalBestZone = Math.max(0, Math.floor(asNumber(generalTab?.bestSurvivalZone, 0)));
   const survivalDistanceTrophy = computeSurvivalTrophy(
     survivalBestDistance,
-    CODEX.survival.distanceTrophies,
+    RS2_SURVIVAL_DISTANCE_TROPHIES,
   );
   const survivalScoreTrophy = computeSurvivalTrophy(
     survivalBestScore,
-    CODEX.survival.scoreTrophies,
+    RS2_SURVIVAL_SCORE_TROPHIES,
   );
 
   const totalKills = Math.max(0, Math.floor(asNumber(generalTab?.totalKilled, 0)));
@@ -433,12 +440,12 @@ export function inspectRuffleSaves(
 
   // Controls (default to Arrows preset when absent)
   const controls: Record<string, number> = {
-    forwards: CODEX.controls.arrows.forwards,
-    backwards: CODEX.controls.arrows.backwards,
-    jump: CODEX.controls.arrows.jump,
-    dropDown: CODEX.controls.arrows.dropDown,
-    slide: CODEX.controls.arrows.slide,
-    projectile: CODEX.controls.arrows.projectile,
+    forwards: RS2_ARROW_CONTROLS.forwards,
+    backwards: RS2_ARROW_CONTROLS.backwards,
+    jump: RS2_ARROW_CONTROLS.jump,
+    dropDown: RS2_ARROW_CONTROLS.dropDown,
+    slide: RS2_ARROW_CONTROLS.slide,
+    projectile: RS2_ARROW_CONTROLS.projectile,
   };
   const savedControls = asRecord(system?.controlsTab);
   if (savedControls !== null) {
@@ -495,7 +502,7 @@ export function inspectRuffleSaves(
     upgrades,
     shopItemsBought,
     skinsOwnedCount,
-    skinsTotalCount: CODEX.skins.items.length,
+    skinsTotalCount: RS2_SKIN_SCHEMA.length,
     skillsUnlocked,
     totalKills,
     bestCombo,

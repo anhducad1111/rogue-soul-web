@@ -13,7 +13,10 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import { CODEX } from '../core/gameData';
+import {
+  RS2_COMPLETION_POINTS_MAX,
+  RS2_STARS_MAX,
+} from '../core/rs2Schema';
 import {
   MAX_ROLLING_BACKUPS_PER_GAME,
   VALID_PROFILE_AVATARS,
@@ -1105,7 +1108,7 @@ export class ProfilesPanel {
     const progressSub = createEl(
       'span',
       'metric-sub',
-      `${summary.overallProgressPoints} / ${CODEX.meta.completionPointsMax} pts`,
+      `${summary.overallProgressPoints} / ${RS2_COMPLETION_POINTS_MAX} pts`,
     );
     const progressTrack = createEl('div', 'progress-track');
     const progressFill = createEl('div', 'progress-fill');
@@ -1134,7 +1137,7 @@ export class ProfilesPanel {
       createEl(
         'span',
         'metric-value',
-        `${summary.starsAvailable + summary.starsSpent} / ${CODEX.meta.starsMax}`,
+        `${summary.starsAvailable + summary.starsSpent} / ${RS2_STARS_MAX}`,
       ),
       createEl(
         'span',

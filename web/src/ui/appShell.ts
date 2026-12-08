@@ -225,6 +225,7 @@ export class AppShell {
   private readonly stageOverlayEl: HTMLDivElement;
   private readonly transitionCurtainEl: HTMLDivElement;
   private readonly transitionLabelEl: HTMLDivElement;
+  private readonly srAnnouncerEl: HTMLDivElement;
   private readonly toastContainerEl: HTMLDivElement;
 
   // Floating Corner Dock (Trainer Status Pill + Menu FAB)
@@ -246,6 +247,7 @@ export class AppShell {
   private readonly switchRs1Btn: HTMLButtonElement;
   private readonly switchRs2Btn: HTMLButtonElement;
   private readonly hubBodyEl: HTMLDivElement;
+  private readonly hubTabsBarEl: HTMLDivElement;
   private readonly hubTabButtons = new Map<HubTabId, HTMLButtonElement>();
   private readonly hubPanels = new Map<HubTabId, HTMLDivElement>();
   private readonly gamepadDotEl: HTMLSpanElement;
@@ -299,6 +301,30 @@ export class AppShell {
     const isFs = document.fullscreenElement !== null;
     this.fullscreenBtn.classList.toggle('is-active', isFs);
     this.fullscreenBtn.setAttribute('aria-pressed', String(isFs));
+  };
+
+  private readonly handleHubTabsKeyDown = (event: KeyboardEvent): void => {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    const currentIndex = HUB_TABS.findIndex((t) => t.id === this.activeHubTab);
+    let nextIndex = currentIndex >= 0 ? currentIndex : 0;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (nextIndex + 1) % HUB_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (nextIndex - 1 + HUB_TABS.length) % HUB_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = HUB_TABS.length - 1;
+    }
+    const nextTab = HUB_TABS[nextIndex];
+    if (nextTab) {
+      this.setActiveHubTab(nextTab.id);
+      this.hubTabButtons.get(nextTab.id)?.focus();
+    }
   };
 
   public constructor(root: HTMLElement, callbacks: AppShellCallbacks) {
@@ -455,10 +481,10 @@ export class AppShell {
     switcher.append(this.switchRs1Btn, this.switchRs2Btn);
     hubHeader.append(titleRow, switcher);
 
-    // Hub Navigation Tabs (5 tabs)
-    const hubTabsBar = createEl('div', 'hub-tabs');
-    hubTabsBar.setAttribute('role', 'tablist');
-    hubTabsBar.setAttribute('aria-label', 'Hub sections');
+    // Hub Navigation Tabs (5 tabs, WAI-ARIA roving tabindex)
+    this.hubTabsBarEl = createEl('div', 'hub-tabs');
+    this.hubTabsBarEl.setAttribute('role', 'tablist');
+    this.hubTabsBarEl.setAttribute('aria-label', 'Hub sections');
 
     this.gamepadDotEl = createEl('span', 'status-dot');
     this.gamepadDotEl.dataset.testid = 'gamepad-status-dot';
@@ -468,11 +494,14 @@ export class AppShell {
     for (const tabDef of HUB_TABS) {
       const btn = createEl('button', 'hub-tab');
       btn.type = 'button';
+      btn.id = `hub-tab-${tabDef.id}`;
       btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-controls', `hub-panel-${tabDef.id}`);
       btn.dataset.testid = `hub-tab-${tabDef.id}`;
       const isSelected = tabDef.id === this.activeHubTab;
       btn.classList.toggle('is-active', isSelected);
       btn.setAttribute('aria-selected', String(isSelected));
+      btn.tabIndex = isSelected ? 0 : -1;
       btn.append(createEl('span', undefined, tabDef.label));
 
       if (tabDef.id === 'controls') {
@@ -484,7 +513,7 @@ export class AppShell {
       });
 
       this.hubTabButtons.set(tabDef.id, btn);
-      hubTabsBar.appendChild(btn);
+      this.hubTabsBarEl.appendChild(btn);
     }
 
     // Hub Body & 5 Panel Slots
@@ -492,8 +521,10 @@ export class AppShell {
     this.hubBodyEl.dataset.testid = 'hub-body';
 
     const playPanel = createEl('div', 'hub-panel');
+    playPanel.id = 'hub-panel-play';
     playPanel.dataset.testid = 'hub-panel-play';
     playPanel.setAttribute('role', 'tabpanel');
+    playPanel.setAttribute('aria-labelledby', 'hub-tab-play');
 
     // Play Panel -> Viewport Mode Section
     const viewportSection = createEl('section', 'play-section');
@@ -688,23 +719,31 @@ export class AppShell {
 
     // Mountable slot panels for Trainer, Profiles, Controls, Codex
     const trainerPanelSlot = createEl('div', 'hub-panel');
+    trainerPanelSlot.id = 'hub-panel-trainer';
     trainerPanelSlot.dataset.testid = 'hub-panel-trainer';
     trainerPanelSlot.setAttribute('role', 'tabpanel');
+    trainerPanelSlot.setAttribute('aria-labelledby', 'hub-tab-trainer');
     trainerPanelSlot.hidden = true;
 
     const profilesPanelSlot = createEl('div', 'hub-panel');
+    profilesPanelSlot.id = 'hub-panel-profiles';
     profilesPanelSlot.dataset.testid = 'hub-panel-profiles';
     profilesPanelSlot.setAttribute('role', 'tabpanel');
+    profilesPanelSlot.setAttribute('aria-labelledby', 'hub-tab-profiles');
     profilesPanelSlot.hidden = true;
 
     const controlsPanelSlot = createEl('div', 'hub-panel');
+    controlsPanelSlot.id = 'hub-panel-controls';
     controlsPanelSlot.dataset.testid = 'hub-panel-controls';
     controlsPanelSlot.setAttribute('role', 'tabpanel');
+    controlsPanelSlot.setAttribute('aria-labelledby', 'hub-tab-controls');
     controlsPanelSlot.hidden = true;
 
     const codexPanelSlot = createEl('div', 'hub-panel');
+    codexPanelSlot.id = 'hub-panel-codex';
     codexPanelSlot.dataset.testid = 'hub-panel-codex';
     codexPanelSlot.setAttribute('role', 'tabpanel');
+    codexPanelSlot.setAttribute('aria-labelledby', 'hub-tab-codex');
     codexPanelSlot.hidden = true;
 
     this.hubPanels.set('play', playPanel);
@@ -735,9 +774,15 @@ export class AppShell {
       createEl('span', undefined, ' · Original game by SoulGame Studio'),
     );
 
-    this.hubDrawerEl.append(hubHeader, hubTabsBar, this.hubBodyEl, hubFooter);
+    this.hubDrawerEl.append(hubHeader, this.hubTabsBarEl, this.hubBodyEl, hubFooter);
 
-    // 4. Confirm Dialog & Toast Container
+    // 4. Screen-Reader Live Announcer, Confirm Dialog & Toast Container
+    this.srAnnouncerEl = createEl('div', 'sr-only');
+    this.srAnnouncerEl.dataset.testid = 'sr-announcer';
+    this.srAnnouncerEl.setAttribute('role', 'status');
+    this.srAnnouncerEl.setAttribute('aria-live', 'polite');
+    this.srAnnouncerEl.setAttribute('aria-atomic', 'true');
+
     this.confirmDialog = new ConfirmDialog();
 
     this.toastContainerEl = createEl('div', 'toast-container');
@@ -750,6 +795,7 @@ export class AppShell {
       this.floatingDockEl,
       this.hubBackdropEl,
       this.hubDrawerEl,
+      this.srAnnouncerEl,
       this.confirmDialog.getElement(),
       this.toastContainerEl,
     );
@@ -787,7 +833,29 @@ export class AppShell {
     this.hubDrawerEl.setAttribute('aria-hidden', String(!open));
     this.menuFabEl.classList.toggle('is-open', open);
     this.menuFabEl.setAttribute('aria-expanded', String(open));
+    this.announce(open ? 'Rogue Soul Hub opened.' : 'Rogue Soul Hub closed.');
     this.callbacks.onHubOpenChange(open);
+
+    if (open) {
+      window.requestAnimationFrame(() => {
+        if (!this.destroyed && this.hubOpen && !this.confirmDialog.isOpen()) {
+          this.hubTabButtons.get(this.activeHubTab)?.focus();
+        }
+      });
+    }
+  }
+
+  public announce(message: string): void {
+    const trimmed = message.trim();
+    if (this.destroyed || trimmed.length === 0) {
+      return;
+    }
+    this.srAnnouncerEl.textContent = '';
+    window.requestAnimationFrame(() => {
+      if (!this.destroyed) {
+        this.srAnnouncerEl.textContent = trimmed;
+      }
+    });
   }
 
   public isHubOpen(): boolean {
@@ -802,6 +870,7 @@ export class AppShell {
       const isSelected = id === tab;
       btn.classList.toggle('is-active', isSelected);
       btn.setAttribute('aria-selected', String(isSelected));
+      btn.tabIndex = isSelected ? 0 : -1;
     }
 
     for (const [id, panel] of this.hubPanels.entries()) {
@@ -819,6 +888,7 @@ export class AppShell {
   }
 
   public setActiveGameDisplay(game: GameId): void {
+    const changed = this.activeGame !== game;
     this.activeGame = game;
     const isRs1 = game === 'rs1';
 
@@ -828,6 +898,10 @@ export class AppShell {
     this.switchRs1Btn.setAttribute('aria-pressed', String(isRs1));
     this.switchRs2Btn.classList.toggle('is-active', !isRs1);
     this.switchRs2Btn.setAttribute('aria-pressed', String(!isRs1));
+
+    if (changed) {
+      this.announce(`Active game switched to ${isRs1 ? 'Rogue Soul 1' : 'Rogue Soul 2'}.`);
+    }
   }
 
   public setActiveProfileDisplay(name: string): void {
@@ -1116,6 +1190,7 @@ export class AppShell {
     this.destroyed = true;
     this.transitionToken += 1;
     document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
+    this.hubTabsBarEl.removeEventListener('keydown', this.handleHubTabsKeyDown);
 
     for (const timerId of this.toastTimers.values()) {
       window.clearTimeout(timerId);
@@ -1282,6 +1357,7 @@ export class AppShell {
     });
 
     document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+    this.hubTabsBarEl.addEventListener('keydown', this.handleHubTabsKeyDown);
   }
 
   private renderTrainerPill(): void {
