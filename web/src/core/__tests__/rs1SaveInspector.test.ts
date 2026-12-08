@@ -331,6 +331,30 @@ describe('inspectRs1Saves', () => {
     try {
       const emptySummary = inspectRs1Saves(new MemoryStorage());
       expect(emptySummary.storagePrefix).toBe('play.onethesis.test/game/rogue-soul-1-game.swf/');
+
+      Object.defineProperty(globalThis, 'location', {
+        value: {
+          hostname: 'anhducad1111.github.io',
+          href: 'https://anhducad1111.github.io/rogue-soul-web/',
+        },
+        configurable: true,
+        writable: true,
+      });
+      const subpathSummary = inspectRs1Saves(new MemoryStorage());
+      expect(subpathSummary.storagePrefix).toBe(
+        'anhducad1111.github.io/rogue-soul-web/game/rogue-soul-1-game.swf/',
+      );
+
+      Object.defineProperty(globalThis, 'location', {
+        value: {
+          hostname: 'play.onethesis.test',
+          href: ':::not-a-valid-url:::',
+        },
+        configurable: true,
+        writable: true,
+      });
+      const badHrefSummary = inspectRs1Saves(new MemoryStorage());
+      expect(badHrefSummary.storagePrefix).toBe('play.onethesis.test/game/rogue-soul-1-game.swf/');
     } finally {
       if (originalLocation) {
         Object.defineProperty(globalThis, 'location', originalLocation);

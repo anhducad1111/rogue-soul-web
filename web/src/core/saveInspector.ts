@@ -226,9 +226,21 @@ function detectFallbackPrefix(explicitFallback?: string): string {
   if (explicitFallback !== undefined && explicitFallback.trim().length > 0) {
     return normalizeStoragePrefix(explicitFallback);
   }
-  const maybeGlobal = globalThis as { location?: { hostname?: string } };
-  if (maybeGlobal.location && typeof maybeGlobal.location.hostname === 'string' && maybeGlobal.location.hostname.length > 0) {
-    return deriveDefaultStoragePrefix(maybeGlobal.location.hostname);
+  const maybeGlobal = globalThis as { location?: { hostname?: string; href?: string } };
+  if (
+    maybeGlobal.location &&
+    typeof maybeGlobal.location.hostname === 'string' &&
+    maybeGlobal.location.hostname.length > 0
+  ) {
+    let swfPathname = '/game/rogue-soul-2-game.swf';
+    if (typeof maybeGlobal.location.href === 'string' && maybeGlobal.location.href.length > 0) {
+      try {
+        swfPathname = new URL('./game/rogue-soul-2-game.swf', maybeGlobal.location.href).pathname;
+      } catch {
+        // Fall back to root SWF pathname when location.href is non-URL.
+      }
+    }
+    return deriveDefaultStoragePrefix(maybeGlobal.location.hostname, swfPathname);
   }
   return '';
 }

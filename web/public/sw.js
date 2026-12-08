@@ -12,7 +12,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-const CACHE_NAME = 'rs2-web-v8';
+const CACHE_NAME = 'rs2-web-v9';
 
 const PRECACHE_URLS = [
   './',
@@ -26,6 +26,18 @@ const CACHE_FIRST_PATTERN = /\.(?:wasm|mp3|svg)$/i;
 const IMMUTABLE_ASSET_PATTERN = /\/assets\/[^/]+-[A-Za-z0-9_-]{6,}\.(?:js|css)$/i;
 const NETWORK_FIRST_PATTERN = /\.swf$/i;
 const STALE_WHILE_REVALIDATE_PATTERN = /\.(?:html|js|css|json|webmanifest)$/i;
+
+function getScopeUrl(relativePath) {
+  try {
+    const base =
+      self.registration && self.registration.scope
+        ? self.registration.scope
+        : self.location.href;
+    return new URL(relativePath, base).href;
+  } catch {
+    return relativePath;
+  }
+}
 
 function isCacheableResponse(response) {
   return (
@@ -129,7 +141,11 @@ async function handleNetworkFirst(request, isNavigation) {
       return cached;
     }
     if (isNavigation) {
-      const fallback = (await cache.match('./index.html')) || (await cache.match('./'));
+      const fallback =
+        (await cache.match(getScopeUrl('./index.html'))) ||
+        (await cache.match(getScopeUrl('./'))) ||
+        (await cache.match('./index.html')) ||
+        (await cache.match('./'));
       if (fallback) {
         return fallback;
       }

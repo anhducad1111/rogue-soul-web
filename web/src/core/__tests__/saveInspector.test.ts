@@ -581,13 +581,26 @@ describe('inspectRuffleSaves', () => {
     expect(numericSummary.prisonersFreed).toBe(1);
     expect(numericSummary.survivalUnlocked).toBe(true);
 
-    // Empty storage with globalThis.location.hostname derives default prefix cleanly
-    const g = globalThis as { location?: { hostname?: string } };
+    // Empty storage with globalThis.location.hostname derives root or subpath prefix cleanly
+    const g = globalThis as { location?: { hostname?: string; href?: string } };
     const prevLocation = g.location;
     g.location = { hostname: '127.0.0.1' };
     try {
       const fallbackSummary = inspectRuffleSaves(new MemoryStorage());
       expect(fallbackSummary.storagePrefix).toBe('127.0.0.1/game/rogue-soul-2-game.swf/');
+
+      g.location = {
+        hostname: 'anhducad1111.github.io',
+        href: 'https://anhducad1111.github.io/rogue-soul-web/',
+      };
+      const subpathSummary = inspectRuffleSaves(new MemoryStorage());
+      expect(subpathSummary.storagePrefix).toBe(
+        'anhducad1111.github.io/rogue-soul-web/game/rogue-soul-2-game.swf/',
+      );
+
+      g.location = { hostname: '127.0.0.1', href: ':::not-a-valid-url:::' };
+      const malformedHrefSummary = inspectRuffleSaves(new MemoryStorage());
+      expect(malformedHrefSummary.storagePrefix).toBe('127.0.0.1/game/rogue-soul-2-game.swf/');
     } finally {
       if (prevLocation === undefined) {
         delete g.location;

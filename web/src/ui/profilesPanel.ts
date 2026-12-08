@@ -51,6 +51,7 @@ import {
   inspectRuffleSaves,
   type RogueSoul2SaveSummary,
 } from '../core/saveInspector';
+import { formatBackupDiffPreview } from '../core/saveTelemetry';
 import { exportRuffleSaveBundle, type GameId } from '../core/solCodec';
 import {
   inspectRawSolEntries,
@@ -2599,12 +2600,8 @@ export class ProfilesPanel {
 
   private buildRestoreDiffPreview(snapshot: RollingBackupSnapshot | undefined): string {
     const activeGame = this.deps.getActiveGame();
-    const baseLine = snapshot
-      ? `Restore "${snapshot.reason}" snapshot? Your current live ${getGameTitle(activeGame)} save will be replaced and reloaded.`
-      : `Restoring this snapshot will replace your current live ${getGameTitle(activeGame)} save and reload the runtime.`;
-
     if (!snapshot) {
-      return baseLine;
+      return formatBackupDiffPreview({ game: activeGame, snapshot: null });
     }
 
     try {
@@ -2613,32 +2610,32 @@ export class ProfilesPanel {
       const backupStorage = buildBundleReadStorage(snapshot.bundle.entries, prefix);
 
       if (activeGame === 'rs2') {
-        const cur = this.inspectLiveRs2();
-        const bak = inspectRuffleSaves(backupStorage, {
+        const currentRs2 = this.inspectLiveRs2();
+        const backupRs2 = inspectRuffleSaves(backupStorage, {
           swfPathMatch: swfPath,
           fallbackPrefix: prefix,
         });
-        return (
-          `${baseLine}\n` +
-          `Completion: ${cur.overallProgressPercent}% → ${bak.overallProgressPercent}% · ` +
-          `Soulons: ${formatNumber(cur.soulons)} → ${formatNumber(bak.soulons)} · ` +
-          `Zones: ${cur.zonesCompleted}/10 → ${bak.zonesCompleted}/10`
-        );
+        return formatBackupDiffPreview({
+          game: 'rs2',
+          snapshot,
+          currentRs2,
+          backupRs2,
+        });
       }
 
-      const cur = this.inspectLiveRs1();
-      const bak = inspectRs1Saves(backupStorage, {
+      const currentRs1 = this.inspectLiveRs1();
+      const backupRs1 = inspectRs1Saves(backupStorage, {
         swfPathMatch: swfPath,
         fallbackPrefix: prefix,
       });
-      return (
-        `${baseLine}\n` +
-        `Completion: ${cur.completionPercent}% → ${bak.completionPercent}% · ` +
-        `Best Score: ${formatNumber(cur.bestScore)} → ${formatNumber(bak.bestScore)} · ` +
-        `Distance: ${formatNumber(cur.bestDistance)}m → ${formatNumber(bak.bestDistance)}m`
-      );
+      return formatBackupDiffPreview({
+        game: 'rs1',
+        snapshot,
+        currentRs1,
+        backupRs1,
+      });
     } catch {
-      return baseLine;
+      return formatBackupDiffPreview({ game: activeGame, snapshot });
     }
   }
 

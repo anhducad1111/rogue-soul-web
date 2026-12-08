@@ -571,10 +571,29 @@ export class RogueSoulRuntime {
 
   private resolvePublicPath(): string | undefined {
     const existingPublicPath = window.RufflePlayer?.config?.publicPath;
-    if (typeof existingPublicPath === 'string' && existingPublicPath.length > 0) {
-      return existingPublicPath;
+    const rawPath =
+      typeof existingPublicPath === 'string' && existingPublicPath.length > 0
+        ? existingPublicPath
+        : DEFAULT_RUFFLE_CONFIG.publicPath;
+
+    if (typeof rawPath !== 'string' || rawPath.length === 0) {
+      return rawPath;
     }
-    return DEFAULT_RUFFLE_CONFIG.publicPath;
+
+    const protocol = window.location?.protocol ?? '';
+    if (
+      (protocol === 'http:' || protocol === 'https:') &&
+      typeof window.location?.href === 'string' &&
+      window.location.href.length > 0
+    ) {
+      try {
+        return new URL(rawPath, window.location.href).href;
+      } catch {
+        return rawPath;
+      }
+    }
+
+    return rawPath;
   }
 
   private buildConfig(): RuffleConfig {

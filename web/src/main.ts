@@ -18,16 +18,11 @@ import {
   type HotkeyContext,
 } from './core/hotkeys';
 import {
-  ALL_GAME_ACTIONS,
-  createEmptyGamepadState,
   FLASH_DEFAULT_KEYCODES,
   FLASH_TARGET_KEYS,
   KeyRemapper,
-  pollGamepadDelta,
   WEB_KEYBINDS_STORAGE_KEY,
   type GameAction,
-  type GamepadActionState,
-  type GamepadSnapshot,
   type RemappedKeyTarget,
 } from './core/keyRemapper';
 import {
@@ -43,6 +38,7 @@ import {
   inspectRuffleSaves,
   type RogueSoul2SaveSummary,
 } from './core/saveInspector';
+import { formatPlayTelemetry } from './core/saveTelemetry';
 import type { StorageLike } from './core/slotManager';
 import type { GameId } from './core/solCodec';
 import { SpeedrunTimer } from './core/speedrunTimer';
@@ -56,6 +52,7 @@ import {
   TRAINER_WIDESCREEN_VIEW_WIDTH,
   type TrainerState,
 } from './core/trainerState';
+import { GamepadController } from './runtime/gamepadController';
 import {
   isSyntheticKeyEvent,
   RogueSoulRuntime,
@@ -65,7 +62,6 @@ import { AmbientVfxLayer } from './ui/ambientVfx';
 import {
   AppShell,
   type HubTabId,
-  type PlayTelemetryInfo,
   type ToastVariant,
 } from './ui/appShell';
 import type { CodexDrawer } from './ui/codexDrawer';
@@ -99,6 +95,7 @@ const LEGACY_SW_CACHE_NAMES: ReadonlySet<string> = new Set([
   'rs2-web-v5',
   'rs2-web-v6',
   'rs2-web-v7',
+  'rs2-web-v8',
 ]);
 
 interface TargetKeySpec {
@@ -211,22 +208,6 @@ function getSafeLocalStorage(): Storage | null {
   }
 }
 
-function getFirstConnectedGamepad(): Gamepad | null {
-  if (typeof navigator.getGamepads !== 'function') {
-    return null;
-  }
-
-  const pads = navigator.getGamepads();
-  for (let i = 0; i < pads.length; i += 1) {
-    const pad = pads[i];
-    if (pad !== null && pad.connected) {
-      return pad;
-    }
-  }
-
-  return null;
-}
-
 function bootstrap(): void {
   const appRoot = document.getElementById('app');
   if (!appRoot) {
@@ -284,6 +265,7 @@ function bootstrap(): void {
 
   // Runtime & UI component references
   let runtime!: RogueSoulRuntime;
+  let gamepadController!: GamepadController;
   let appShell!: AppShell;
   let ambientVfx!: AmbientVfxLayer;
   let speedrunOverlay!: SpeedrunOverlay;
@@ -308,10 +290,6 @@ function bootstrap(): void {
 
   // Track held synthetic inputs so keys never stick on blur, hub open, or game switch
   const activeSyntheticKeyboard = new Map<string, RemappedKeyTarget>();
-  let gamepadState: GamepadActionState = createEmptyGamepadState();
-  const gamepadButtonsBuffer: boolean[] = [];
-  let connectedGamepadId: string | null = null;
-  let gamepadRafId: number | null = null;
 
   const releaseAllKeyboardSyntheticKeys = (): void => {
     for (const target of activeSyntheticKeyboard.values()) {
@@ -325,19 +303,9 @@ function bootstrap(): void {
     activeSyntheticKeyboard.clear();
   };
 
-  const releaseAllGamepadActions = (): void => {
-    for (const action of ALL_GAME_ACTIONS) {
-      if (gamepadState[action]) {
-        const target = getTargetKeyForGame(activeGame, action);
-        runtime.dispatchSyntheticKey('keyup', target.flashKeyCode, target.flashCode, target.flashKey);
-      }
-    }
-    gamepadState = createEmptyGamepadState();
-  };
-
   const releaseAllSyntheticInputs = (): void => {
     releaseAllKeyboardSyntheticKeys();
-    releaseAllGamepadActions();
+    gamepadController.releaseAllActions();
     touchOverlay.releaseAll();
   };
 
@@ -346,139 +314,6 @@ function bootstrap(): void {
     appShell.isHubOpen() &&
     appShell.getActiveHubTab() === 'controls' &&
     !appShell.isConfirmOpen();
-
-  const stopGamepadPolling = (): void => {
-    if (gamepadRafId !== null) {
-      window.cancelAnimationFrame(gamepadRafId);
-      gamepadRafId = null;
-    }
-  };
-
-  const startGamepadPolling = (): void => {
-    if (
-      tornDown ||
-      gamepadRafId !== null ||
-      document.hidden ||
-      connectedGamepadId === null ||
-      appShell.isConfirmOpen()
-    ) {
-      return;
-    }
-    const testerActive = isGamepadTesterActive();
-    if (!testerActive && (appShell.isHubOpen() || controlsModal?.isOpen() === true)) {
-      return;
-    }
-    gamepadRafId = window.requestAnimationFrame(pollGamepadFrame);
-  };
-
-  const syncGamepadConnection = (pad: Gamepad | null, notifyToast: boolean): void => {
-    const nextId = pad ? pad.id : null;
-    const changed = nextId !== connectedGamepadId;
-
-    if (changed) {
-      const wasConnected = connectedGamepadId !== null;
-      connectedGamepadId = nextId;
-
-      const isConnected = pad !== null;
-      appShell.setGamepadConnected(isConnected);
-      controlsModal?.setGamepadStatus(isConnected, pad?.id);
-
-      if (!isConnected) {
-        releaseAllGamepadActions();
-        controlsModal?.updateGamepadTelemetry(null);
-        stopGamepadPolling();
-      }
-
-      if (notifyToast) {
-        if (isConnected) {
-          appShell.showToast(`Gamepad connected: ${pad.id}`, 'success');
-        } else if (wasConnected) {
-          appShell.showToast('Gamepad disconnected', 'warning');
-        }
-      }
-    }
-
-    if (pad !== null) {
-      startGamepadPolling();
-    }
-  };
-
-  const pollGamepadFrame = (): void => {
-    gamepadRafId = null;
-
-    if (tornDown || document.hidden) {
-      releaseAllGamepadActions();
-      controlsModal?.updateGamepadTelemetry(null);
-      return;
-    }
-
-    const pad = getFirstConnectedGamepad();
-    if (pad === null) {
-      syncGamepadConnection(null, true);
-      return;
-    }
-
-    if (pad.id !== connectedGamepadId) {
-      syncGamepadConnection(pad, true);
-    }
-
-    const buttonCount = pad.buttons.length;
-    gamepadButtonsBuffer.length = buttonCount;
-    for (let i = 0; i < buttonCount; i += 1) {
-      const button = pad.buttons[i];
-      gamepadButtonsBuffer[i] = button.pressed || button.value > 0.5;
-    }
-
-    if (isGamepadTesterActive()) {
-      releaseAllGamepadActions();
-      controlsModal?.updateGamepadTelemetry({
-        buttons: gamepadButtonsBuffer,
-        axes: pad.axes,
-        deadzone: gamepadDeadzone,
-      });
-      startGamepadPolling();
-      return;
-    }
-
-    if (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal?.isOpen() === true) {
-      releaseAllGamepadActions();
-      controlsModal?.updateGamepadTelemetry(null);
-      return;
-    }
-
-    if (runtime.isMounted()) {
-      const snapshot: GamepadSnapshot = {
-        buttons: gamepadButtonsBuffer,
-        axes: pad.axes,
-      };
-      const delta = pollGamepadDelta(gamepadState, snapshot, gamepadDeadzone);
-      gamepadState = delta.next;
-
-      for (const action of delta.pressed) {
-        const target = getTargetKeyForGame(activeGame, action);
-        runtime.dispatchSyntheticKey(
-          'keydown',
-          target.flashKeyCode,
-          target.flashCode,
-          target.flashKey,
-        );
-      }
-
-      for (const action of delta.released) {
-        const target = getTargetKeyForGame(activeGame, action);
-        runtime.dispatchSyntheticKey(
-          'keyup',
-          target.flashKeyCode,
-          target.flashCode,
-          target.flashKey,
-        );
-      }
-    } else {
-      releaseAllGamepadActions();
-    }
-
-    startGamepadPolling();
-  };
 
   const cancelTrainerPolling = (): void => {
     trainerPollToken += 1;
@@ -601,15 +436,14 @@ function bootstrap(): void {
           fallbackPrefix: rs1Prefix,
         });
       latestRs1SaveSummary = rs1;
-      const info: PlayTelemetryInfo = {
-        profileName: profile.name,
-        avatar: profile.avatar,
-        game: 'rs1',
-        progressPercent: rs1.completionPercent,
-        primaryStat: rs1.hasSaveData ? `${rs1.bestScore.toLocaleString()} Best` : 'New Run',
-        secondaryStat: `${rs1.awardsUnlocked}/${rs1.awardsTotal} Awards · ${rs1.medalsTotal} Medals`,
-      };
-      appShell.setPlayTelemetry(info);
+      appShell.setPlayTelemetry(
+        formatPlayTelemetry({
+          profileName: profile.name,
+          avatar: profile.avatar,
+          game: 'rs1',
+          rs1Summary: rs1,
+        }),
+      );
       return;
     }
 
@@ -620,15 +454,14 @@ function bootstrap(): void {
         fallbackPrefix: rs2Prefix,
       });
     latestSaveSummary = rs2;
-    const info: PlayTelemetryInfo = {
-      profileName: profile.name,
-      avatar: profile.avatar,
-      game: 'rs2',
-      progressPercent: rs2.overallProgressPercent,
-      primaryStat: `${rs2.soulons.toLocaleString()} Soulons`,
-      secondaryStat: `Zones ${rs2.zonesCompleted}/10 · ${rs2.overallProgressPoints}/174 pts`,
-    };
-    appShell.setPlayTelemetry(info);
+    appShell.setPlayTelemetry(
+      formatPlayTelemetry({
+        profileName: profile.name,
+        avatar: profile.avatar,
+        game: 'rs2',
+        rs2Summary: rs2,
+      }),
+    );
   };
 
   const refreshSaveSummary = (): RogueSoul2SaveSummary => {
@@ -658,7 +491,7 @@ function bootstrap(): void {
     const confirmed = await appShell.confirm(opts);
     if (!tornDown && !appShell.isHubOpen()) {
       runtime.focus();
-      startGamepadPolling();
+      gamepadController.startPolling();
     }
     return confirmed;
   };
@@ -859,10 +692,11 @@ function bootstrap(): void {
         controlsModal = modal;
         appShell.attachControlsPanel(modal.getEmbeddedElement());
         modal.setDeadzone(gamepadDeadzone);
-        modal.setGamepadStatus(connectedGamepadId !== null, connectedGamepadId ?? undefined);
+        const padId = gamepadController.getConnectedGamepadId();
+        modal.setGamepadStatus(padId !== null, padId ?? undefined);
         modal.setEmbeddedActive(appShell.isHubOpen() && appShell.getActiveHubTab() === 'controls');
         if (isGamepadTesterActive()) {
-          startGamepadPolling();
+          gamepadController.startPolling();
         }
         return modal;
       })
@@ -985,9 +819,9 @@ function bootstrap(): void {
         void ensureControlsModalLoaded();
       }
       if (isGamepadTesterActive()) {
-        startGamepadPolling();
+        gamepadController.startPolling();
       } else {
-        stopGamepadPolling();
+        gamepadController.stopPolling();
         controlsModal?.updateGamepadTelemetry(null);
       }
 
@@ -1023,7 +857,7 @@ function bootstrap(): void {
       codexDrawer?.setOpen(false);
       controlsModal?.updateGamepadTelemetry(null);
       stopCodexSaveHeartbeat();
-      startGamepadPolling();
+      gamepadController.startPolling();
       runtime.focus();
     }
   };
@@ -1462,6 +1296,37 @@ function bootstrap(): void {
   appShell.attachTouchOverlay(touchOverlay.getElement());
   appShell.attachTrainerPanel(trainerPanel.getElement());
 
+  gamepadController = new GamepadController({
+    getDeadzone: () => gamepadDeadzone,
+    isGameplayInputBlocked: () =>
+      appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal?.isOpen() === true,
+    isTesterActive: isGamepadTesterActive,
+    isRuntimeReady: () => runtime.isMounted(),
+    onActionChange: (action, pressed) => {
+      const target = getTargetKeyForGame(activeGame, action);
+      runtime.dispatchSyntheticKey(
+        pressed ? 'keydown' : 'keyup',
+        target.flashKeyCode,
+        target.flashCode,
+        target.flashKey,
+      );
+    },
+    onConnectionChange: (connected, padId, notifyToast) => {
+      appShell.setGamepadConnected(connected);
+      controlsModal?.setGamepadStatus(connected, padId ?? undefined);
+      if (notifyToast) {
+        if (connected && padId) {
+          appShell.showToast(`Gamepad connected: ${padId}`, 'success');
+        } else if (!connected) {
+          appShell.showToast('Gamepad disconnected', 'warning');
+        }
+      }
+    },
+    onTelemetry: (frame) => {
+      controlsModal?.updateGamepadTelemetry(frame);
+    },
+  });
+
   runtime = new RogueSoulRuntime(appShell.getMountElement(), SWF_URLS[activeGame], {
     onReady: () => {
       appShell.setLoading(false);
@@ -1471,7 +1336,7 @@ function bootstrap(): void {
       profilesPanel?.refresh();
       startTrainerBridgeHandshake();
       if (!appShell.isHubOpen()) {
-        startGamepadPolling();
+        gamepadController.startPolling();
         runtime.focus();
       }
     },
@@ -1715,18 +1580,6 @@ function bootstrap(): void {
   window.addEventListener('keydown', handleGlobalKeyEvent, { capture: true });
   window.addEventListener('keyup', handleGlobalKeyEvent, { capture: true });
 
-  // HTML5 Gamepad connection lifecycle (RAF runs strictly on demand)
-  const handleGamepadConnected = (event: GamepadEvent): void => {
-    syncGamepadConnection(event.gamepad, true);
-  };
-
-  const handleGamepadDisconnected = (): void => {
-    syncGamepadConnection(getFirstConnectedGamepad(), true);
-  };
-
-  window.addEventListener('gamepadconnected', handleGamepadConnected);
-  window.addEventListener('gamepaddisconnected', handleGamepadDisconnected);
-
   // Debounced window resize refreshes live trainer viewport dimensions
   const handleWindowResize = (): void => {
     if (resizeTimerId !== null) {
@@ -1750,18 +1603,18 @@ function bootstrap(): void {
     if (document.hidden) {
       releaseAllSyntheticInputs();
       controlsModal?.updateGamepadTelemetry(null);
-      stopGamepadPolling();
+      gamepadController.stopPolling();
       refreshSaveSummary();
     } else {
-      syncGamepadConnection(getFirstConnectedGamepad(), false);
-      startGamepadPolling();
+      gamepadController.syncConnection(false);
+      gamepadController.startPolling();
     }
   };
 
   const handlePageHide = (): void => {
     releaseAllSyntheticInputs();
     controlsModal?.updateGamepadTelemetry(null);
-    stopGamepadPolling();
+    gamepadController.stopPolling();
     refreshSaveSummary();
   };
 
@@ -1797,7 +1650,7 @@ function bootstrap(): void {
 
     cancelTrainerPolling();
     stopCodexSaveHeartbeat();
-    stopGamepadPolling();
+    gamepadController.destroy();
     if (resizeTimerId !== null) {
       window.clearTimeout(resizeTimerId);
       resizeTimerId = null;
@@ -1805,8 +1658,6 @@ function bootstrap(): void {
 
     window.removeEventListener('keydown', handleGlobalKeyEvent, { capture: true });
     window.removeEventListener('keyup', handleGlobalKeyEvent, { capture: true });
-    window.removeEventListener('gamepadconnected', handleGamepadConnected);
-    window.removeEventListener('gamepaddisconnected', handleGamepadDisconnected);
     window.removeEventListener('resize', handleWindowResize);
     window.removeEventListener('blur', handleWindowBlur);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -1836,7 +1687,7 @@ function bootstrap(): void {
   window.addEventListener('beforeunload', handleBeforeUnload);
 
   // Initial sync & non-blocking runtime boot
-  syncGamepadConnection(getFirstConnectedGamepad(), false);
+  gamepadController.syncConnection(false);
   refreshSaveSummary();
 
   void mountGame(`Loading ${getGameTitle(activeGame)}...`);

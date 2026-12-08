@@ -1054,6 +1054,14 @@ export class JukeboxPanel {
     if (track && typeof MediaMetadata === 'function') {
       const game = getTrackGame(track);
       try {
+        let artworkSrc = './icon.svg';
+        try {
+          if (typeof window !== 'undefined' && window.location?.href) {
+            artworkSrc = new URL('./icon.svg', window.location.href).href;
+          }
+        } catch {
+          artworkSrc = './icon.svg';
+        }
         ms.metadata = new MediaMetadata({
           title: track.title,
           artist: 'SoulGame Studio',
@@ -1061,7 +1069,7 @@ export class JukeboxPanel {
             game === 'rs1'
               ? 'Rogue Soul 1 Original Soundtrack'
               : 'Rogue Soul 2 Original Soundtrack',
-          artwork: [{ src: './icon.svg', sizes: '512x512', type: 'image/svg+xml' }],
+          artwork: [{ src: artworkSrc, sizes: '512x512', type: 'image/svg+xml' }],
         });
       } catch {
         // Ignore MediaMetadata failures in restricted environments.
