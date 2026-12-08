@@ -72,6 +72,7 @@ export interface AppShellCallbacks {
   onToggleSpeedrun?: () => void;
   onToggleInputHud?: () => void;
   onTogglePerfHud?: () => void;
+  onExportTrophyCard?: () => void;
 }
 
 interface QualityOption {
@@ -247,6 +248,14 @@ const SHAPES_ACTIVITY: readonly SvgShapeSpec[] = [
   { tag: 'polyline', attrs: { points: '22 12 18 12 15 21 9 3 6 12 2 12' } },
 ];
 
+const SHAPES_TROPHY: readonly SvgShapeSpec[] = [
+  { tag: 'path', attrs: { d: 'M8 21h8' } },
+  { tag: 'path', attrs: { d: 'M12 17v4' } },
+  { tag: 'path', attrs: { d: 'M7 4h10v6a5 5 0 0 1-10 0V4Z' } },
+  { tag: 'path', attrs: { d: 'M17 6h3v2a3 3 0 0 1-3 3' } },
+  { tag: 'path', attrs: { d: 'M7 6H4v2a3 3 0 0 0 3 3' } },
+];
+
 function createEl<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -358,6 +367,7 @@ export class AppShell {
   private readonly speedrunBtn: HTMLButtonElement;
   private readonly inputHudBtn: HTMLButtonElement;
   private readonly perfHudBtn: HTMLButtonElement;
+  private readonly trophyCardBtn: HTMLButtonElement;
   private readonly reloadBtn: HTMLButtonElement;
 
   // Attached slot contents
@@ -903,6 +913,15 @@ export class AppShell {
     );
     this.perfHudBtn.setAttribute('aria-pressed', 'false');
 
+    this.trophyCardBtn = this.createCommandButton(
+      'btn-trophy-card',
+      SHAPES_TROPHY,
+      'Trophy Card PNG',
+      'Export Shareable Completion Trophy Card PNG',
+    );
+    this.trophyCardBtn.classList.add('cmd-btn--gold');
+    this.trophyCardBtn.style.gridColumn = 'span 2';
+
     this.reloadBtn = this.createCommandButton(
       'btn-reload',
       SHAPES_RELOAD,
@@ -919,6 +938,7 @@ export class AppShell {
       this.speedrunBtn,
       this.inputHudBtn,
       this.perfHudBtn,
+      this.trophyCardBtn,
       this.reloadBtn,
     );
     displaySection.append(qualityRow, actionsGrid);
@@ -1749,6 +1769,11 @@ export class AppShell {
     this.perfHudBtn.addEventListener('click', () => {
       this.perfHudBtn.blur();
       this.callbacks.onTogglePerfHud?.();
+    });
+
+    this.trophyCardBtn.addEventListener('click', () => {
+      this.trophyCardBtn.blur();
+      this.callbacks.onExportTrophyCard?.();
     });
 
     this.reloadBtn.addEventListener('click', () => {

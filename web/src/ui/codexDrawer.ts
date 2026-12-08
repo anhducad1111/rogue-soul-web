@@ -33,6 +33,14 @@ import {
 import type { RogueSoul1SaveSummary } from '../core/rs1SaveInspector';
 import type { RogueSoul2SaveSummary } from '../core/saveInspector';
 import type { GameId } from '../core/solCodec';
+import {
+  computeUpgradePlan,
+  createMaxedUpgradeTargets,
+  extractCurrentUpgradeLevels,
+  RS2_TOTAL_UPGRADE_LEVELS,
+  RS2_TOTAL_UPGRADE_SOULONS,
+  type Rs2UpgradeId,
+} from '../core/upgradePlanner';
 import { JukeboxPanel } from './jukeboxPanel';
 
 export interface CodexDrawerDeps {
@@ -386,6 +394,7 @@ export class CodexDrawer {
   private rs1Summary: RogueSoul1SaveSummary | null = null;
   private lastSummarySignature = 'none';
   private lastRs1SummarySignature = 'none';
+  private plannerTargets: Record<Rs2UpgradeId, number> | null = null;
   private dirty = false;
 
   private readonly onCloseClick: () => void;
@@ -1372,12 +1381,220 @@ export class CodexDrawer {
     }
     container.append(formulaCard);
 
+    // Interactive RS2 Upgrade & Soulon Planner
+    const plannerCard = createEl('section', 'upgrade-planner-card');
+    plannerCard.dataset.testid = 'upgrade-planner';
+    plannerCard.setAttribute('aria-label', 'Interactive Upgrade & Soulon Planner');
+    this.renderUpgradePlannerInto(plannerCard, live);
+    container.append(plannerCard);
+
     const list = createEl('div', 'codex-list');
     for (const upgrade of CODEX.upgrades) {
       const currentLevel = live !== null ? (levelMap.get(upgrade.id) ?? 0) : null;
       list.append(this.createUpgradeCard(upgrade, currentLevel));
     }
     container.append(list);
+  }
+
+  private renderUpgradePlannerInto(
+    host: HTMLElement,
+    live: RogueSoul2SaveSummary | null,
+  ): void {
+    const currentLevels = extractCurrentUpgradeLevels(live);
+    if (this.plannerTargets === null) {
+      this.plannerTargets = { ...currentLevels };
+    } else {
+      // Ensure planner targets stay >= current live save levels
+      const keys = Object.keys(currentLevels) as Rs2UpgradeId[];
+      for (const key of keys) {
+        if (this.plannerTargets[key] < currentLevels[key]) {
+          this.plannerTargets[key] = currentLevels[key];
+        }
+      }
+    }
+
+    const walletSoulons = live !== null ? live.soulons : 0;
+    const maxUnlockedZone =
+      live !== null ? Math.max(1, Math.min(10, live.zonesCompleted + 1)) : 10;
+
+    const plan = computeUpgradePlan({
+      currentLevels,
+      targetLevels: this.plannerTargets,
+      walletSoulons,
+      maxUnlockedZone,
+      maxRecommendations: 3,
+    });
+
+    const frag = document.createDocumentFragment();
+
+    // Header + Max All / Reset to Live actions
+    const header = createEl('div', 'planner-header');
+    const titleBlock = createEl('div', 'planner-title-block');
+    titleBlock.append(
+      createEl('h3', 'section-heading planner-heading', 'Upgrade & Soulon Planner'),
+      createEl(
+        'span',
+        'planner-subtitle',
+        `Plan target levels (${RS2_TOTAL_UPGRADE_LEVELS} max · ${formatNumber(RS2_TOTAL_UPGRADE_SOULONS)} S total)`,
+      ),
+    );
+
+    const actions = createEl('div', 'planner-actions');
+    const maxAllBtn = createEl('button', 'btn btn-sm btn-primary', 'Max All');
+    maxAllBtn.type = 'button';
+    maxAllBtn.dataset.testid = 'planner-max-all';
+    maxAllBtn.addEventListener('click', () => {
+      this.plannerTargets = createMaxedUpgradeTargets();
+      this.renderUpgradePlannerInto(host, this.getLiveSave());
+    });
+
+    const resetBtn = createEl('button', 'btn btn-sm btn-ghost', 'Reset to Live');
+    resetBtn.type = 'button';
+    resetBtn.dataset.testid = 'planner-reset';
+    resetBtn.addEventListener('click', () => {
+      this.plannerTargets = extractCurrentUpgradeLevels(this.getLiveSave());
+      this.renderUpgradePlannerInto(host, this.getLiveSave());
+    });
+
+    actions.append(maxAllBtn, resetBtn);
+    header.append(titleBlock, actions);
+    frag.append(header);
+
+    // Summary KPI strip
+    const summaryStrip = createEl('div', 'planner-summary-grid');
+    summaryStrip.dataset.testid = 'planner-summary';
+
+    const buildKpi = (label: string, val: string, sub: string, tone?: string): HTMLDivElement => {
+      const box = createEl('div', tone ? `planner-kpi ${tone}` : 'planner-kpi');
+      box.append(
+        createEl('span', 'planner-kpi-label', label),
+        createEl('span', 'planner-kpi-val', val),
+        createEl('span', 'planner-kpi-sub', sub),
+      );
+      return box;
+    };
+
+    summaryStrip.append(
+      buildKpi(
+        'Target Levels',
+        `${plan.targetLevelsTotal}/${plan.maxLevelsTotal}`,
+        plan.levelsGained > 0
+          ? `+${plan.levelsGained} from Lv ${plan.currentLevelsTotal}`
+          : `Current: Lv ${plan.currentLevelsTotal}`,
+      ),
+      buildKpi(
+        'Plan Cost',
+        `${formatNumber(plan.totalCostSoulons)} S`,
+        `Wallet: ${formatNumber(plan.walletSoulons)} S`,
+      ),
+      buildKpi(
+        plan.shortfallSoulons > 0 ? 'Shortfall' : 'Status',
+        plan.shortfallSoulons > 0
+          ? `-${formatNumber(plan.shortfallSoulons)} S`
+          : 'Funded',
+        plan.shortfallSoulons > 0
+          ? 'Farm zones below'
+          : `${formatNumber(plan.surplusSoulons)} S surplus`,
+        plan.shortfallSoulons > 0 ? 'is-shortfall' : 'is-funded',
+      ),
+    );
+    frag.append(summaryStrip);
+
+    // 9-Upgrade Interactive Steppers
+    const rowsWrap = createEl('div', 'planner-rows');
+    for (const row of plan.rows) {
+      const rowEl = createEl(
+        'div',
+        row.levelsToBuy > 0 ? 'planner-row is-planned' : 'planner-row',
+      );
+      rowEl.dataset.testid = `planner-row-${row.id}`;
+
+      const info = createEl('div', 'planner-row-info');
+      info.append(
+        createEl('span', 'planner-row-title', row.title),
+        createEl(
+          'span',
+          'planner-row-levels',
+          `Lv ${row.currentLevel} → ${row.targetLevel}/${row.maxLevel}`,
+        ),
+      );
+
+      const stepper = createEl('div', 'planner-stepper');
+      const decBtn = createEl('button', 'planner-step-btn', '−');
+      decBtn.type = 'button';
+      decBtn.dataset.testid = `planner-dec-${row.id}`;
+      decBtn.setAttribute('aria-label', `Decrease target level for ${row.title}`);
+      decBtn.disabled = row.targetLevel <= row.currentLevel;
+      decBtn.addEventListener('click', () => {
+        if (!this.plannerTargets) return;
+        this.plannerTargets[row.id] = Math.max(row.currentLevel, row.targetLevel - 1);
+        this.renderUpgradePlannerInto(host, this.getLiveSave());
+      });
+
+      const targetVal = createEl('span', 'planner-step-val', String(row.targetLevel));
+
+      const incBtn = createEl('button', 'planner-step-btn', '+');
+      incBtn.type = 'button';
+      incBtn.dataset.testid = `planner-inc-${row.id}`;
+      incBtn.setAttribute('aria-label', `Increase target level for ${row.title}`);
+      incBtn.disabled = row.targetLevel >= row.maxLevel;
+      incBtn.addEventListener('click', () => {
+        if (!this.plannerTargets) return;
+        this.plannerTargets[row.id] = Math.min(row.maxLevel, row.targetLevel + 1);
+        this.renderUpgradePlannerInto(host, this.getLiveSave());
+      });
+
+      stepper.append(decBtn, targetVal, incBtn);
+
+      const costEl = createEl(
+        'span',
+        row.costSoulons > 0 ? 'planner-row-cost is-nonzero' : 'planner-row-cost',
+        row.costSoulons > 0 ? `${formatNumber(row.costSoulons)} S` : '—',
+      );
+
+      rowEl.append(info, stepper, costEl);
+      rowsWrap.append(rowEl);
+    }
+    frag.append(rowsWrap);
+
+    // Top Farming Zones Table
+    const farmSection = createEl('div', 'planner-farming');
+    farmSection.dataset.testid = 'planner-farming-zones';
+    farmSection.append(
+      createEl(
+        'div',
+        'planner-farming-title',
+        plan.shortfallSoulons > 0
+          ? `Top Farming Zones (to cover ${formatNumber(plan.shortfallSoulons)} S shortfall)`
+          : 'Top Farming Zones (Best Badge Reward Efficiency)',
+      ),
+    );
+
+    const farmTable = createEl('div', 'planner-farm-list');
+    for (const zone of plan.topFarmingZones) {
+      const fRow = createEl('div', 'planner-farm-row');
+      const zName = createEl('span', 'planner-farm-name', `Z${zone.zoneId} · ${zone.name}`);
+      const zReward = createEl(
+        'span',
+        'planner-farm-reward',
+        `${formatNumber(zone.badgeReward)} S (${zone.soulonsPer100m}/100m)`,
+      );
+      const zRuns = createEl(
+        'span',
+        zone.runsNeeded > 0 ? 'planner-farm-runs is-needed' : 'planner-farm-runs',
+        zone.runsNeeded > 0
+          ? `${zone.runsNeeded} run${zone.runsNeeded === 1 ? '' : 's'}`
+          : zone.isUnlocked
+            ? 'Unlocked'
+            : 'Locked',
+      );
+      fRow.append(zName, zReward, zRuns);
+      farmTable.append(fRow);
+    }
+    farmSection.append(farmTable);
+    frag.append(farmSection);
+
+    host.replaceChildren(frag);
   }
 
   private createUpgradeCard(upgrade: UpgradeEntry, currentLevel: number | null): HTMLElement {

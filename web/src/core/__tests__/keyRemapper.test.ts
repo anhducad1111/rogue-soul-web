@@ -6,13 +6,18 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  CONTROL_PRESET_CATALOG,
   createEmptyGamepadState,
   FLASH_DEFAULT_KEYCODES,
+  getPresetBindings,
   KeyRemapper,
   pollGamepadDelta,
   PRESET_ARROWS,
+  PRESET_LEFT_HANDED,
   PRESET_WASD,
+  PRESET_WASD_SPACE,
   WEB_KEYBINDS_STORAGE_KEY,
+  type ControlPresetName,
 } from '../keyRemapper';
 
 class MemoryStorage implements Storage {
@@ -53,6 +58,34 @@ describe('KeyRemapper', () => {
 
     const wasdInit = new KeyRemapper('wasd');
     expect(wasdInit.getActivePreset()).toBe('wasd');
+
+    // Verify all 4 control presets in CONTROL_PRESET_CATALOG have 8 distinct keys & roundtrip cleanly
+    expect(CONTROL_PRESET_CATALOG.map((p) => p.id)).toEqual([
+      'arrows',
+      'wasd',
+      'wasdSpace',
+      'leftHanded',
+    ]);
+    for (const preset of CONTROL_PRESET_CATALOG) {
+      const codes = Object.values(preset.bindings);
+      expect(new Set(codes).size).toBe(8);
+      remapper.applyPreset(preset.id);
+      expect(remapper.getActivePreset()).toBe(preset.id);
+      expect(remapper.getAllBindings()).toEqual(preset.bindings);
+    }
+
+    expect(getPresetBindings('wasdSpace')).toEqual(PRESET_WASD_SPACE);
+    expect(getPresetBindings('leftHanded')).toEqual(PRESET_LEFT_HANDED);
+    expect(getPresetBindings('unknown' as ControlPresetName)).toEqual(PRESET_ARROWS);
+
+    const spaceInit = new KeyRemapper('wasdSpace');
+    expect(spaceInit.resolveTargetKey('Space')?.action).toBe('jump');
+    expect(spaceInit.resolveTargetKey('ShiftLeft')?.action).toBe('slide');
+    expect(spaceInit.resolveTargetKey('KeyE')?.action).toBe('projectile');
+
+    const leftInit = new KeyRemapper('leftHanded');
+    expect(leftInit.resolveTargetKey('KeyI')?.action).toBe('jump');
+    expect(leftInit.resolveTargetKey('KeyL')?.action).toBe('forwards');
 
     remapper.setEnabled(false);
     remapper.reset();

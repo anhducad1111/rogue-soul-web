@@ -15,7 +15,14 @@ export type GameAction =
   | 'pause'
   | 'confirm';
 
-export type ControlPresetName = 'arrows' | 'wasd';
+export type ControlPresetName = 'arrows' | 'wasd' | 'wasdSpace' | 'leftHanded';
+
+export interface ControlPresetMeta {
+  readonly id: ControlPresetName;
+  readonly label: string;
+  readonly shortSummary: string;
+  readonly bindings: Readonly<Record<GameAction, string>>;
+}
 
 export interface RemappedKeyTarget {
   action: GameAction;
@@ -101,6 +108,60 @@ export const PRESET_WASD: Readonly<Record<GameAction, string>> = {
   confirm: 'Enter',
 };
 
+export const PRESET_WASD_SPACE: Readonly<Record<GameAction, string>> = {
+  forwards: 'KeyD',
+  backwards: 'KeyA',
+  jump: 'Space',
+  dropDown: 'KeyS',
+  slide: 'ShiftLeft',
+  projectile: 'KeyE',
+  pause: 'KeyP',
+  confirm: 'Enter',
+};
+
+export const PRESET_LEFT_HANDED: Readonly<Record<GameAction, string>> = {
+  forwards: 'KeyL',
+  backwards: 'KeyJ',
+  jump: 'KeyI',
+  dropDown: 'KeyK',
+  slide: 'KeyZ',
+  projectile: 'KeyX',
+  pause: 'KeyP',
+  confirm: 'Enter',
+};
+
+export const CONTROL_PRESET_CATALOG: readonly ControlPresetMeta[] = Object.freeze([
+  Object.freeze({
+    id: 'arrows',
+    label: 'Classic Arrows',
+    shortSummary: 'Arrows + Z / X',
+    bindings: PRESET_ARROWS,
+  }),
+  Object.freeze({
+    id: 'wasd',
+    label: 'WASD + J/K',
+    shortSummary: 'WASD + K Slide / J Throw',
+    bindings: PRESET_WASD,
+  }),
+  Object.freeze({
+    id: 'wasdSpace',
+    label: 'WASD + Space',
+    shortSummary: 'A/D + Space Jump + Shift / E',
+    bindings: PRESET_WASD_SPACE,
+  }),
+  Object.freeze({
+    id: 'leftHanded',
+    label: 'Left-Handed',
+    shortSummary: 'IJKL + Z Slide / X Throw',
+    bindings: PRESET_LEFT_HANDED,
+  }),
+]);
+
+export function getPresetBindings(preset: ControlPresetName): Record<GameAction, string> {
+  const found = CONTROL_PRESET_CATALOG.find((item) => item.id === preset);
+  return { ...(found ? found.bindings : PRESET_ARROWS) };
+}
+
 const SCROLL_PREVENTION_CODES = new Set<string>([
   'ArrowUp',
   'ArrowDown',
@@ -131,7 +192,7 @@ export class KeyRemapper {
   private enabled = true;
 
   constructor(initialPreset: ControlPresetName = 'arrows') {
-    this.bindings = initialPreset === 'wasd' ? { ...PRESET_WASD } : { ...PRESET_ARROWS };
+    this.bindings = getPresetBindings(initialPreset);
   }
 
   isEnabled(): boolean {
@@ -176,7 +237,7 @@ export class KeyRemapper {
   }
 
   applyPreset(preset: ControlPresetName): void {
-    this.bindings = preset === 'wasd' ? { ...PRESET_WASD } : { ...PRESET_ARROWS };
+    this.bindings = getPresetBindings(preset);
   }
 
   reset(): void {
@@ -185,11 +246,10 @@ export class KeyRemapper {
   }
 
   getActivePreset(): ControlPresetName | 'custom' {
-    if (matchesPreset(this.bindings, PRESET_ARROWS)) {
-      return 'arrows';
-    }
-    if (matchesPreset(this.bindings, PRESET_WASD)) {
-      return 'wasd';
+    for (const preset of CONTROL_PRESET_CATALOG) {
+      if (matchesPreset(this.bindings, preset.bindings)) {
+        return preset.id;
+      }
     }
     return 'custom';
   }

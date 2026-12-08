@@ -11,6 +11,7 @@
 import { GLOBAL_HOTKEY_REFERENCE } from '../core/hotkeys';
 import {
   ALL_GAME_ACTIONS,
+  CONTROL_PRESET_CATALOG,
   KeyRemapper,
   type ControlPresetName,
   type GameAction,
@@ -203,8 +204,8 @@ export class ControlsModal {
   private readonly footerEl: HTMLDivElement;
   private readonly embeddedHostEl: HTMLDivElement;
   private readonly embeddedHintEl: HTMLParagraphElement;
-  private readonly arrowsBtn: HTMLButtonElement;
-  private readonly wasdBtn: HTMLButtonElement;
+  private readonly presetButtons = new Map<ControlPresetName, HTMLButtonElement>();
+  private readonly presetHandlers = new Map<ControlPresetName, () => void>();
   private readonly resetBtn: HTMLButtonElement;
   private readonly closeBtn: HTMLButtonElement;
   private readonly doneBtn: HTMLButtonElement;
@@ -277,15 +278,20 @@ export class ControlsModal {
     presetBar.setAttribute('role', 'group');
     presetBar.setAttribute('aria-label', 'Control presets');
 
-    this.arrowsBtn = createEl('button', 'preset-btn', 'Arrows + Z/X');
-    this.arrowsBtn.type = 'button';
-    this.arrowsBtn.dataset.testid = 'preset-arrows';
-
-    this.wasdBtn = createEl('button', 'preset-btn', 'WASD + K/J');
-    this.wasdBtn.type = 'button';
-    this.wasdBtn.dataset.testid = 'preset-wasd';
-
-    presetBar.append(this.arrowsBtn, this.wasdBtn);
+    for (const preset of CONTROL_PRESET_CATALOG) {
+      const btn = createEl('button', 'preset-btn', preset.label);
+      btn.type = 'button';
+      btn.dataset.testid = `preset-${preset.id}`;
+      btn.title = preset.shortSummary;
+      btn.setAttribute('aria-pressed', 'false');
+      const handler = (): void => {
+        this.applyPreset(preset.id, preset.label);
+      };
+      btn.addEventListener('click', handler);
+      this.presetButtons.set(preset.id, btn);
+      this.presetHandlers.set(preset.id, handler);
+      presetBar.appendChild(btn);
+    }
 
     this.resetBtn = createEl('button', 'btn btn-sm btn-ghost', 'Reset Defaults');
     this.resetBtn.type = 'button';
@@ -492,8 +498,6 @@ export class ControlsModal {
     this.backdrop.addEventListener('click', this.handleBackdropClick);
     this.closeBtn.addEventListener('click', this.handleCloseClick);
     this.doneBtn.addEventListener('click', this.handleCloseClick);
-    this.arrowsBtn.addEventListener('click', this.handleArrowsPresetClick);
-    this.wasdBtn.addEventListener('click', this.handleWasdPresetClick);
     this.resetBtn.addEventListener('click', this.handleResetClick);
     this.deadzoneSliderEl.addEventListener('input', this.handleDeadzoneInput);
 
@@ -659,8 +663,14 @@ export class ControlsModal {
     this.backdrop.removeEventListener('click', this.handleBackdropClick);
     this.closeBtn.removeEventListener('click', this.handleCloseClick);
     this.doneBtn.removeEventListener('click', this.handleCloseClick);
-    this.arrowsBtn.removeEventListener('click', this.handleArrowsPresetClick);
-    this.wasdBtn.removeEventListener('click', this.handleWasdPresetClick);
+    for (const [presetId, btn] of this.presetButtons.entries()) {
+      const handler = this.presetHandlers.get(presetId);
+      if (handler !== undefined) {
+        btn.removeEventListener('click', handler);
+      }
+    }
+    this.presetButtons.clear();
+    this.presetHandlers.clear();
     this.resetBtn.removeEventListener('click', this.handleResetClick);
     this.deadzoneSliderEl.removeEventListener('input', this.handleDeadzoneInput);
     for (const [action, btn] of this.keycapButtons.entries()) {
@@ -694,14 +704,6 @@ export class ControlsModal {
 
   private readonly handleCloseClick = (): void => {
     this.close();
-  };
-
-  private readonly handleArrowsPresetClick = (): void => {
-    this.applyPreset('arrows', 'Arrows + Z/X');
-  };
-
-  private readonly handleWasdPresetClick = (): void => {
-    this.applyPreset('wasd', 'WASD + K/J');
   };
 
   private readonly handleResetClick = (): void => {
@@ -818,13 +820,12 @@ export class ControlsModal {
 
   private syncBindingsUi(): void {
     const activePreset = this.deps.remapper.getActivePreset();
-    const isArrows = activePreset === 'arrows';
-    const isWasd = activePreset === 'wasd';
 
-    this.arrowsBtn.classList.toggle('is-active', isArrows);
-    this.arrowsBtn.setAttribute('aria-pressed', String(isArrows));
-    this.wasdBtn.classList.toggle('is-active', isWasd);
-    this.wasdBtn.setAttribute('aria-pressed', String(isWasd));
+    for (const [presetId, btn] of this.presetButtons.entries()) {
+      const active = activePreset === presetId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
 
     for (const action of ALL_GAME_ACTIONS) {
       const btn = this.keycapButtons.get(action);

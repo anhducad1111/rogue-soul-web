@@ -70,6 +70,7 @@ export interface ProfilesPanelDeps {
   onSaveUpdated: () => void;
   onToast: (message: string, variant?: 'info' | 'success' | 'warning' | 'error') => void;
   onRenameProfile?: (profileId: string, newName: string) => void;
+  onExportTrophyCard?: () => void;
   requestConfirm?: (opts: ConfirmDialogOptions) => Promise<boolean>;
 }
 
@@ -437,6 +438,7 @@ export class ProfilesPanel {
   private readonly newNameInput: HTMLInputElement;
   private readonly createBtn: HTMLButtonElement;
   private readonly importProfileBtn: HTMLButtonElement;
+  private readonly trophyCardBtn: HTMLButtonElement;
   private readonly importFileInput: HTMLInputElement;
   private readonly dropzoneEl: HTMLDivElement;
   private readonly avatarOptions: AvatarOptionEntry[] = [];
@@ -615,12 +617,26 @@ export class ProfilesPanel {
     this.importProfileBtn.type = 'button';
     this.importProfileBtn.dataset.testid = 'profile-import-btn';
 
+    this.trophyCardBtn = createEl(
+      'button',
+      'btn btn-sm btn-secondary',
+      'Trophy Card PNG',
+    );
+    this.trophyCardBtn.type = 'button';
+    this.trophyCardBtn.dataset.testid = 'profiles-trophy-card';
+    this.trophyCardBtn.title = 'Export Shareable Completion Trophy Card PNG';
+
     this.importFileInput = createEl('input', 'save-file-input');
     this.importFileInput.type = 'file';
     this.importFileInput.accept = '.json,application/json';
     this.importFileInput.dataset.testid = 'profile-import-input';
 
-    createActionsRow.append(this.createBtn, this.importProfileBtn, this.importFileInput);
+    createActionsRow.append(
+      this.createBtn,
+      this.importProfileBtn,
+      this.trophyCardBtn,
+      this.importFileInput,
+    );
 
     this.dropzoneEl = createEl('div', 'profile-dropzone');
     this.dropzoneEl.dataset.testid = 'profile-dropzone';
@@ -1033,6 +1049,7 @@ export class ProfilesPanel {
     this.deleteConfirmBtn.addEventListener('click', this.handleDeleteConfirmClick);
     this.createFormEl.addEventListener('submit', this.handleCreateFormSubmit);
     this.importProfileBtn.addEventListener('click', this.handleImportBtnClick);
+    this.trophyCardBtn.addEventListener('click', this.handleTrophyCardClick);
     this.importFileInput.addEventListener('change', this.handleImportFileChange);
     this.dropzoneEl.addEventListener('click', this.handleImportBtnClick);
     this.dropzoneEl.addEventListener('keydown', this.handleDropzoneKeyDown);
@@ -1088,6 +1105,7 @@ export class ProfilesPanel {
     this.deleteConfirmBtn.removeEventListener('click', this.handleDeleteConfirmClick);
     this.createFormEl.removeEventListener('submit', this.handleCreateFormSubmit);
     this.importProfileBtn.removeEventListener('click', this.handleImportBtnClick);
+    this.trophyCardBtn.removeEventListener('click', this.handleTrophyCardClick);
     this.importFileInput.removeEventListener('change', this.handleImportFileChange);
     this.dropzoneEl.removeEventListener('click', this.handleImportBtnClick);
     this.dropzoneEl.removeEventListener('keydown', this.handleDropzoneKeyDown);
@@ -1154,6 +1172,7 @@ export class ProfilesPanel {
     this.newNameInput.disabled = nextBusy;
     this.createBtn.disabled = nextBusy;
     this.importProfileBtn.disabled = nextBusy;
+    this.trophyCardBtn.disabled = nextBusy;
     this.dropzoneEl.classList.toggle('is-disabled', nextBusy);
     this.dropzoneEl.setAttribute('aria-disabled', String(nextBusy));
     this.deleteConfirmCancelBtn.disabled = nextBusy;
@@ -2685,6 +2704,14 @@ export class ProfilesPanel {
       }
     }
   }
+
+  private readonly handleTrophyCardClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    this.trophyCardBtn.blur();
+    this.deps.onExportTrophyCard?.();
+  };
 
   private readonly handleRawSolToggleClick = (): void => {
     if (this.destroyed) {

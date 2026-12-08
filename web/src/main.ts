@@ -41,7 +41,7 @@ import {
 import { formatPlayTelemetry } from './core/saveTelemetry';
 import type { StorageLike } from './core/slotManager';
 import type { GameId } from './core/solCodec';
-import { SpeedrunTimer } from './core/speedrunTimer';
+import { SpeedrunTimer, type SpeedrunExportPayload } from './core/speedrunTimer';
 import { TrainerLoadoutStore, type TrainerLoadout } from './core/trainerPresets';
 import {
   createDefaultTrainerState,
@@ -291,6 +291,7 @@ function bootstrap(): void {
   let loadGeneration = 0;
   let resizeTimerId: number | null = null;
   let mutedForJukebox = false;
+  let exportingTrophyCard = false;
   let tornDown = false;
 
   // Track held synthetic inputs & keycap display states so keys never stick on blur/hub/switch
@@ -625,6 +626,9 @@ function bootstrap(): void {
           },
           onSaveUpdated: () => {
             refreshSaveSummary();
+          },
+          onExportTrophyCard: () => {
+            void handleExportTrophyCard();
           },
           onToast: handleToast,
         });
@@ -1132,6 +1136,74 @@ function bootstrap(): void {
     }
   };
 
+  const handleExportTrophyCard = async (): Promise<void> => {
+    if (tornDown || exportingTrophyCard) {
+      return;
+    }
+    exportingTrophyCard = true;
+    try {
+      const rs2 = refreshSaveSummary();
+      const rs1 =
+        latestRs1SaveSummary ??
+        inspectRs1Saves(getSafeLocalStorage() ?? EMPTY_STORAGE, {
+          swfPathMatch: RS1_SWF_PATHNAME,
+          fallbackPrefix: rs1Prefix,
+        });
+      const profile = profileManager.getActiveProfile();
+
+      let rs1SpeedrunPbMs: number | null = null;
+      let rs2SpeedrunPbMs: number | null = null;
+      try {
+        const exported = JSON.parse(speedrunTimer.exportJson()) as SpeedrunExportPayload;
+        rs1SpeedrunPbMs = exported.games?.rs1?.personalBestMs ?? null;
+        rs2SpeedrunPbMs = exported.games?.rs2?.personalBestMs ?? null;
+      } catch {
+        // Ignore speedrun serialization failures.
+      }
+
+      const { renderTrophyCardPng, downloadTrophyCardBlob } = await import('./ui/trophyCard');
+      if (tornDown) {
+        return;
+      }
+
+      const blob = await renderTrophyCardPng({
+        profileName: profile.name,
+        avatar: profile.avatar,
+        activeGame,
+        rs2CompletionPercent: rs2.overallProgressPercent,
+        rs2CompletionPoints: rs2.overallProgressPoints,
+        rs2Soulons: rs2.soulons,
+        rs2Stars: rs2.starsAvailable + rs2.starsSpent,
+        rs2ZonesCompleted: rs2.zonesCompleted,
+        rs2ZonesPerfect: rs2.zonesPerfect,
+        rs2ArenaMedals: rs2.arenaMedals,
+        rs2SkinsOwned: rs2.skinsOwnedCount,
+        rs2TotalKills: rs2.totalKills,
+        rs2SpeedrunPbMs,
+        rs1CompletionPercent: rs1.completionPercent,
+        rs1AwardsUnlocked: rs1.awardsUnlocked,
+        rs1MedalsTotal: rs1.medalsTotal,
+        rs1BestScore: rs1.bestScore,
+        rs1BestDistance: rs1.bestDistance,
+        rs1SpeedrunPbMs,
+      });
+
+      if (!blob) {
+        appShell.showToast('Unable to render Trophy Card PNG in this browser.', 'warning');
+        return;
+      }
+
+      downloadTrophyCardBlob(blob, profile.name);
+      appShell.showToast(`Exported Trophy Card PNG for ${profile.name}`, 'success');
+    } catch {
+      if (!tornDown) {
+        appShell.showToast('Failed to export Trophy Card PNG.', 'error');
+      }
+    } finally {
+      exportingTrophyCard = false;
+    }
+  };
+
   appShell = new AppShell(appRoot, {
     onSwitchGame: (game: GameId) => {
       void switchActiveGame(game, true);
@@ -1236,6 +1308,9 @@ function bootstrap(): void {
     },
     onCaptureSnapshot: () => {
       void handleCaptureSnapshot();
+    },
+    onExportTrophyCard: () => {
+      void handleExportTrophyCard();
     },
     onToggleSpeedrun: () => {
       const visible = speedrunOverlay.toggleVisible();
