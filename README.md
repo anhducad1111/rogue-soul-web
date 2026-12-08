@@ -3,12 +3,12 @@
 [![Ruffle WASM](https://img.shields.io/badge/Ruffle_WASM-nightly.2026.12.8-37528c?style=flat-square)](https://ruffle.rs/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Vitest](https://img.shields.io/badge/Vitest-100%2F100_passing-6e9f18?style=flat-square&logo=vitest&logoColor=white)](#testing--verification)
-[![Coverage](https://img.shields.io/badge/Core_Coverage-99.25%25-2ea44f?style=flat-square)](#testing--verification)
+[![Vitest](https://img.shields.io/badge/Vitest-109%2F109_passing-6e9f18?style=flat-square&logo=vitest&logoColor=white)](#testing--verification)
+[![Coverage](https://img.shields.io/badge/Core_Coverage-99.77%25_Stmts_%7C_98.33%25_Branch-2ea44f?style=flat-square)](#testing--verification)
 [![Offline PWA](https://img.shields.io/badge/PWA-100%25_Offline-b91c1c?style=flat-square)](#quick-start)
 [![Preservation](https://img.shields.io/badge/Flash_Preservation-RS1_%2B_RS2-c28e2c?style=flat-square)](#credits-preservation-notice--maintainer)
 
-> **Self-hosted, offline-first, true widescreen Flash preservation suite for *Rogue Soul* (2012) and *Rogue Soul 2* (2014) — powered by bundled Ruffle WebAssembly, reproducible ActionScript 3 bytecode patching, a live `ExternalInterface` trainer, a pure TypeScript AMF0/AMF3 `.sol` save codec & dual-game sandbox editor with rolling backups, a speedrun split timer HUD, a lazy-loaded dual-game reverse-engineered Codex, and a 24-track OST Jukebox with Web Audio visualizer.**
+> **Self-hosted, offline-first, true widescreen Flash preservation suite for *Rogue Soul* (2012) and *Rogue Soul 2* (2014) — powered by bundled Ruffle WebAssembly, reproducible ActionScript 3 bytecode patching, a live `ExternalInterface` trainer with custom loadouts, a pure TypeScript AMF0/AMF3 `.sol` save codec, dual-game sandboxes, quota-safe rolling backups & read-only raw `.sol` inspector, a speedrun split timer HUD with run history & SVG pace chart, a WCAG AAA high-contrast accessible mode, multi-chunk lazy-loaded panels, and a 24-track OST Jukebox with Web Audio visualizer.**
 
 Repository: [`https://github.com/anhducad1111/rogue-soul-web`](https://github.com/anhducad1111/rogue-soul-web)  
 Original Games by **SoulGame Studio** · Web Preservation Edition & Reverse Engineering by **Duke Nguyen** ([`@anhducad1111`](https://github.com/anhducad1111) · [Portfolio](https://anhducad1111.github.io))
@@ -19,7 +19,7 @@ Original Games by **SoulGame Studio** · Web Preservation Edition & Reverse Engi
 
 **Rogue Soul Collection — Web Edition** preserves both classic Flash action-parkour platformers — **Rogue Soul (2012)** and **Rogue Soul 2 (2014)** by **SoulGame Studio** — inside a single zero-CDN, offline-capable Progressive Web App. Rather than wrapping untouched SWFs in a letterboxed emulator frame, this repository pairs **archival-immutable original binaries** with **fully reproducible ActionScript 3.0 bytecode patch pipelines** (47 verified patches for RS2, 38 verified patches for RS1) built via Python and JPEXS FFDec.
 
-Both games launch natively in any modern browser with **no Adobe Flash Player plugin**, **no external CDN requests**, **zero third-party portal ads or broken social trackers**, **true non-zoom `NO_SCALE` full-bleed widescreen**, adaptive **Dual-Game Visual Themes & Post-Processing Filters**, unified dual-game **Named Player Profiles** backed by a pure TypeScript binary **AMF0/AMF3 `.sol` SharedObject codec** with **rolling backups** and **RS1 + RS2 sandbox patchers**, a real-time **AS3 Trainer** (`rsTrainer`), a **Speedrun Split Timer HUD**, custom **Keyboard / Gamepad (with Live Tester & Deadzone) / Touch** input mapping, a lazy-loaded **Dual-Game Reverse-Engineered Codex** (12 RS2 tabs + 7 RS1 tabs), and a **24-track extracted MP3 OST Jukebox** with live spectrum visualization.
+Both games launch natively in any modern browser with **no Adobe Flash Player plugin**, **no external CDN requests**, **zero third-party portal ads or broken social trackers**, **true non-zoom `NO_SCALE` full-bleed widescreen**, adaptive **Dual-Game Visual Themes, 3-Level Ambient Embers VFX, Post-Processing Filters & WCAG AAA High-Contrast Mode**, unified dual-game **Named Player Profiles** backed by a pure TypeScript binary **AMF0/AMF3 `.sol` SharedObject codec** with **quota-safe rolling backups**, **RS1 + RS2 sandbox patchers**, and a **read-only AMF3 Raw `.sol` Inspector**, a real-time **AS3 Trainer** (`rsTrainer`) with **5 built-in + 8 custom loadouts**, a **Speedrun Split Timer HUD** with **10-run history & SVG Split Pace Chart**, custom **Keyboard / Gamepad (with Live Tester & Deadzone) / Touch** input mapping, a multi-chunk lazy-loaded **Dual-Game Reverse-Engineered Codex** (12 RS2 tabs + 7 RS1 tabs), and a **24-track extracted MP3 OST Jukebox** with live spectrum visualization.
 
 ---
 
@@ -32,10 +32,10 @@ Both games launch natively in any modern browser with **no Adobe Flash Player pl
 | **Offline Flash Emulation** | Full | Full | Bundled self-hosted Ruffle WebAssembly (`nightly.2026.12.8`), zero CDN, installable PWA (`sw.js`) |
 | **True Non-Zoom Widescreen** | Full (`NO_SCALE`) | Full (`NO_SCALE`) | Dynamic `1066+ x 600` logical viewport (`Global.uiRoot` + extended scrolling/spawn horizons), toggleable to Classic `4:3` (`800 x 600`) |
 | **Ad & Sponsor Stripping** | 100% Stripped | 100% Stripped | Removes NotDoppler, Playtomic, MochiBot, Google Analytics, dead Facebook/Twitter/FreeSoulons promos & orphaned frame art; preserves **SoulGame Studio** credits |
-| **Live AS3 Trainer (`rsTrainer`)** | Full | Full + Stars/Bonuses | Real-time Ruffle `ExternalInterface` bridge: God Mode, Infinite Ammo, Infinite Jumps/Glide, Scroll Tempo `0.30x–1.50x`, Dynamic FPS `8–60`, Soulons/Armor refills, 100% Unlock |
-| **Binary `.sol` Save Codec & Profiles** | 47 SharedObjects (4 Presets + Patcher) | 10 SharedObjects (5 Presets + Patcher) | Pure TypeScript AMF0/AMF3 `.sol` encoder/decoder, unified dual-game Named Profiles, Rolling Save Backups (3/game/profile with diff preview), JSON export/import |
-| **Reverse-Engineered Codex & OST** | 7 Codex Tabs + 9 OST Tracks | 12 Codex Tabs + 15 OST Tracks | Lazy-loaded dual-game encyclopedia with ranked multi-token/fuzzy search, category filters, RS1 vs RS2 Comparison Matrix, Boss Weakness Cards, live save overlays + 24 MP3 tracks with Web Audio visualizer, Shuffle/Repeat, MediaSession & auto audio ducking |
-| **Visual Atmosphere & Speedrun Tools** | Full (Indigo Theme + 6 Splits) | Full (Crimson Theme + 10 Splits) | Adaptive RS1/RS2 palette & `<meta name="theme-color">`, 4 GPU CSS visual filters, opt-in Ambient Embers canvas, Speedrun Split Timer HUD (`F9`/`Shift+F9`) with PB export/import, PNG stage snapshots (`F10`) |
+| **Live AS3 Trainer (`rsTrainer`)** | Full + Loadouts | Full + Stars/Bonuses + Loadouts | Real-time Ruffle `ExternalInterface` bridge: 5 built-in presets + up to 8 persisted custom loadouts, God Mode, Infinite Ammo, Infinite Jumps/Glide, Scroll Tempo `0.30x–1.50x`, Dynamic FPS `8–60`, Soulons/Armor refills, 100% Unlock |
+| **Binary `.sol` Save Codec & Profiles** | 47 SharedObjects (4 Presets + Patcher + Raw Inspector) | 10 SharedObjects (5 Presets + Patcher + Raw Inspector) | Pure TypeScript AMF0/AMF3 `.sol` encoder/decoder, unified dual-game Named Profiles, Quota-Safe Rolling Save Backups (3/game/profile with diff preview & auto-eviction), Read-Only Raw `.sol` Tree Inspector, JSON export/import |
+| **Reverse-Engineered Codex & OST** | 7 Codex Tabs + 9 OST Tracks | 12 Codex Tabs + 15 OST Tracks | Lazy-loaded dual-game encyclopedia with ranked multi-token/fuzzy search, category filters, RS1 vs RS2 Comparison Matrix, Boss Weakness Cards, live save overlays + 24 MP3 tracks with cached-gradient Web Audio visualizer, Shuffle/Repeat, MediaSession & auto audio ducking |
+| **Visual Atmosphere, A11y & Speedrun** | Full (Indigo Theme + 6 Splits + History) | Full (Crimson Theme + 10 Splits + History) | Medieval cold-boot curtain, adaptive RS1/RS2 palette & `<meta name="theme-color">`, 4 GPU CSS visual filters, 3-level Ambient Embers (`Off`/`Subtle`/`Vivid`), WCAG AAA High-Contrast UI mode, Speedrun Split Timer HUD (`F9`/`Shift+F9`) with 10-run history, SVG split pace chart & PB export/import, PNG stage snapshots (`F10`) |
 | **Modern Input & Launchers** | Full | Full | Global Hotkeys (`F2`/`F3`/`F4`/`F6`/`F8`/`F9`/`F10`/`Esc`/`M`), custom key remapper (automatic RS1 `F`/`G` translation), HTML5 Gamepad API with Live Tester & configurable deadzone (`0.10–0.50`), Multi-Touch Virtual Arcade Overlay, 1-click Windows `01_run.bat` |
 | **Reproducible SWF Patching** | 38/38 Verified | 47/47 Verified | Deterministic Python + JPEXS FFDec `26.6.0` scripts with archival SHA-256 immutability guards and re-decompiled bytecode assertions |
 
@@ -138,11 +138,11 @@ The web host translates physical browser keys, HTML5 Gamepad inputs, and Multi-T
 
 The stage occupies 100% of the viewport with zero permanent top bar. The slide-in **Rogue Soul Hub** adapts its palette per active game (**Rogue Soul 1** Twilight Indigo `#3730a3` · **Rogue Soul 2** Crimson `#b91c1c`), provides a top **Dual-Game Switcher (`Rogue Soul 1` / `Rogue Soul 2`)**, and organizes controls into five focused panels:
 
-1. **Play** — Live **Active-Profile Telemetry Card** (completion bar, Soulons or Best Score, Zones or Awards/Medals summary), **Widescreen Extended** (`1066+ x 600` non-zoom) vs **Classic 4:3** (`800 x 600`), persisted Master Volume & Mute (default `85%` to prevent clipping from RS2's internal `Settings.volumeMax = 1.5`), Ruffle rendering quality (`Low` / `Medium` / `High` / `Best`), **4 Visual Filter Presets** (`Original`, `Torchlight`, `Crisp Retro`, `Night`) with live swatches, opt-in **Ambient Embers VFX**, **Speedrun Timer HUD** toggle, **PNG Stage Snapshot** (`F10`), Fullscreen (`F4`), Touch Overlay, and SWF Reload.
-2. **Trainer** — Real-time AS3 bridge (`rsTrainer`) with zero-warning handshake, floating active-cheat status pill, **God Mode / Invincible** (hit immunity + pit & wall rescue, `F8`), **Infinite Ammo**, **Infinite Glide / Jumps**, **World Scroll Tempo** (`0.30x–1.50x` slider + `0.5x` / `0.75x` / `1.0x` / `1.3x` presets), **Game Speed FPS** (`8–60` FPS slider + `15` / `22` / `30` / `45` FPS presets), **+1k / +10k / +100k Soulons**, **Refill Armor / Life**, **RS2 Stars (+10 / +50)**, **RS2 Instant Power-Ups** (Infinite Ammo, Invincible, Magnet, Double Soulons), and **One-Click 100% Unlock** (guarded by an accessible confirmation modal).
-3. **Profiles** — Unified dual-game **Named Player Profiles** (`rs2_web_profiles_v2`, inline rename, automatic migration from legacy `rs2_web_slots_v1` slots) storing both RS1 (**47** SharedObjects) and RS2 (**10** SharedObjects) saves alongside per-profile preferences (`lastGame`, `widescreen`, `visualFilter`, `ambientVfx`, `gamepadDeadzone`, custom keybinds). Includes live RS1 & RS2 save completion inspectors, **Rolling Save Backups** (up to 3 auto-captured snapshots per game per profile with restore diff preview), 1-click JSON backup/restore, **4 RS1 Sandbox Presets** (`Fresh`, `Challenges Ready`, `Collector`, `100% Maxed`) + custom RS1 save patcher, and **5 RS2 Sandbox Presets** (`Fresh`, `All Skills`, `Boss Rush`, `Survival`, `100% Maxed`) + custom RS2 save patcher.
-4. **Controls** — Interactive keyboard remapper (Arrows, WASD, or conflict-swapping custom bindings persisted per profile), HTML5 Gamepad connection status, **Live Gamepad Tester** (real-time button & analog stick diagnostics isolated from Flash input), and configurable **Stick Deadzone** (`0.10–0.50`).
-5. **Codex & OST** — Lazy-loaded dual-game encyclopedia with **RS2 Mode (12 tabs)** (`Zones`, `Enemies`, `Bosses` with Weakness Cards, `Upgrades`, `Shop`, `Skins`, `Challenges`, `Arena`, `Survival`, `Secrets`, `RS1 vs RS2`, `OST`) and **RS1 Mode (7 tabs)** (`Enemies`, `Challenges`, `Awards`, `Gear & Loot`, `Physics`, `RS1 vs RS2`, `OST`). Features ranked multi-token/fuzzy search with category filter chips, live RS1 & RS2 save progress overlays, and the **24-track OST Jukebox** (15 RS2 + 9 RS1 MP3s, including the cut RS2 track `MusicLoots`) with a Web Audio Canvas visualizer, Shuffle/Repeat modes, MediaSession controls, and automatic Ruffle game-audio ducking.
+1. **Play** — Live **Active-Profile Telemetry Card** (completion bar, Soulons or Best Score, Zones or Awards/Medals summary), **Widescreen Extended** (`1066+ x 600` non-zoom) vs **Classic 4:3** (`800 x 600`), persisted Master Volume & Mute (default `85%` to prevent clipping from RS2's internal `Settings.volumeMax = 1.5`), Ruffle rendering quality (`Low` / `Medium` / `High` / `Best`), **4 Visual Filter Presets** (`Original`, `Torchlight`, `Crisp Retro`, `Night`) with live swatches, 3-level **Ambient Embers VFX** (`Off` / `Subtle` / `Vivid`), **WCAG AAA High-Contrast UI** mode toggle, **Speedrun Timer HUD** toggle (with collapsible 10-run history & declarative SVG split pace chart), **PNG Stage Snapshot** (`F10`), Fullscreen (`F4`), Touch Overlay, and SWF Reload.
+2. **Trainer** — Real-time AS3 bridge (`rsTrainer`) with zero-warning handshake, floating active-cheat status pill, **Trainer Loadouts** (5 built-in presets — `Vanilla`, `Slow-Mo 0.65×`, `Boss Practice`, `Turbo 1.35×`, `Sandbox God` — plus up to 8 persisted custom user loadouts applied atomically), **God Mode / Invincible** (hit immunity + pit & wall rescue, `F8`), **Infinite Ammo**, **Infinite Glide / Jumps**, **World Scroll Tempo** (`0.30x–1.50x` slider + presets), **Game Speed FPS** (`8–60` FPS slider + presets), **+1k / +10k / +100k Soulons**, **Refill Armor / Life**, **RS2 Stars (+10 / +50)**, **RS2 Instant Power-Ups**, and **One-Click 100% Unlock** (guarded by an accessible confirmation modal).
+3. **Profiles** *(lazy-loaded chunk)* — Unified dual-game **Named Player Profiles** (`rs2_web_profiles_v2`, inline rename, automatic migration from legacy `rs2_web_slots_v1` slots) storing both RS1 (**47** SharedObjects) and RS2 (**10** SharedObjects) saves alongside per-profile preferences (`lastGame`, `widescreen`, `visualFilter`, `ambientVfxIntensity`, `highContrast`, `gamepadDeadzone`, custom keybinds). Includes live RS1 & RS2 save completion inspectors, quota-safe **Rolling Save Backups** (up to 3 auto-captured snapshots per game per profile with restore diff preview and automatic oldest-backup eviction under storage pressure), collapsible read-only **AMF3 Raw `.sol` Inspector** (filterable SharedObject tree with byte/AMF version badges), 1-click JSON backup/restore, **4 RS1 Sandbox Presets** (`Fresh`, `Challenges Ready`, `Collector`, `100% Maxed`) + custom RS1 save patcher, and **5 RS2 Sandbox Presets** (`Fresh`, `All Skills`, `Boss Rush`, `Survival`, `100% Maxed`) + custom RS2 save patcher.
+4. **Controls** *(lazy-loaded chunk)* — Interactive keyboard remapper (Arrows, WASD, or conflict-swapping custom bindings persisted per profile), HTML5 Gamepad connection status, **Live Gamepad Tester** (real-time button & analog stick diagnostics isolated from Flash input), and configurable **Stick Deadzone** (`0.10–0.50`).
+5. **Codex & OST** *(lazy-loaded chunk)* — Dual-game encyclopedia with **RS2 Mode (12 tabs)** (`Zones`, `Enemies`, `Bosses` with Weakness Cards, `Upgrades`, `Shop`, `Skins`, `Challenges`, `Arena`, `Survival`, `Secrets`, `RS1 vs RS2`, `OST`) and **RS1 Mode (7 tabs)** (`Enemies`, `Challenges`, `Awards`, `Gear & Loot`, `Physics`, `RS1 vs RS2`, `OST`). Features ranked multi-token/fuzzy search with category filter chips, live RS1 & RS2 save progress overlays, and the **24-track OST Jukebox** (15 RS2 + 9 RS1 MP3s, including the cut RS2 track `MusicLoots`) with a Web Audio Canvas visualizer, Shuffle/Repeat modes, MediaSession controls, and automatic Ruffle game-audio ducking.
 
 ---
 
@@ -150,34 +150,34 @@ The stage occupies 100% of the viewport with zero permanent top bar. The slide-i
 
 ### Layered Architecture
 
-The web application enforces strict unidirectional separation of concerns: **UI components** never access `window.RufflePlayer` directly, zero `innerHTML` is used anywhere in the UI layer, and **Core Domain modules** (`web/src/core/`) are pure TypeScript with zero DOM or Ruffle dependencies (enabling fast, deterministic Vitest unit testing at **99.25% statement / 96.09% branch / 100% function** coverage).
+The web application enforces strict unidirectional separation of concerns: **UI components** never access `window.RufflePlayer` directly, zero `innerHTML` is used anywhere in the UI layer, and **Core Domain modules** (`web/src/core/`) are pure TypeScript with zero DOM or Ruffle dependencies (enabling fast, deterministic Vitest unit testing at **99.77% statement / 98.33% branch / 100% function** coverage).
 
 ```mermaid
 flowchart TD
     subgraph UI["UI Layer (web/src/ui/)"]
-        Shell["AppShell, ConfirmDialog & AmbientVfxLayer"]
-        SpeedrunUI["SpeedrunOverlay (F9 Split HUD)"]
-        TrainerUI["TrainerPanel"]
-        ProfilesUI["ProfilesPanel (RS1 + RS2 Sandboxes & Backups)"]
-        ControlsUI["ControlsModal (Gamepad Tester) & TouchOverlay"]
+        Shell["AppShell, ConfirmDialog & AmbientVfxLayer (Off/Subtle/Vivid + High Contrast)"]
+        SpeedrunUI["SpeedrunOverlay (F9 Split HUD, Run History & SVG Pace Chart)"]
+        TrainerUI["TrainerPanel (Live Cheats & Custom Loadouts)"]
+        ProfilesUI["Lazy ProfilesPanel (RS1+RS2 Sandboxes, Backups & Raw .sol Inspector)"]
+        ControlsUI["Lazy ControlsModal (Gamepad Tester) & TouchOverlay"]
         CodexUI["Lazy CodexDrawer, JukeboxPanel & AudioVisualizer"]
     end
 
     subgraph Core["Core Domain — Pure TypeScript (web/src/core/)"]
-        TrainerCore["trainerState.ts & hotkeys.ts"]
-        SpeedrunCore["speedrunTimer.ts (RS1/RS2 Splits & PBs)"]
-        SolCodec["solCodec.ts & rs2Schema.ts (Zero-JSON AMF0/AMF3)"]
+        TrainerCore["trainerState.ts, trainerPresets.ts & hotkeys.ts"]
+        SpeedrunCore["speedrunTimer.ts (RS1/RS2 Splits, PBs & 10-Run History)"]
+        SolCodec["solCodec.ts, solInspector.ts & rs2Schema.ts (Zero-JSON AMF0/AMF3)"]
         SaveCore["saveBuilder / rs1SaveBuilder / saveInspector / rs1SaveInspector"]
-        ProfileCore["profileManager.ts (Dual-Game Profiles & Rolling Backups)"]
+        ProfileCore["profileManager.ts (Dual-Game Profiles & Quota-Safe Rolling Backups)"]
         InputCore["keyRemapper.ts (Key Remapper & Gamepad Deadzone Diff)"]
         GameData["gameData.ts & rs1GameData.ts (Lazy Codex & OST Queries)"]
     end
 
     subgraph Runtime["Runtime Adapter & Offline Layer"]
-        Main["main.ts (Composition Root & Dynamic Codex Import)"]
+        Main["main.ts (Composition Root & Multi-Chunk Dynamic Imports)"]
         RuffleAdapter["rufflePlayer.ts (RogueSoulRuntime & PNG Snapshot)"]
         RuffleWasm["Self-Hosted Ruffle WASM (nightly.2026.12.8)"]
-        SW["Service Worker sw.js (rs2-web-v7 · Network-First .swf)"]
+        SW["Service Worker sw.js (rs2-web-v8 · Network-First .swf, Cache-First /assets/)"]
     end
 
     subgraph SWFs["Patched ActionScript 3 Binaries (web/public/game/)"]
@@ -205,8 +205,8 @@ flowchart TD
 | **True Non-Zoom `NO_SCALE` Widescreen & Collision Accuracy** | Flash's `showAll` / zoom crops or stretches artwork, while shifting `Global.main` inside a `StageScaleMode.NO_SCALE` viewport desynchronizes stage-space `hitTestPoint` calls (breaking rope grabs and tooltips). | Separated world space (`Global.main`) from viewport-anchored UI (`Global.uiRoot`), extended parallax/terrain/spawner bounds to dynamic `Global.viewWidth` (`1066+` px), and patched `Rope._manageCollision`, `Rogue._manageHang`, and `Tooltip.appear` to transform points via `Global.main.localToGlobal(...)` / `_container.globalToLocal(...)` prior to `hitTestPoint(..., true)`. |
 | **Ruffle `CurrencyFormatter` Leading-Digit Clipping (`P1`)** | In Ruffle `nightly-2026-12-08`, `flash.globalization.CurrencyFormatter.format(val, true)` omits the leading `"$"`, causing RS2's `utils.Service.formatUsCurrency()` (`.slice(1)`) to chop the first digit of every Soulon balance and shop price (`2000` -> `000`, `0` -> blank). | Removed `flash.globalization.*` and `_cf` from `utils.Service` and replaced `formatUsCurrency(pValue:int)` with a pure AS3 US-thousands-comma formatter (`"0"`, `"300"`, `"2,000"`, `"100,000"`). |
 | **Flash Timeline Depth-Order & Weak-Listener GC Cleanup** | Hiding NotDoppler buttons left behind higher-depth timeline vector art (RS2's bottom-right barrel in `ScreenTitleButtons2`; RS1's wooden picture-frame planks across 5 screens and twin scroll rods in Title `Sprite 909`). Using `useWeakReference = true` allowed Ruffle GC to collect deferred method closures before Frame 28 siblings finished instantiating. | In RS1 `logos.NotDopplerButton` (`A3`), attached strong `Event.FRAME_CONSTRUCTED` / `Event.ENTER_FRAME` listeners (cleaned up on completion and `Event.REMOVED_FROM_STAGE`) that inspect non-container `parent` shapes by `getBounds(parent)` (`left > 100 && right > 220` for `Moregame2` rods) to hide orphaned art without touching valid Title/Menu vector assets. |
-| **Stale SWF Caching in Offline PWA** | Cache-First Service Workers serve outdated `.swf` binaries after bytecode rebuilds unless users manually purge site data. | [`web/public/sw.js`](web/public/sw.js) (`rs2-web-v7`) applies **Network-First** (`cache: 'no-cache'`) to `.swf` binaries and HTML navigation (falling back to cache offline), **Cache-First** to immutable `.wasm`/`.mp3`/`.svg` media, **Stale-While-Revalidate** to JS/CSS/JSON/manifest assets, and direct passthrough for HTTP `Range` requests (`<audio>` scrubbing). |
-| **Bundle Weight & Zero-Warning Boot** | Eagerly bundling RS1/RS2 Codex JSON (~133 kB) bloats initial startup, while polling `ExternalInterface` before AS3 registers `rsTrainer` logs noisy Ruffle warnings. | Extracted zero-JSON schema modules (`rs2Schema.ts`, `rs1SaveBuilder.ts`) and dynamically imported `CodexDrawer` on first tab open (isolating all encyclopedia JSON into a `132.88 kB` lazy chunk), while gating trainer probes via `hasTrainerBridge()` and running Gamepad/Ambient VFX loops strictly on demand. |
+| **Stale SWF Caching in Offline PWA** | Cache-First Service Workers serve outdated `.swf` binaries after bytecode rebuilds unless users manually purge site data. | [`web/public/sw.js`](web/public/sw.js) (`rs2-web-v8`) precaches `./ruffle/ruffle.js` and the app shell, applies **Network-First** (`cache: 'no-cache'`) to `.swf` binaries and HTML navigation (falling back to cache offline), **Cache-First** to immutable `.wasm`/`.mp3`/`.svg` media AND content-hashed Vite `/assets/*-*.(js|css)` lazy chunks, **Stale-While-Revalidate** to unhashed assets, and direct passthrough for HTTP `Range` requests (`<audio>` scrubbing). |
+| **Multi-Chunk Code-Splitting, Quota Resilience & Zero-Warning Boot** | Eagerly bundling Codex JSON, Profiles/Save Sandboxes, and Controls bloats startup, while large RS1 47-key rolling backups risk `QuotaExceededError` and premature `ExternalInterface` polling logs noisy Ruffle warnings. | Isolated `CodexDrawer` (`133.20 kB`), `ProfilesPanel` + `solInspector` (`71.46 kB`), `ControlsModal` (`17.11 kB`), and `saveBuilder` (`15.08 kB`) into retryable on-demand async chunks (keeping entry JS at `197.85 kB` / `52.75 kB` gzip), added automatic oldest-backup eviction on `QuotaExceededError` in `profileManager.ts`/`speedrunTimer.ts`/`trainerPresets.ts`, gated trainer probes via `hasTrainerBridge()`, and cached per-frame Canvas gradients. |
 
 ---
 
@@ -304,7 +304,7 @@ rogue-soul-web/
     ├── public/
     │   ├── icon.svg                    # Vector PWA app icon
     │   ├── manifest.webmanifest        # Standalone landscape PWA manifest
-    │   ├── sw.js                       # Offline Service Worker (rs2-web-v7, Network-First .swf)
+    │   ├── sw.js                       # Offline Service Worker (rs2-web-v8, Network-First .swf, Cache-First /assets/)
     │   ├── game/
     │   │   ├── rogue-soul-1-game.swf   # Patched RS1 web SWF (5,576,880 B)
     │   │   └── rogue-soul-2-game.swf   # Patched RS2 web SWF (9,450,252 B)
@@ -312,13 +312,13 @@ rogue-soul-web/
     │   │   └── rs1/                    # 9 extracted RS1 MP3s
     │   └── ruffle/                     # Bundled Ruffle WASM nightly.2026.12.8 + licenses
     └── src/
-        ├── main.ts                     # Composition root (runtime, hotkeys, input, profiles, hub, PWA)
-        ├── core/                       # Pure TypeScript domain logic (99.25% Stmts / 96.09% Branch)
-        │   ├── __tests__/              # 14 Vitest suites (100/100 passing)
+        ├── main.ts                     # Composition root (runtime, hotkeys, input, multi-chunk loaders, hub, PWA)
+        ├── core/                       # Pure TypeScript domain logic (99.77% Stmts / 98.33% Branch)
+        │   ├── __tests__/              # 16 Vitest suites (109/109 passing)
         │   ├── gameData.ts             # Typed RS2 Codex, Comparison Matrix, Boss Cards & OST queries
         │   ├── hotkeys.ts              # Pure global hotkey resolver (F2/F3/F4/F6/F8/F9/F10/Esc)
         │   ├── keyRemapper.ts          # Keyboard remapper & HTML5 Gamepad deadzone state-diff mapper
-        │   ├── profileManager.ts       # Unified RS1+RS2 Named Profiles, rolling backups & v1 migration
+        │   ├── profileManager.ts       # Unified RS1+RS2 Profiles, quota-safe rolling backups & v1 migration
         │   ├── rs1GameData.ts          # Typed RS1 Codex queries, dive-distance math & fuzzy search
         │   ├── rs1SaveBuilder.ts       # Zero-JSON 4 RS1 sandbox presets & custom 46-SOL patcher
         │   ├── rs1SaveInspector.ts     # RS1 47-SharedObject completion calculator
@@ -327,7 +327,9 @@ rogue-soul-web/
         │   ├── saveInspector.ts        # RS2 live progress & 174-point completion inspector
         │   ├── slotManager.ts          # Legacy v1 3-slot save manager (migration source)
         │   ├── solCodec.ts             # Binary AMF0/AMF3 .sol decoder & AMF3 encoder
-        │   ├── speedrunTimer.ts        # RS1/RS2 split timer state machine & PB JSON persistence
+        │   ├── solInspector.ts         # Zero-JSON depth-bounded AMF0/AMF3 Raw .sol tree inspector
+        │   ├── speedrunTimer.ts        # RS1/RS2 split timer, PB JSON & quota-safe 10-run history
+        │   ├── trainerPresets.ts       # 5 built-in trainer presets & quota-safe custom loadout store
         │   └── trainerState.ts         # Defensive rsTrainer JSON telemetry parser & clamps
         ├── data/
         │   ├── codex.json              # Structured reverse-engineered RS2 Codex database
@@ -337,18 +339,18 @@ rogue-soul-web/
         ├── runtime/
         │   └── rufflePlayer.ts         # Isolated Ruffle WASM adapter, ExternalInterface & PNG capture
         └── ui/                         # Decoupled DOM presentation components (zero innerHTML)
-            ├── ambientVfx.ts           # Opt-in GPU-friendly ambient ember particles (RS1/RS2 themed)
-            ├── appShell.ts             # Full-viewport stage, F2 Command Hub, Play telemetry & filters
-            ├── audioVisualizer.ts      # Live Web Audio API frequency spectrum Canvas visualizer
+            ├── ambientVfx.ts           # Cached-gradient 3-level ambient ember particles (RS1/RS2 themed)
+            ├── appShell.ts             # Full-viewport stage, cold-boot curtain, F2 Hub, High Contrast & filters
+            ├── audioVisualizer.ts      # Cached-gradient live Web Audio API frequency spectrum visualizer
             ├── codexDrawer.ts          # Lazy-loaded dual-game Codex drawer (12 RS2 + 7 RS1 tabs)
             ├── confirmDialog.ts        # Accessible custom confirmation modal (zero native alert/confirm)
-            ├── controlsModal.ts        # Keybind remapper, Live Gamepad Tester & deadzone slider
+            ├── controlsModal.ts        # Lazy-loaded keybind remapper, Live Gamepad Tester & deadzone slider
             ├── jukeboxPanel.ts         # 24-track OST player (shuffle/repeat/MediaSession/audio ducking)
-            ├── profilesPanel.ts        # Named Profiles, rolling backups, RS1 & RS2 sandbox editors
-            ├── speedrunOverlay.ts      # Draggable floating Speedrun Split Timer HUD (F9/Shift+F9)
-            ├── styles.css              # Dual-game adaptive charcoal/gold + Indigo/Crimson stylesheet
+            ├── profilesPanel.ts        # Lazy-loaded Named Profiles, backups, RS1/RS2 sandboxes & Raw .sol tree
+            ├── speedrunOverlay.ts      # Floating Speedrun Split Timer HUD, run history & SVG pace chart
+            ├── styles.css              # Adaptive charcoal/gold + Indigo/Crimson + WCAG AAA High Contrast CSS
             ├── touchOverlay.ts         # Multi-touch virtual arcade gamepad overlay
-            └── trainerPanel.ts         # Real-time AS3 Trainer panel UI
+            └── trainerPanel.ts         # Real-time AS3 Trainer panel UI with custom loadouts strip
 ```
 
 ---
@@ -361,18 +363,18 @@ Run the full Vitest suite and v8 coverage report from `web/`:
 
 ```bash
 cd web
-npm run check           # Type-check (tsc --noEmit) + all 14 unit test suites (100 tests)
+npm run check           # Type-check (tsc --noEmit) + all 16 unit test suites (109 tests)
 npm run test:coverage   # Run with v8 coverage across src/core/**/*.ts
-npm run build           # Type-check + production Vite code-split bundle
+npm run build           # Type-check + production Vite multi-chunk code-split bundle
 ```
 
 | Verification Gate | Result | Details |
 | :--- | :---: | :--- |
-| **TypeScript & Vite Build** | **PASS** | `tsc --noEmit && vite build` — 0 errors; entry JS `259.51 kB` (`67.43 kB` gzip), lazy `codexDrawer` chunk `132.88 kB` (`37.83 kB` gzip), CSS `80.85 kB` (`13.77 kB` gzip) |
-| **Vitest Unit Test Suites** | **100 / 100 PASS** | 14/14 test files: `gameData`, `hotkeys`, `keyRemapper`, `profileManager`, `rs1GameData`, `rs1SaveBuilder`, `rs1SaveInspector`, `rs2Schema`, `saveBuilder`, `saveInspector`, `slotManager`, `solCodec`, `speedrunTimer`, `trainerState` |
-| **Core Domain Coverage (`src/core/`)** | **99.25% Stmts** | `99.25%` Statements · `96.09%` Branches · `100%` Functions · `99.25%` Lines |
+| **TypeScript & Vite Build** | **PASS** | `tsc --noEmit && vite build` — 0 errors (37 modules); entry JS `197.85 kB` (`52.75 kB` gzip), CSS `95.10 kB` (`15.87 kB` gzip), 4 async lazy chunks: `codexDrawer` `133.20 kB`, `profilesPanel` `71.46 kB`, `controlsModal` `17.11 kB`, `saveBuilder` `15.08 kB` |
+| **Vitest Unit Test Suites** | **109 / 109 PASS** | 16/16 test files: `gameData`, `hotkeys`, `keyRemapper`, `profileManager`, `rs1GameData`, `rs1SaveBuilder`, `rs1SaveInspector`, `rs2Schema`, `saveBuilder`, `saveInspector`, `slotManager`, `solCodec`, `solInspector`, `speedrunTimer`, `trainerPresets`, `trainerState` |
+| **Core Domain Coverage (`src/core/`)** | **99.77% Stmts / 98.33% Branch** | `99.77%` Statements · `98.33%` Branches · `100.00%` Functions · `99.77%` Lines |
 | **SWF Patcher Assertions** | **85 / 85 PASS** | RS2 `47/47` (`1,322` scripts, 0 FFDec errors) · RS1 `38/38` (`792` scripts, 0 FFDec errors) |
-| **Live Browser QA (`1280x800` & `390x844`)** | **0 Defects** | 0 console/page errors, 0 console warnings on boot, 0 failed network requests (all local HTTP 200); verified RS1 & RS2 dual themes, visual filters, global hotkeys, rolling backups, speedrun HUD, live Gamepad tester, and lazy dual-game Codex |
+| **Live Browser QA (`1280x800` & `375x667`)** | **0 Defects** | 0 console/page errors, 0 `rsTrainer` boot warnings, 0 failed network requests; verified multi-chunk lazy loading, RS1/RS2 dual themes, 3-level Ambient VFX, WCAG AAA High Contrast, Trainer Loadouts, AMF3 Raw `.sol` Inspector, Speedrun Run History + SVG Pace Chart, and mobile `375x667` zero-collision layout |
 
 ---
 

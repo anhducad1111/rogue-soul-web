@@ -4,10 +4,61 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="author" content="Duke Nguyen" />
+    <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#b91c1c" />
+    <meta
+      name="description"
+      content="Play Rogue Soul 1 and Rogue Soul 2 in crisp native widescreen directly in your browser via Ruffle WebAssembly — featuring a live AS3 trainer with custom loadouts, dual-game profiles with rolling backups and an AMF3 .sol inspector, reverse-engineered Codex, OST jukebox, gamepad and touch controls, and a speedrun split timer."
+    />
+    <meta
+      name="keywords"
+      content="Rogue Soul, Rogue Soul 2, Flash game, Ruffle, WebAssembly, widescreen, action platformer, speedrun timer, game preservation"
+    />
     <title>Rogue Soul Collection — Web Edition</title>
+    <link rel="canonical" href="https://github.com/anhducad1111/rogue-soul-web" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Rogue Soul Collection — Web Edition" />
+    <meta property="og:title" content="Rogue Soul 1 &amp; 2 — Widescreen Web Edition" />
+    <meta
+      property="og:description"
+      content="Native widescreen browser preservation of SoulGame Studio's Rogue Soul 1 &amp; 2 powered by Ruffle WASM, with live AS3 trainer, dual-game save manager, reverse-engineered Codex, OST jukebox, and speedrun split HUD."
+    />
+    <meta property="og:url" content="https://github.com/anhducad1111/rogue-soul-web" />
+    <meta property="og:image" content="./icon.svg" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Rogue Soul 1 &amp; 2 — Widescreen Web Edition" />
+    <meta
+      name="twitter:description"
+      content="Play Rogue Soul 1 &amp; 2 in crisp native widescreen via Ruffle WASM with live trainer, save profiles, Codex, OST jukebox, and speedrun timer."
+    />
+    <meta name="twitter:image" content="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": ["WebApplication", "VideoGame"],
+        "name": "Rogue Soul 1 & 2 — Widescreen Web Edition",
+        "alternateName": "Rogue Soul Collection — Web Edition",
+        "description": "Native widescreen browser edition of SoulGame Studio's Flash action-platformers Rogue Soul 1 and Rogue Soul 2 powered by Ruffle WebAssembly, featuring a live AS3 trainer, dual-game profile manager, AMF3 save inspector, reverse-engineered Codex, OST jukebox, gamepad and touch support, and a speedrun split timer.",
+        "url": "https://github.com/anhducad1111/rogue-soul-web",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web Browser",
+        "genre": ["Action", "Platformer", "Endless Runner"],
+        "playMode": "SinglePlayer",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "author": {
+          "@type": "Person",
+          "name": "Duke Nguyen"
+        },
+        "creator": {
+          "@type": "Organization",
+          "name": "SoulGame Studio"
+        }
+      }
+    </script>
     <script>
       window.RufflePlayer = window.RufflePlayer || {};
       window.RufflePlayer.config = {

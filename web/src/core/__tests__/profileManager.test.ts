@@ -1028,4 +1028,121 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     storage.maxValueLength = 10;
     expect(() => mgr.updateActivePreferences({ ambientVfx: false })).toThrow(/quota/i);
   });
+
+  it('covers malformed storage sanitization, differing key-count syncs, symbol-only slugs, and settings-only bundles', () => {
+    // 1. Corrupted store with non-string id/name/activeProfileId/preferences/rollingBackup fields
+    const storage = new MemoryStorage();
+    const validRs2 = buildPresetSaveBundle('fresh');
+    storage.setItem(
+      PROFILES_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 2,
+        activeProfileId: 999,
+        profiles: [
+          {
+            id: 42,
+            name: null,
+            avatar: 'rogue',
+            createdAt: '',
+            updatedAt: '',
+            rs1Bundle: null,
+            rs2Bundle: validRs2,
+            preferences: {
+              lastGame: 99,
+              widescreen: 'yes',
+              keybindsJson: 123,
+              visualFilter: 'off',
+              ambientVfx: true,
+            },
+          },
+        ],
+        rollingBackups: [
+          {
+            id: 123,
+            profileId: 456,
+            game: 'rs2',
+            bundle: validRs2,
+          },
+          {
+            id: 789,
+            profileId: 'profile-player-1-1',
+            game: 'rs2',
+            reason: 'Non-string ID backup',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            bundle: validRs2,
+          },
+        ],
+      }),
+    );
+
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const active = mgr.getActiveProfile();
+    expect(active.name).toBe('Player 1');
+    expect(active.preferences.lastGame).toBe('rs2');
+    expect(active.preferences.widescreen).toBe(true);
+    expect(mgr.listRollingBackups(active.id, 'rs2')).toHaveLength(1);
+
+    // 2. Symbol-only profile names generate unique `profile-N` fallback IDs
+    const sym1 = mgr.createProfile('!!!', 'knight');
+    const sym2 = mgr.createProfile('@@@', 'mage');
+    expect(sym1.id).toBe('profile-1');
+    expect(sym2.id).toBe('profile-2');
+
+    // 3. Differing live key counts trigger entriesEqual false path in syncLiveToActiveProfile
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('allSkills'));
+    storage.removeItem(`${PATHS.rs2Prefix}#interface/buttonGroupscostumes`);
+    mgr.syncLiveToActiveProfile('rs2');
+    expect(Object.keys(mgr.getActiveProfile().rs2Bundle!.entries)).not.toContain(
+      '#interface/buttonGroupscostumes',
+    );
+
+    // 4. Applying a settings-only bundle preserves validated entries cleanly
+    const settingsOnly: SaveBackupBundle = {
+      schemaVersion: 1,
+      game: 'rogue-soul-2',
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      sourcePrefix: '',
+      entries: {
+        '#settings/gameSettings': bytesToBase64(
+          encodeSol({
+            name: 'settings/gameSettings',
+            amfVersion: 3,
+            data: { quality: 'high', muted: false, sounds: true, music: true },
+          }),
+        ),
+      },
+    };
+    mgr.applyBundleToActiveProfile('rs2', settingsOnly);
+    expect(mgr.getActiveProfile().rs2Bundle?.entries['#settings/gameSettings']).toBeDefined();
+
+    // 5. Legacy v1 migration with invalid activeSlot & non-string/blank slot labels
+    const legacyStorage = new MemoryStorage();
+    legacyStorage.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 99,
+        slots: {
+          '1': { label: 123, updatedAt: '', bundle: validRs2 },
+          '2': { label: '   ', updatedAt: '2026-01-01T00:00:00.000Z', bundle: validRs2 },
+          '3': { label: 'Slot Three', updatedAt: '2026-01-01T00:00:00.000Z', bundle: null },
+        },
+      }),
+    );
+    const migrated1 = new PlayerProfileManager(legacyStorage, PATHS);
+    expect(migrated1.listProfiles().map((p) => p.name)).toEqual(['Slot 1', 'Slot 2']);
+
+    // Legacy v1 migration with activeSlot === 3
+    const legacyStorage3 = new MemoryStorage();
+    legacyStorage3.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 3,
+        slots: {
+          '3': { label: 'Third Hero', updatedAt: '2026-01-01T00:00:00.000Z', bundle: null },
+        },
+      }),
+    );
+    const migrated3 = new PlayerProfileManager(legacyStorage3, PATHS);
+    expect(migrated3.getActiveProfile().name).toBe('Third Hero');
+  });
 });

@@ -1,7 +1,7 @@
 {
-  "name": "Rogue Soul 2 — Web Edition",
-  "short_name": "Rogue Soul 2",
-  "description": "Self-hosted web edition, multi-slot save manager, reverse-engineered codex, and OST jukebox for Rogue Soul 2.",
+  "name": "Rogue Soul Collection — Web Edition",
+  "short_name": "Rogue Soul",
+  "description": "Self-hosted offline widescreen web edition for Rogue Soul (2012) and Rogue Soul 2 (2014) with live AS3 trainer, dual-game AMF3 save sandboxes, speedrun timer, reverse-engineered Codex, and 24-track OST jukebox.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -21,6 +21,21 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Play Rogue Soul Collection",
+      "short_name": "Play",
+      "description": "Launch Rogue Soul 1 & 2 in widescreen web mode",
+      "url": "./",
+      "icons": [
+        {
+          "src": "./icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
     }
   ]
 }

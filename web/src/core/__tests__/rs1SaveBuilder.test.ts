@@ -271,17 +271,23 @@ describe('rs1SaveBuilder applyRs1SavePatchToBundle', () => {
       muted: true,
     });
 
-    // Patching an empty/minimal bundle with no optional patch flags succeeds cleanly
+    // Patching an empty/minimal bundle with no optional patch flags and missing entries/sourcePrefix succeeds cleanly
     const minimalPatched = applyRs1SavePatchToBundle(
       {
         schemaVersion: 1,
         game: 'rogue-soul-1',
         exportedAt: '2026-01-01T00:00:00.000Z',
-        sourcePrefix: '',
-        entries: {},
+        sourcePrefix: undefined as unknown as string,
+        entries: undefined as unknown as Record<string, string>,
       },
-      { equippedWeapon: 'claymore' },
+      {
+        bestDistance: Number.NaN,
+        bestCombo: Number.POSITIVE_INFINITY,
+        equippedWeapon: 'claymore',
+      },
     );
     expect(inspectBundle(minimalPatched).equippedWeapon).toBe('Claymore');
+    expect(inspectBundle(minimalPatched).bestDistance).toBe(0);
+    expect(inspectBundle(minimalPatched).bestCombo).toBe(0);
   });
 });

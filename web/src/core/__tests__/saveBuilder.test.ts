@@ -524,5 +524,27 @@ describe('saveBuilder applySavePatchToBundle', () => {
     expect(summary.challengeStars).toBe(2);
     expect(summary.equipped.costume).toBe('nonexistentSkinLabel');
     expect(summary.equipped.weapon).toBe('default');
+
+    // Patching a bundle with missing sourcePrefix and non-finite numeric fields clamps safely
+    const sparsePatched = applySavePatchToBundle(
+      {
+        schemaVersion: 1,
+        game: 'rogue-soul-2',
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        sourcePrefix: undefined as unknown as string,
+        entries: {
+          '#sgrg2/system': bytesToBase64(
+            encodeSol({
+              name: 'sgrg2/system',
+              amfVersion: 3,
+              data: { pathState: Number.NaN },
+            }),
+          ),
+        },
+      },
+      { soulons: 100 },
+    );
+    expect(sparsePatched.sourcePrefix).toBe('');
+    expect(inspectBundle(sparsePatched).soulons).toBe(100);
   });
 });

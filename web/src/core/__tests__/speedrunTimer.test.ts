@@ -368,5 +368,29 @@ describe('SpeedrunTimer lifecycle, PB/Gold tracking, and persistence', () => {
     expect(sanitizedHist[0].goldCount).toBe(10); // Clamped to splitCount
     expect(sanitizedHist[1].id).toBe('dup');
     expect(sanitizedHist[1].deltaToPbMs).toBeNull();
+
+    // Default zero-arg constructor uses live Date.now() cleanly; import with non-array bestSegmentsMs & non-string history id
+    const defaultTimer = new SpeedrunTimer();
+    defaultTimer.start();
+    expect(defaultTimer.getSnapshot().status).toBe('running');
+    expect(
+      defaultTimer.importJson(
+        JSON.stringify({
+          format: 'rogue-soul-speedrun',
+          schemaVersion: 1,
+          games: {
+            rs1: {
+              personalBestMs: 10_000,
+              pbSplitsMs: [10_000],
+              bestSegmentsMs: 'not-array',
+              history: [{ id: 123, totalTimeMs: 10_000 }],
+            },
+            rs2: {},
+          },
+        }),
+      ),
+    ).toBe(true);
+    defaultTimer.setGame('rs1');
+    expect(defaultTimer.getSnapshot().history[0].id).toBe('run-rs1-1');
   });
 });

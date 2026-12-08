@@ -310,5 +310,47 @@ describe('SaveSlotManager', () => {
     expect(slots[1].soulons).toBe(100_000);
     expect(slots[2].label).toBe('Slot 3');
     expect(slots[2].hasData).toBe(false);
+
+    // Non-string & whitespace labels fall back to default "Slot N"
+    storage.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 1,
+        slots: {
+          '1': { label: 99, updatedAt: null, bundle: null },
+          '2': { label: '   ', updatedAt: null, bundle: null },
+        },
+      }),
+    );
+    const labelSlots = manager.listSlots();
+    expect(labelSlots[0].label).toBe('Slot 1');
+    expect(labelSlots[1].label).toBe('Slot 2');
+
+    // Differing key counts in live storage trigger entriesEqual length-mismatch branch
+    manager.applyBundleToActiveSlot(buildPresetSaveBundle('allSkills'));
+    storage.removeItem(`${PREFIX}#interface/buttonGroupscostumes`);
+    manager.syncActiveSlotFromLive();
+    expect(manager.listSlots()[0].hasData).toBe(true);
+
+    // Applying a settings-only bundle stores validated bundle when gameEntries is empty
+    const settingsOnly: SaveBackupBundle = {
+      schemaVersion: 1,
+      game: 'rogue-soul-2',
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      sourcePrefix: '',
+      entries: {
+        '#settings/gameSettings': bytesToBase64(
+          encodeSol({
+            name: 'settings/gameSettings',
+            amfVersion: 3,
+            data: { quality: 'high', muted: false, sounds: true, music: true },
+          }),
+        ),
+      },
+    };
+    manager.applyBundleToActiveSlot(settingsOnly);
+    expect(storage.getItem(`${PREFIX}#settings/gameSettings`)).toBe(
+      settingsOnly.entries['#settings/gameSettings'],
+    );
   });
 });

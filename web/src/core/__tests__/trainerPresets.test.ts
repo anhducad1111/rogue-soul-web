@@ -194,7 +194,17 @@ describe('TrainerLoadoutStore persistence, deduplication, cap, and quota resilie
     const rawCustom = [
       'not-an-object',
       { id: 'bad-settings', name: 'NoSettings', settings: null },
-      { id: 'builtin-spoof', name: '', settings: { godMode: 'bad', scrollTempo: 'bad', fps: 'bad' } },
+      {
+        id: 'builtin-spoof',
+        name: '',
+        settings: {
+          godMode: 'bad',
+          infiniteAmmo: 'bad',
+          infiniteStamina: 'bad',
+          scrollTempo: 'bad',
+          fps: 'bad',
+        },
+      },
       { id: 'dup-id', name: 'First Dup', settings: { godMode: true, infiniteAmmo: true, infiniteStamina: false, scrollTempo: 0.8, fps: 40 } },
       { id: 'dup-id', name: 'Second Dup', settings: { godMode: false, infiniteAmmo: false, infiniteStamina: false, scrollTempo: 1.0, fps: 30 } },
       ...Array.from({ length: 10 }, (_, idx) => ({

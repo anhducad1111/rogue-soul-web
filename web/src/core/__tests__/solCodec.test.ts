@@ -1106,4 +1106,63 @@ describe('Rogue Soul 1 SharedObject key filtering, export, validation, and clear
     expect(storage.getItem(`${rs2Prefix}#sgrg2/ressource`)).toBe(rs2ResB64);
     expect(storage.getItem(`${rs2Prefix}#settings/gameSettings`)).toBe(rs2SettingsB64);
   });
+
+  it('rejects unsupported AMF3 value types, sparse null storage keys, and invalid backup bundle fields', () => {
+    // Unsupported JS runtime value type (symbol) throws cleanly in AMF3 encoder
+    expect(() =>
+      encodeSol({
+        name: 'sgrg2/test',
+        amfVersion: 3,
+        data: { bad: Symbol('x') as unknown as SolValue },
+      }),
+    ).toThrow(/Unsupported AMF3 value type/);
+
+    // Sparse Storage returning null keys & empty values handled cleanly by export and clear
+    const sparseStorage = {
+      length: 3,
+      key: (idx: number) =>
+        idx === 0
+          ? null
+          : idx === 1
+            ? '127.0.0.1/game/rogue-soul-2-game.swf/#sgrg2/ressource'
+            : '127.0.0.1/game/rogue-soul-2-game.swf/#sgrg2/zone',
+      getItem: (k: string) => (k.endsWith('#sgrg2/ressource') ? '' : null),
+      removeItem: () => undefined,
+    };
+    const exported = exportRuffleSaveBundle(sparseStorage, 'rogue-soul-2-game.swf', 'rs2');
+    expect(exported.entries).toEqual({});
+    expect(clearRuffleGameSaves(sparseStorage, false, 'rs2')).toBe(2);
+
+    // validateSaveBackupBundle rejects non-object/array entries, blank entry strings, and defaults non-string metadata
+    const validSolB64 = bytesToBase64(
+      encodeSol({ name: 'sgrg2/ressource', amfVersion: 3, data: { soulons: 1 } }),
+    );
+    expect(() =>
+      validateSaveBackupBundle({ schemaVersion: 1, game: 'rogue-soul-2', entries: [] }),
+    ).toThrow(/missing an entries object/);
+    expect(() =>
+      validateSaveBackupBundle({
+        schemaVersion: 1,
+        game: 'rogue-soul-2',
+        entries: { '#sgrg2/ressource': 123 },
+      }),
+    ).toThrow(/Invalid Base64 payload/);
+    expect(() =>
+      validateSaveBackupBundle({
+        schemaVersion: 1,
+        game: 'rogue-soul-2',
+        entries: { '#sgrg2/ressource': '   ' },
+      }),
+    ).toThrow(/Invalid Base64 payload/);
+
+    const validatedMeta = validateSaveBackupBundle({
+      schemaVersion: 1,
+      game: 'rogue-soul-2',
+      exportedAt: 123,
+      sourcePrefix: null,
+      entries: { '#sgrg2/ressource': validSolB64 },
+    });
+    expect(validatedMeta.exportedAt).toBe('');
+    expect(validatedMeta.sourcePrefix).toBe('');
+  });
 });

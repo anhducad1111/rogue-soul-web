@@ -554,5 +554,46 @@ describe('inspectRuffleSaves', () => {
     expect(summary.soulons).toBe(0);
     expect(summary.zonesCompleted).toBe(0);
     expect(summary.decodeErrors.sort()).toEqual(['#sgrg2/ressource', '#sgrg2/zone']);
+
+    // Handles numeric booleans, sparse Storage returning null key/empty value, and global location fallback
+    const sparse = {
+      length: 3,
+      key: (i: number) =>
+        i === 0
+          ? null
+          : i === 1
+            ? `${PREFIX}#sgrg2/ressource`
+            : `${PREFIX}#sgrg2/zone`,
+      getItem: (k: string) =>
+        k.endsWith('#sgrg2/ressource')
+          ? ''
+          : encodeAmf3Sol('sgrg2/zone', {
+              zoneStatus: [3, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1],
+              zonePerfect: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+              zoneMissions: [[0, 0, 0], [1, 1, 0]],
+              zonePrisoners: [[0, 0, 0], [1, 0, 0]],
+              survivalUnlocked: 1,
+            }),
+    };
+    const numericSummary = inspectRuffleSaves(sparse);
+    expect(numericSummary.zonesPerfect).toBe(1);
+    expect(numericSummary.missionsCompleted).toBe(2);
+    expect(numericSummary.prisonersFreed).toBe(1);
+    expect(numericSummary.survivalUnlocked).toBe(true);
+
+    // Empty storage with globalThis.location.hostname derives default prefix cleanly
+    const g = globalThis as { location?: { hostname?: string } };
+    const prevLocation = g.location;
+    g.location = { hostname: '127.0.0.1' };
+    try {
+      const fallbackSummary = inspectRuffleSaves(new MemoryStorage());
+      expect(fallbackSummary.storagePrefix).toBe('127.0.0.1/game/rogue-soul-2-game.swf/');
+    } finally {
+      if (prevLocation === undefined) {
+        delete g.location;
+      } else {
+        g.location = prevLocation;
+      }
+    }
   });
 });
