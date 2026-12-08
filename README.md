@@ -3,8 +3,8 @@
 [![Ruffle WASM](https://img.shields.io/badge/Ruffle_WASM-nightly.2026.12.8-37528c?style=flat-square)](https://ruffle.rs/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Vitest](https://img.shields.io/badge/Vitest-237%2F237_passing-6e9f18?style=flat-square&logo=vitest&logoColor=white)](#testing--verification)
-[![Coverage](https://img.shields.io/badge/Core_Coverage-99.89%25_Stmts_%7C_99.23%25_Branch-2ea44f?style=flat-square)](#testing--verification)
+[![Vitest](https://img.shields.io/badge/Vitest-284%2F284_passing-6e9f18?style=flat-square&logo=vitest&logoColor=white)](#testing--verification)
+[![Coverage](https://img.shields.io/badge/Core_Coverage-100%25_Stmts_%7C_100%25_Branch-2ea44f?style=flat-square)](#testing--verification)
 [![Offline PWA](https://img.shields.io/badge/PWA-100%25_Offline-b91c1c?style=flat-square)](#quick-start)
 [![Preservation](https://img.shields.io/badge/Flash_Preservation-RS1_%2B_RS2-c28e2c?style=flat-square)](#credits-preservation-notice--maintainer)
 
@@ -152,7 +152,7 @@ The stage occupies 100% of the viewport with zero permanent top bar. The slide-i
 
 ### Layered Architecture
 
-The web application enforces strict unidirectional separation of concerns: **UI components** never access `window.RufflePlayer` directly, zero `innerHTML` is used anywhere in the UI layer, and **Core Domain modules** (`web/src/core/`) are pure TypeScript with zero DOM or Ruffle dependencies (verified alongside mocked-DOM/WebAudio runtime suites at **99.89% statement / 99.23% branch / 100.00% function** core coverage across **237 passing tests**).
+The web application enforces strict unidirectional separation of concerns: **UI components** never access `window.RufflePlayer` directly, zero `innerHTML` is used anywhere in the UI layer, and **Core Domain modules** (`web/src/core/`) are pure TypeScript with zero DOM or Ruffle dependencies (verified alongside mocked-DOM/WebAudio runtime and UI component suites at **100.00% statement / 100.00% branch / 100.00% function / 100.00% line** core coverage across **284 passing tests**).
 
 ```mermaid
 flowchart TD
@@ -208,7 +208,7 @@ flowchart TD
 | **Ruffle `CurrencyFormatter` Leading-Digit Clipping (`P1`)** | In Ruffle `nightly-2026-12-08`, `flash.globalization.CurrencyFormatter.format(val, true)` omits the leading `"$"`, causing RS2's `utils.Service.formatUsCurrency()` (`.slice(1)`) to chop the first digit of every Soulon balance and shop price (`2000` -> `000`, `0` -> blank). | Removed `flash.globalization.*` and `_cf` from `utils.Service` and replaced `formatUsCurrency(pValue:int)` with a pure AS3 US-thousands-comma formatter (`"0"`, `"300"`, `"2,000"`, `"100,000"`). |
 | **Flash Timeline Depth-Order & Weak-Listener GC Cleanup** | Hiding NotDoppler buttons left behind higher-depth timeline vector art (RS2's bottom-right barrel in `ScreenTitleButtons2`; RS1's wooden picture-frame planks across 5 screens and twin scroll rods in Title `Sprite 909`). Using `useWeakReference = true` allowed Ruffle GC to collect deferred method closures before Frame 28 siblings finished instantiating. | In RS1 `logos.NotDopplerButton` (`A3`), attached strong `Event.FRAME_CONSTRUCTED` / `Event.ENTER_FRAME` listeners (cleaned up on completion and `Event.REMOVED_FROM_STAGE`) that inspect non-container `parent` shapes by `getBounds(parent)` (`left > 100 && right > 220` for `Moregame2` rods) to hide orphaned art without touching valid Title/Menu vector assets. |
 | **Stale SWF Caching & Subpath Deployment Safety** | Cache-First Service Workers serve outdated `.swf` binaries after rebuilds, while hardcoded root `/` paths fail on subpath deployments (e.g. GitHub Pages `/rogue-soul-web/`). | [`web/public/sw.js`](web/public/sw.js) (`rs2-web-v11`) resolves its fallback index and asset routes against `self.registration.scope`, applies **Network-First** (`cache: 'no-cache'`) to `.swf` binaries and HTML navigation (offline cache fallback), **Cache-First** to immutable `.wasm`/`.mp3`/`.svg` media and all 21 content-hashed `/assets/*-*.(js|css)` entry & lazy JS/CSS chunks (`IMMUTABLE_ASSET_PATTERN`), and direct passthrough for HTTP `Range` requests; `gameCatalog.ts` and `rufflePlayer.ts` resolve URLs relative to `window.location.href`. |
-| **11-Chunk JS + 8-Chunk CSS Code-Splitting, Quota Resilience & Zero-Warning Boot** | Eagerly bundling monolithic panel/overlay CSS (`104.17 kB`), Trainer, Codex JSON, Physics Simulator, Profiles/Full Collection Backup/Native `.sol` I/O, Controls, Speedrun HUD, Shortcut Sheet, Touch Pad, and Trophy Card Canvas bloats startup, while large RS1 47-key backups risk `QuotaExceededError`. | Split panel & secondary overlay stylesheets into 8 Vite auto-split async CSS chunks (`codex`, `profiles`, `controls`, `trainer`, `speedrun`, `touch`, `shortcutSheet`, `trophyPreview`) cutting render-blocking entry CSS by **-57.3%** (`104.17 kB -> 44.43 kB` / `8.96 kB` gz), lazy-loaded all 4 non-Play Hub tabs + `SpeedrunOverlay`/`SpeedrunTimer` + `ShortcutSheet` + `TouchOverlay` + `saveBuilder` + `trophyCard` into 11 async JS chunks (cutting entry JS to **`172.38 kB` / `47.23 kB` gz** with instant `F8` God Mode via `TrainerController`), added oldest-backup eviction & atomic rollback on `QuotaExceededError`, gated trainer probes via `hasTrainerBridge()`, and ran `GamepadController` on demand-driven RAF (0 idle frames). |
+| **11-Chunk JS + 8-Chunk CSS Code-Splitting, Quota Resilience & Zero-Warning Boot** | Eagerly bundling monolithic panel/overlay CSS (`104.17 kB`), Trainer, Codex JSON, Physics Simulator, Profiles/Full Collection Backup/Native `.sol` I/O, Controls, Speedrun HUD, Shortcut Sheet, Touch Pad, and Trophy Card Canvas bloats startup, while large RS1 47-key backups risk `QuotaExceededError`. | Split panel & secondary overlay stylesheets into 8 Vite auto-split async CSS chunks (`codex`, `profiles`, `controls`, `trainer`, `speedrun`, `touch`, `shortcutSheet`, `trophyPreview`) cutting render-blocking entry CSS by **-57.0%** (`104.17 kB -> 44.75 kB` / `9.04 kB` gz), lazy-loaded all 4 non-Play Hub tabs + `SpeedrunOverlay`/`SpeedrunTimer` + `ShortcutSheet` + `TouchOverlay` + `saveBuilder` + `trophyCard` into 11 async JS chunks (cutting entry JS to **`172.36 kB` / `47.21 kB` gz** with instant `F8` God Mode via `TrainerController`), added oldest-backup eviction & atomic rollback on `QuotaExceededError`, gated trainer probes via `hasTrainerBridge()`, and ran `GamepadController` on demand-driven RAF (0 idle frames). |
 
 ---
 
@@ -315,8 +315,8 @@ rogue-soul-web/
     │   └── ruffle/                     # Bundled Ruffle WASM nightly.2026.12.8 + licenses
     └── src/
         ├── main.ts                     # Composition root (runtime, hotkeys, HUDs, UI SFX, 11-chunk loaders, PWA)
-        ├── core/                       # Pure TypeScript domain logic (99.89% Stmts / 99.23% Branch)
-        │   ├── __tests__/              # 22 core Vitest suites (177 passing tests)
+        ├── core/                       # Pure TypeScript domain logic (100% Stmts / 100% Branch / 100% Funcs)
+        │   ├── __tests__/              # 22 core Vitest suites (195 passing tests)
         │   ├── collectionBackup.ts     # Zero-JSON 5-store Full Collection Backup with atomic validation & rollback
         │   ├── gameCatalog.ts          # Central RS1/RS2 metadata, theme colors & subpath SWF pathname resolver
         │   ├── gameData.ts             # Typed RS2 Codex, Comparison Matrix, Boss Cards & OST queries
@@ -345,11 +345,12 @@ rogue-soul-web/
         │   ├── ost.json                # 24-track RS1 + RS2 OST metadata catalog
         │   └── rs1Codex.json           # Structured reverse-engineered RS1 Codex database
         ├── runtime/
-        │   ├── __tests__/              # 4 runtime Vitest suites (60 mocked-DOM/WebAudio tests)
+        │   ├── __tests__/              # 4 runtime Vitest suites (61 mocked-DOM/WebAudio tests)
         │   ├── gamepadController.ts    # Demand-driven HTML5 Gamepad RAF loop & isolated tester telemetry
         │   ├── rufflePlayer.ts         # Isolated Ruffle WASM adapter, subpath resolver, trainer & PNG capture
         │   └── trainerController.ts    # Zero-DOM rsTrainer handshake backoff, atomic loadouts & unlock-all flow
         └── ui/                         # Decoupled DOM presentation components (zero innerHTML)
+            ├── __tests__/              # 3 mocked-DOM base UI suites (28 tests: confirmDialog, inputOverlay, perfOverlay)
             ├── styles/                 # 8 Vite auto-split lazy panel & overlay stylesheets
             │   ├── codex.css           # Lazy Codex, Route/Medal trackers, Physics Sim, Planner & Jukebox CSS
             │   ├── controls.css        # Lazy Controls, 4 Presets & Live Gamepad Tester CSS
@@ -371,7 +372,7 @@ rogue-soul-web/
             ├── profilesPanel.ts        # Lazy-loaded Profiles, Full Collection Backup, native .sol I/O & sandboxes
             ├── shortcutSheet.ts        # Lazy-loaded F1/? accessible Keyboard, Gamepad & Touch shortcut modal
             ├── speedrunOverlay.ts      # Lazy-loaded Speedrun Split Timer HUD, run history & SVG pace chart
-            ├── styles.css              # Slim base shell, HUD, OST Mini-Player, Safe-Area & AAA CSS (44.43 kB)
+            ├── styles.css              # Slim base shell, HUD, OST Mini-Player, Safe-Area & AAA CSS (44.75 kB)
             ├── touchOverlay.ts         # Lazy-loaded multi-touch virtual arcade gamepad overlay
             ├── trainerPanel.ts         # Lazy-loaded real-time AS3 Trainer panel UI with custom loadouts strip
             ├── trophyCard.ts           # Lazy-loaded 1200x630 Canvas Trophy Card PNG preview & clipboard modal
@@ -388,18 +389,18 @@ Run the full Vitest suite and v8 coverage report from `web/`:
 
 ```bash
 cd web
-npm run check           # Type-check (tsc --noEmit) + all 26 unit test suites (237 tests)
-npm run test:coverage   # Run with v8 coverage across src/core/**/*.ts
+npm run check           # Type-check (tsc --noEmit) + all 29 unit test suites (284 tests)
+npm run test:coverage   # Run with v8 coverage across src/core/**/*.ts (100% across all 22 modules)
 npm run build           # Type-check + production Vite 11-chunk JS & 8-chunk CSS bundle
 ```
 
 | Verification Gate | Result | Details |
 | :--- | :---: | :--- |
-| **TypeScript & Vite Build** | **PASS** | `tsc --noEmit && vite build` — 0 errors (58 modules); entry JS **`172.38 kB`** (`47.23 kB` gzip), base entry CSS **`44.43 kB`** (`8.96 kB` gzip, **`-57.3%`** via 8-chunk CSS split), 8 async CSS chunks (`trophyCard` `2.83 kB`, `shortcutSheet` `3.22 kB`, `touchOverlay` `4.31 kB`, `controlsModal` `9.74 kB`, `speedrunOverlay` `9.79 kB`, `trainerPanel` `10.05 kB`, `profilesPanel` `18.49 kB`, `codexDrawer` `29.91 kB`), 11 async JS chunks (`trainerPresets` `4.86 kB`, `shortcutSheet` `5.84 kB`, `touchOverlay` `6.86 kB`, `speedrunTimer` `8.78 kB`, `trophyCard` `13.15 kB`, `saveBuilder` `15.09 kB`, `controlsModal` `16.85 kB`, `trainerPanel` `21.80 kB`, `speedrunOverlay` `23.27 kB`, `profilesPanel` `92.96 kB`, `codexDrawer` `166.37 kB`) |
-| **Vitest Unit Test Suites** | **237 / 237 PASS** | 26/26 test files: 22 core suites (177 tests: `collectionBackup`, `gameCatalog`, `gameData`, `hotkeys`, `keyRemapper`, `physicsCalc`, `profileManager`, `rs1GameData`, `rs1SaveBuilder`, `rs1SaveInspector`, `rs2Schema`, `saveBuilder`, `saveInspector`, `saveTelemetry`, `slotManager`, `solCodec`, `solInspector`, `solTransfer`, `speedrunTimer`, `trainerPresets`, `trainerState`, `upgradePlanner`) + 4 mocked-DOM/WebAudio runtime suites (60 tests: `gamepadController`, `rufflePlayer`, `trainerController`, `uiSfx`) |
-| **Core Domain Coverage (`src/core/`)** | **99.89% Stmts / 99.23% Branch** | `99.89%` Statements · `99.23%` Branches · `100.00%` Functions · `99.89%` Lines (17/22 core modules at `100% / 100%`) |
+| **TypeScript & Vite Build** | **PASS** | `tsc --noEmit && vite build` — 0 errors (58 modules); entry JS **`172.36 kB`** (`47.21 kB` gzip), base entry CSS **`44.75 kB`** (`9.04 kB` gzip, **`-57.0%`** via 8-chunk CSS split), 8 async CSS chunks (`trophyCard` `2.83 kB`, `shortcutSheet` `3.22 kB`, `touchOverlay` `4.31 kB`, `controlsModal` `9.74 kB`, `trainerPanel` `10.05 kB`, `speedrunOverlay` `10.38 kB`, `profilesPanel` `18.49 kB`, `codexDrawer` `29.91 kB`), 11 async JS chunks (`trainerPresets` `4.86 kB`, `shortcutSheet` `5.84 kB`, `touchOverlay` `6.86 kB`, `speedrunTimer` `8.73 kB`, `trophyCard` `13.15 kB`, `saveBuilder` `15.04 kB`, `controlsModal` `16.85 kB`, `trainerPanel` `21.80 kB`, `speedrunOverlay` `23.27 kB`, `profilesPanel` `92.96 kB`, `codexDrawer` `166.37 kB`) |
+| **Vitest Unit Test Suites** | **284 / 284 PASS** | 29/29 test files: 22 core suites (195 tests: `collectionBackup`, `gameCatalog`, `gameData`, `hotkeys`, `keyRemapper`, `physicsCalc`, `profileManager`, `rs1GameData`, `rs1SaveBuilder`, `rs1SaveInspector`, `rs2Schema`, `saveBuilder`, `saveInspector`, `saveTelemetry`, `slotManager`, `solCodec`, `solInspector`, `solTransfer`, `speedrunTimer`, `trainerPresets`, `trainerState`, `upgradePlanner`) + 4 mocked-DOM/WebAudio runtime suites (61 tests: `gamepadController`, `rufflePlayer`, `trainerController`, `uiSfx`) + 3 mocked-DOM base UI component suites (28 tests: `confirmDialog`, `inputOverlay`, `perfOverlay`) |
+| **Core Domain Coverage (`src/core/`)** | **100% Stmts / 100% Branch** | **`100.00%`** Statements · **`100.00%`** Branches · **`100.00%`** Functions · **`100.00%`** Lines (**22/22** core modules at `100% / 100%`) |
 | **SWF Patcher Assertions** | **85 / 85 PASS** | RS2 `47/47` (`1,322` scripts, 0 FFDec errors) · RS1 `38/38` (`792` scripts, 0 FFDec errors) |
-| **Live Browser QA (`375x667` to `1920x1080`)** | **0 Defects** | 0 console/page errors, 0 `rsTrainer` boot warnings, 0 failed network requests; verified 0 lazy JS/CSS chunks at boot, instant `F8` God Mode via `TrainerController`, on-demand JS+CSS hydration across all lazy tabs & overlays, OST Track Favorites + `Cut / Unused` badge + Floating OST Mini-Player Pill, interactive AS3 Physics & SVG Trajectory Simulator (RS2 & RS1), 1-Click Full Collection Backup & Restore, `F1`/`?` Shortcut Cheat-Sheet, procedural UI Micro-SFX, Trophy Card 1200×630 Preview/Clipboard modal, native `.sol` import/export, live RS2 10-Zone Route & Upgrade Planner, live RS1 7-Medal & 44-Award progress bars, RS1/RS2 dual themes, WCAG AAA High Contrast, `viewport-fit=cover` safe-area layout, and multi-viewport zero-overflow responsiveness |
+| **Live Browser QA (`375x667` to `1920x1080`)** | **0 Defects** | 0 console/page errors, 0 `rsTrainer` boot warnings, 0 failed network requests; verified 0 lazy JS/CSS chunks at boot, instant `F8` God Mode via `TrainerController`, on-demand JS+CSS hydration across all lazy tabs & overlays, OST Track Favorites + `Cut / Unused` badge + Floating OST Mini-Player Pill, interactive AS3 Physics & SVG Trajectory Simulator (RS2 & RS1), 1-Click Full Collection Backup & Restore, `F1`/`?` Shortcut Cheat-Sheet, procedural UI Micro-SFX, Trophy Card 1200×630 Preview/Clipboard modal, native `.sol` import/export, live RS2 10-Zone Route & Upgrade Planner, live RS1 7-Medal & 44-Award progress bars, RS1/RS2 dual themes, WCAG AAA High Contrast, `viewport-fit=cover` safe-area layout, and 6-HUD simultaneous zero-overlap stacking at `375x667` |
 
 ---
 
