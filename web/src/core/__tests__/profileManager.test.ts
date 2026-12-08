@@ -136,6 +136,7 @@ describe('PlayerProfileManager bootstrap & legacy migration', () => {
       ambientVfx: true,
       ambientVfxIntensity: 'subtle',
       highContrast: false,
+      inputDisplay: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
     expect(VALID_VISUAL_FILTERS).toEqual(['off', 'torchlight', 'retro', 'night']);
@@ -342,6 +343,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfx: true,
       ambientVfxIntensity: 'subtle',
       highContrast: false,
+      inputDisplay: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
     mgr.updateActivePreferences({
@@ -349,6 +351,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       visualFilter: 'torchlight',
       ambientVfx: false,
       highContrast: true,
+      inputDisplay: true,
       gamepadDeadzone: 0.22,
     });
     expect(mgr.getActiveProfile().preferences).toEqual({
@@ -359,6 +362,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfx: false,
       ambientVfxIntensity: 'off',
       highContrast: true,
+      inputDisplay: true,
       gamepadDeadzone: 0.22,
     });
 
@@ -464,6 +468,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfx: false,
       ambientVfxIntensity: 'off',
       highContrast: false,
+      inputDisplay: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
 
@@ -711,6 +716,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       ambientVfx: true,
       ambientVfxIntensity: 'subtle',
       highContrast: false,
+      inputDisplay: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
 
@@ -800,6 +806,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
               visualFilter: 'off',
               ambientVfx: false,
               highContrast: 'yes',
+              inputDisplay: 'yes',
             },
           },
           {
@@ -818,6 +825,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
               ambientVfx: true,
               ambientVfxIntensity: 'invalid-level',
               highContrast: true,
+              inputDisplay: true,
             },
           },
         ],
@@ -828,11 +836,13 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     expect(migrated.getActiveProfile().preferences.ambientVfxIntensity).toBe('off');
     expect(migrated.getActiveProfile().preferences.ambientVfx).toBe(false);
     expect(migrated.getActiveProfile().preferences.highContrast).toBe(false);
+    expect(migrated.getActiveProfile().preferences.inputDisplay).toBe(false);
 
     const legacyOn = migrated.listProfiles().find((p) => p.id === 'legacy-on')!;
     expect(legacyOn.preferences.ambientVfxIntensity).toBe('subtle');
     expect(legacyOn.preferences.ambientVfx).toBe(true);
     expect(legacyOn.preferences.highContrast).toBe(true);
+    expect(legacyOn.preferences.inputDisplay).toBe(true);
   });
 
   it('maintains rolling save backups (max 3 per game per profile), auto-captures before overwrite/clear, and restores cleanly', () => {

@@ -5515,6 +5515,238 @@ kbd {
 }
 
 /* ============================================================================
+ * Round 14: Live Input HUD, FPS Sparkline Pill & Shutter / Quick-Save Micro-VFX
+ * ============================================================================ */
+
+/* Event-Driven Live Input Display HUD (bottom-left, pointer-events: none) */
+.input-overlay {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 10;
+  pointer-events: none;
+  user-select: none;
+  transition: bottom 180ms var(--ease-standard), opacity var(--transition-fast);
+}
+
+.input-overlay[hidden] {
+  display: none;
+}
+
+.input-overlay.has-touch-pad {
+  bottom: max(168px, calc(env(safe-area-inset-bottom) + 160px));
+}
+
+.input-overlay-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  border: 1px solid rgba(226, 179, 104, 0.34);
+  background: rgba(9, 11, 16, 0.78);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
+}
+
+.input-keycap {
+  min-width: 34px;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(226, 179, 104, 0.24);
+  border-bottom-width: 2px;
+  background: rgba(18, 22, 32, 0.9);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: var(--text-secondary);
+  transition:
+    background 70ms ease-out,
+    border-color 70ms ease-out,
+    color 70ms ease-out,
+    box-shadow 70ms ease-out,
+    transform 70ms ease-out;
+}
+
+.input-keycap--wide {
+  min-width: 44px;
+}
+
+.input-keycap-glyph {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.input-keycap-sub {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.input-keycap.is-active {
+  background: linear-gradient(180deg, rgba(226, 179, 104, 0.34) 0%, var(--game-accent-soft) 100%);
+  border-color: var(--accent-gold-bright);
+  border-bottom-width: 1px;
+  box-shadow: 0 0 12px rgba(226, 179, 104, 0.48), inset 0 0 8px rgba(254, 240, 199, 0.24);
+  transform: translateY(1px);
+}
+
+.input-keycap.is-active .input-keycap-glyph,
+.input-keycap.is-active .input-keycap-sub {
+  color: #fff8e7;
+}
+
+/* Lightweight FPS & Frame-Time Sparkline Pill (top-center, pointer-events: none) */
+.perf-overlay {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  pointer-events: none;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 179, 104, 0.34);
+  background: rgba(9, 11, 16, 0.8);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+}
+
+.perf-overlay[hidden] {
+  display: none;
+}
+
+.perf-metrics {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.perf-fps {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--accent-gold-bright);
+}
+
+.perf-fps.is-good {
+  color: #4ade80;
+}
+
+.perf-fps.is-warn {
+  color: #fde047;
+}
+
+.perf-fps.is-bad {
+  color: #f87171;
+}
+
+.perf-stat {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.perf-stat--max {
+  color: var(--text-muted);
+}
+
+.perf-sparkline {
+  width: 96px;
+  height: 24px;
+  display: block;
+  flex-shrink: 0;
+  border-radius: 4px;
+  background: rgba(15, 20, 32, 0.65);
+}
+
+/* Camera-Shutter Micro-Flash (F10 Snapshot PNG, pointer-events: none, 0 transform on stage) */
+.stage-shutter-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 250, 236, 0.42) 0%,
+    rgba(226, 179, 104, 0.24) 68%,
+    rgba(12, 14, 20, 0.55) 100%
+  );
+  box-shadow: inset 0 0 0 3px rgba(254, 240, 199, 0.72);
+}
+
+.stage-shutter-flash.is-flashing {
+  animation: rs2-shutter-flash 180ms ease-out forwards;
+}
+
+@keyframes rs2-shutter-flash {
+  0% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Quick-Save Gold Ring Pulse on Floating Menu FAB (F6) */
+.menu-fab.is-save-pulse {
+  animation: rs2-save-pulse 640ms ease-out;
+}
+
+@keyframes rs2-save-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(226, 179, 104, 0.85), 0 8px 24px rgba(0, 0, 0, 0.55);
+    border-color: var(--accent-gold-bright);
+  }
+  70% {
+    box-shadow: 0 0 0 11px rgba(226, 179, 104, 0), 0 8px 24px rgba(0, 0, 0, 0.55);
+    border-color: var(--accent-gold);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(226, 179, 104, 0), 0 8px 24px rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* High-Contrast AAA Overrides for Round 14 Overlays */
+.app-shell[data-contrast='high'] .input-overlay-strip,
+.app-shell[data-contrast='high'] .perf-overlay {
+  background: #05070c;
+  border-width: 1.5px;
+  border-color: #fde047;
+}
+
+.app-shell[data-contrast='high'] .input-keycap {
+  background: #0a0d15;
+  border-color: rgba(253, 224, 71, 0.72);
+}
+
+.app-shell[data-contrast='high'] .input-keycap.is-active {
+  background: #fde047;
+  border-color: #ffffff;
+}
+
+.app-shell[data-contrast='high'] .input-keycap.is-active .input-keycap-glyph,
+.app-shell[data-contrast='high'] .input-keycap.is-active .input-keycap-sub {
+  color: #000000;
+}
+
+/* ============================================================================
  * Consolidated Responsive Breakpoints & Reduced Motion
  * ============================================================================ */
 
@@ -5585,6 +5817,10 @@ kbd {
 
   .touch-btn-label {
     font-size: 9.5px;
+  }
+
+  .input-overlay.has-touch-pad {
+    bottom: max(134px, calc(env(safe-area-inset-bottom) + 126px));
   }
 }
 
@@ -5673,6 +5909,38 @@ kbd {
   .speedrun-card {
     width: min(220px, calc(100vw - 16px));
   }
+
+  .perf-overlay {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    transform: none;
+    padding: 3px 7px;
+    gap: 5px;
+  }
+
+  .perf-stat--max {
+    display: none;
+  }
+
+  .perf-sparkline {
+    width: 64px;
+    height: 20px;
+  }
+
+  .input-overlay {
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .input-keycap {
+    min-width: 28px;
+    height: 32px;
+    padding: 0 4px;
+  }
+
+  .input-keycap--wide {
+    min-width: 36px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -5754,5 +6022,14 @@ kbd {
     width: 100%;
     transform: none;
     opacity: 0.7;
+  }
+
+  .stage-shutter-flash.is-flashing,
+  .menu-fab.is-save-pulse {
+    animation: none;
+  }
+
+  .stage-shutter-flash {
+    display: none;
   }
 }

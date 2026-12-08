@@ -67,6 +67,8 @@ import {
 import type { CodexDrawer } from './ui/codexDrawer';
 import type { ConfirmDialogOptions } from './ui/confirmDialog';
 import type { ControlsModal } from './ui/controlsModal';
+import { InputOverlay } from './ui/inputOverlay';
+import { PerfOverlay } from './ui/perfOverlay';
 import type { ProfilesPanel } from './ui/profilesPanel';
 import { SpeedrunOverlay } from './ui/speedrunOverlay';
 import { TouchOverlay } from './ui/touchOverlay';
@@ -232,6 +234,7 @@ function bootstrap(): void {
   let visualFilter: VisualFilterPreset = initialProfile.preferences.visualFilter;
   let ambientVfxIntensity: AmbientVfxIntensity = initialProfile.preferences.ambientVfxIntensity;
   let highContrastEnabled: boolean = initialProfile.preferences.highContrast;
+  let inputDisplayEnabled: boolean = initialProfile.preferences.inputDisplay;
   let gamepadDeadzone: number = clampGamepadDeadzone(initialProfile.preferences.gamepadDeadzone);
   let trainerState: TrainerState = createDefaultTrainerState(activeGame, widescreenEnabled);
   const speedrunTimer = new SpeedrunTimer({
@@ -268,6 +271,8 @@ function bootstrap(): void {
   let gamepadController!: GamepadController;
   let appShell!: AppShell;
   let ambientVfx!: AmbientVfxLayer;
+  let inputOverlay!: InputOverlay;
+  let perfOverlay!: PerfOverlay;
   let speedrunOverlay!: SpeedrunOverlay;
   let trainerPanel!: TrainerPanel;
   let profilesPanel: ProfilesPanel | null = null;
@@ -288,8 +293,9 @@ function bootstrap(): void {
   let mutedForJukebox = false;
   let tornDown = false;
 
-  // Track held synthetic inputs so keys never stick on blur, hub open, or game switch
+  // Track held synthetic inputs & keycap display states so keys never stick on blur/hub/switch
   const activeSyntheticKeyboard = new Map<string, RemappedKeyTarget>();
+  const activeInputDisplayKeys = new Map<string, GameAction>();
 
   const releaseAllKeyboardSyntheticKeys = (): void => {
     for (const target of activeSyntheticKeyboard.values()) {
@@ -301,12 +307,15 @@ function bootstrap(): void {
       );
     }
     activeSyntheticKeyboard.clear();
+    activeInputDisplayKeys.clear();
+    inputOverlay?.clearSource('keyboard');
   };
 
   const releaseAllSyntheticInputs = (): void => {
     releaseAllKeyboardSyntheticKeys();
     gamepadController.releaseAllActions();
     touchOverlay.releaseAll();
+    inputOverlay?.clearAll();
   };
 
   const isGamepadTesterActive = (): boolean =>
@@ -419,6 +428,7 @@ function bootstrap(): void {
   const setTouchOverlayVisible = (visible: boolean): void => {
     touchOverlay.setVisible(visible);
     appShell.setTouchButtonActive(visible);
+    inputOverlay.setTouchPadActive(visible);
   };
 
   const refreshPlayTelemetry = (
@@ -582,6 +592,7 @@ function bootstrap(): void {
               }
             }
             controlsModal?.refresh();
+            inputOverlay.setBindings(remapper.getAllBindings());
 
             widescreenEnabled = resolveProfileWidescreen(profile);
             appShell.setWidescreenDisplay(widescreenEnabled);
@@ -589,10 +600,13 @@ function bootstrap(): void {
             visualFilter = profile.preferences.visualFilter;
             ambientVfxIntensity = profile.preferences.ambientVfxIntensity;
             highContrastEnabled = profile.preferences.highContrast;
+            inputDisplayEnabled = profile.preferences.inputDisplay;
             gamepadDeadzone = clampGamepadDeadzone(profile.preferences.gamepadDeadzone);
             appShell.setVisualFilter(visualFilter);
             appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
             appShell.setHighContrast(highContrastEnabled);
+            inputOverlay.setVisible(inputDisplayEnabled);
+            appShell.setInputHudButtonActive(inputDisplayEnabled);
             ambientVfx.setIntensity(ambientVfxIntensity);
             controlsModal?.setDeadzone(gamepadDeadzone);
 
@@ -663,6 +677,7 @@ function bootstrap(): void {
           remapper,
           onBindingsChanged: () => {
             releaseAllKeyboardSyntheticKeys();
+            inputOverlay.setBindings(remapper.getAllBindings());
             const serialized = remapper.serialize();
             const liveStorage = getSafeLocalStorage();
             if (liveStorage) {
@@ -1098,6 +1113,7 @@ function bootstrap(): void {
       return;
     }
 
+    appShell.triggerShutterFlash();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const filename = `rogue-soul-${activeGame}-${stamp}.png`;
     const url = URL.createObjectURL(blob);
@@ -1228,6 +1244,26 @@ function bootstrap(): void {
         'info',
       );
     },
+    onToggleInputHud: () => {
+      inputDisplayEnabled = !inputOverlay.isVisible();
+      inputOverlay.setVisible(inputDisplayEnabled);
+      try {
+        profileManager.updateActivePreferences({ inputDisplay: inputDisplayEnabled });
+      } catch {
+        // Ignore storage persistence errors.
+      }
+      appShell.showToast(
+        inputDisplayEnabled ? 'Live Input HUD shown' : 'Live Input HUD hidden',
+        'info',
+      );
+    },
+    onTogglePerfHud: () => {
+      const visible = perfOverlay.toggleVisible();
+      appShell.showToast(
+        visible ? 'FPS / Frame-Time HUD shown (F7)' : 'FPS / Frame-Time HUD hidden',
+        'info',
+      );
+    },
     onReloadGame: () => {
       void reloadGame(`Reloading ${getGameTitle(activeGame)}...`);
     },
@@ -1267,6 +1303,7 @@ function bootstrap(): void {
       ) {
         return;
       }
+      inputOverlay.setActionActive(action, pressed, 'touch');
       const target = getTargetKeyForGame(activeGame, action);
       runtime.dispatchSyntheticKey(
         pressed ? 'keydown' : 'keyup',
@@ -1282,6 +1319,22 @@ function bootstrap(): void {
     theme: activeGame,
   });
 
+  inputOverlay = new InputOverlay({
+    visible: inputDisplayEnabled,
+    touchPadActive: false,
+    bindings: remapper.getAllBindings(),
+    onVisibilityChange: (visible: boolean) => {
+      appShell.setInputHudButtonActive(visible);
+    },
+  });
+
+  perfOverlay = new PerfOverlay({
+    visible: false,
+    onVisibilityChange: (visible: boolean) => {
+      appShell.setPerfHudButtonActive(visible);
+    },
+  });
+
   speedrunOverlay = new SpeedrunOverlay({
     timer: speedrunTimer,
     onVisibilityChange: (visible: boolean) => {
@@ -1292,6 +1345,8 @@ function bootstrap(): void {
   });
 
   appShell.attachAmbientVfx(ambientVfx.getElement());
+  appShell.attachInputOverlay(inputOverlay.getElement());
+  appShell.attachPerfOverlay(perfOverlay.getElement());
   appShell.attachSpeedrunOverlay(speedrunOverlay.getElement());
   appShell.attachTouchOverlay(touchOverlay.getElement());
   appShell.attachTrainerPanel(trainerPanel.getElement());
@@ -1303,6 +1358,7 @@ function bootstrap(): void {
     isTesterActive: isGamepadTesterActive,
     isRuntimeReady: () => runtime.isMounted(),
     onActionChange: (action, pressed) => {
+      inputOverlay.setActionActive(action, pressed, 'gamepad');
       const target = getTargetKeyForGame(activeGame, action);
       runtime.dispatchSyntheticKey(
         pressed ? 'keydown' : 'keyup',
@@ -1357,6 +1413,8 @@ function bootstrap(): void {
   appShell.setVisualFilter(visualFilter);
   appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
   appShell.setHighContrast(highContrastEnabled);
+  appShell.setInputHudButtonActive(inputOverlay.isVisible());
+  appShell.setPerfHudButtonActive(perfOverlay.isVisible());
   appShell.setSpeedrunButtonActive(speedrunOverlay.isVisible());
   appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
   appShell.setQualityDisplay(runtime.getQuality());
@@ -1392,8 +1450,17 @@ function bootstrap(): void {
           // Ignore storage quota errors during optional rolling backup capture.
         }
         profilesPanel?.refresh();
+        appShell.triggerQuickSavePulse();
         const activeName = profileManager.getActiveProfile().name;
         appShell.showToast(`Quick-saved ${getGameTitle(activeGame)} to ${activeName}`, 'success');
+        break;
+      }
+      case 'togglePerfOverlay': {
+        const visible = perfOverlay.toggleVisible();
+        appShell.showToast(
+          visible ? 'FPS / Frame-Time HUD shown (F7)' : 'FPS / Frame-Time HUD hidden',
+          'info',
+        );
         break;
       }
       case 'toggleGodMode': {
@@ -1504,8 +1571,13 @@ function bootstrap(): void {
       controlsModal?.isOpen() === true ||
       isEditable;
 
-    // Always release any previously held synthetic key even if focus moved or Hub opened
+    // Always release any previously held synthetic key or keycap highlight even if focus moved or Hub opened
     if (!isKeyDown) {
+      const displayAction = activeInputDisplayKeys.get(event.code);
+      if (displayAction) {
+        activeInputDisplayKeys.delete(event.code);
+        inputOverlay.setActionActive(displayAction, false, 'keyboard');
+      }
       const heldTarget = activeSyntheticKeyboard.get(event.code);
       if (heldTarget) {
         activeSyntheticKeyboard.delete(event.code);
@@ -1550,6 +1622,10 @@ function bootstrap(): void {
 
     const remapped = remapper.resolveTargetKey(event.code);
     if (remapped) {
+      if (isKeyDown) {
+        activeInputDisplayKeys.set(event.code, remapped.action);
+        inputOverlay.setActionActive(remapped.action, true, 'keyboard');
+      }
       const gameTarget = getTargetKeyForGame(activeGame, remapped.action);
       if (gameTarget.flashCode !== event.code) {
         event.preventDefault();
@@ -1624,11 +1700,14 @@ function bootstrap(): void {
     visualFilter = latestProfile.preferences.visualFilter;
     ambientVfxIntensity = latestProfile.preferences.ambientVfxIntensity;
     highContrastEnabled = latestProfile.preferences.highContrast;
+    inputDisplayEnabled = latestProfile.preferences.inputDisplay;
     gamepadDeadzone = clampGamepadDeadzone(latestProfile.preferences.gamepadDeadzone);
     syncActiveGameTheme(activeGame);
     appShell.setVisualFilter(visualFilter);
     appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
     appShell.setHighContrast(highContrastEnabled);
+    inputOverlay.setVisible(inputDisplayEnabled);
+    appShell.setInputHudButtonActive(inputDisplayEnabled);
     ambientVfx.setIntensity(ambientVfxIntensity);
     controlsModal?.setDeadzone(gamepadDeadzone);
     profilesPanel?.refresh();
@@ -1667,6 +1746,8 @@ function bootstrap(): void {
 
     runtime.destroy();
     ambientVfx.destroy();
+    inputOverlay.destroy();
+    perfOverlay.destroy();
     speedrunOverlay.destroy();
     touchOverlay.destroy();
     trainerPanel.destroy();

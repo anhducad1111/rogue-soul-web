@@ -24,13 +24,14 @@ describe('resolveGlobalHotkey', () => {
     expect(resolveGlobalHotkey({ code: 'F3' }, BASE_CTX)).toBe('toggleMute');
     expect(resolveGlobalHotkey({ code: 'F4' }, BASE_CTX)).toBe('toggleFullscreen');
     expect(resolveGlobalHotkey({ code: 'F6' }, BASE_CTX)).toBe('quickSave');
+    expect(resolveGlobalHotkey({ code: 'F7' }, BASE_CTX)).toBe('togglePerfOverlay');
     expect(resolveGlobalHotkey({ code: 'F8' }, BASE_CTX)).toBe('toggleGodMode');
     expect(resolveGlobalHotkey({ code: 'F9' }, BASE_CTX)).toBe('speedrunSplit');
     expect(resolveGlobalHotkey({ code: 'F9', shiftKey: true }, BASE_CTX)).toBe('speedrunReset');
     expect(resolveGlobalHotkey({ code: 'F10' }, BASE_CTX)).toBe('captureSnapshot');
     expect(resolveGlobalHotkey({ code: 'KeyA' }, BASE_CTX)).toBeNull();
     expect(resolveGlobalHotkey({ code: 'F5' }, BASE_CTX)).toBeNull();
-    expect(GLOBAL_HOTKEY_REFERENCE).toHaveLength(9);
+    expect(GLOBAL_HOTKEY_REFERENCE).toHaveLength(10);
   });
 
   it('allows F2/F3/F4/F6/F8/F9/Shift+F9/F10 while Hub is open and resolves Escape only for open overlays', () => {
@@ -40,6 +41,7 @@ describe('resolveGlobalHotkey', () => {
     expect(resolveGlobalHotkey({ code: 'F3' }, hubOpenCtx)).toBe('toggleMute');
     expect(resolveGlobalHotkey({ code: 'F4' }, hubOpenCtx)).toBe('toggleFullscreen');
     expect(resolveGlobalHotkey({ code: 'F6' }, hubOpenCtx)).toBe('quickSave');
+    expect(resolveGlobalHotkey({ code: 'F7' }, hubOpenCtx)).toBe('togglePerfOverlay');
     expect(resolveGlobalHotkey({ code: 'F8' }, hubOpenCtx)).toBe('toggleGodMode');
     expect(resolveGlobalHotkey({ code: 'F9' }, hubOpenCtx)).toBe('speedrunSplit');
     expect(resolveGlobalHotkey({ code: 'F9', shiftKey: true }, hubOpenCtx)).toBe('speedrunReset');
@@ -63,6 +65,8 @@ describe('resolveGlobalHotkey', () => {
     expect(resolveGlobalHotkey({ code: 'F2', ctrlKey: true }, BASE_CTX)).toBeNull();
     expect(resolveGlobalHotkey({ code: 'F3', shiftKey: true }, BASE_CTX)).toBeNull();
     expect(resolveGlobalHotkey({ code: 'F6', altKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F7', shiftKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F7', altKey: true }, BASE_CTX)).toBeNull();
     expect(resolveGlobalHotkey({ code: 'F8', metaKey: true }, BASE_CTX)).toBeNull();
     expect(resolveGlobalHotkey({ code: 'F9', ctrlKey: true, shiftKey: true }, BASE_CTX)).toBeNull();
     expect(resolveGlobalHotkey({ code: 'F10', shiftKey: true }, BASE_CTX)).toBeNull();

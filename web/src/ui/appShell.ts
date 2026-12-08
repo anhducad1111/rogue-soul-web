@@ -70,6 +70,8 @@ export interface AppShellCallbacks {
   onHighContrastChange?: (enabled: boolean) => void;
   onCaptureSnapshot?: () => void;
   onToggleSpeedrun?: () => void;
+  onToggleInputHud?: () => void;
+  onTogglePerfHud?: () => void;
 }
 
 interface QualityOption {
@@ -232,6 +234,19 @@ const SHAPES_BOOT_CREST: readonly SvgShapeSpec[] = [
   { tag: 'polyline', attrs: { points: '10 12 12 9.5 14 12' } },
 ];
 
+const SHAPES_KEYCAP: readonly SvgShapeSpec[] = [
+  { tag: 'rect', attrs: { x: '2', y: '5', width: '20', height: '14', rx: '2', ry: '2' } },
+  { tag: 'line', attrs: { x1: '6', y1: '9', x2: '6.01', y2: '9' } },
+  { tag: 'line', attrs: { x1: '10', y1: '9', x2: '10.01', y2: '9' } },
+  { tag: 'line', attrs: { x1: '14', y1: '9', x2: '14.01', y2: '9' } },
+  { tag: 'line', attrs: { x1: '18', y1: '9', x2: '18.01', y2: '9' } },
+  { tag: 'line', attrs: { x1: '7', y1: '14', x2: '17', y2: '14' } },
+];
+
+const SHAPES_ACTIVITY: readonly SvgShapeSpec[] = [
+  { tag: 'polyline', attrs: { points: '22 12 18 12 15 21 9 3 6 12 2 12' } },
+];
+
 function createEl<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -288,6 +303,7 @@ export class AppShell {
   private readonly ruffleMountEl: HTMLDivElement;
   private readonly stageVignetteEl: HTMLDivElement;
   private readonly stageOverlayEl: HTMLDivElement;
+  private readonly shutterFlashEl: HTMLDivElement;
   private readonly transitionCurtainEl: HTMLDivElement;
   private readonly transitionLabelEl: HTMLDivElement;
   private readonly srAnnouncerEl: HTMLDivElement;
@@ -340,11 +356,15 @@ export class AppShell {
   private readonly touchBtn: HTMLButtonElement;
   private readonly snapshotBtn: HTMLButtonElement;
   private readonly speedrunBtn: HTMLButtonElement;
+  private readonly inputHudBtn: HTMLButtonElement;
+  private readonly perfHudBtn: HTMLButtonElement;
   private readonly reloadBtn: HTMLButtonElement;
 
   // Attached slot contents
   private ambientVfxEl: HTMLElement | null = null;
   private speedrunOverlayEl: HTMLElement | null = null;
+  private inputOverlayEl: HTMLElement | null = null;
+  private perfOverlayEl: HTMLElement | null = null;
   private touchOverlayEl: HTMLElement | null = null;
   private trainerPanelEl: HTMLElement | null = null;
   private profilesPanelEl: HTMLElement | null = null;
@@ -354,6 +374,8 @@ export class AppShell {
   private readonly toastTimers = new Map<HTMLElement, number>();
   private readonly transitionTimers = new Set<number>();
   private loadingFadeTimer: number | null = null;
+  private shutterFlashTimer: number | null = null;
+  private savePulseTimer: number | null = null;
   private loadingToken = 0;
   private hubOpen = false;
   private activeHubTab: HubTabId = 'play';
@@ -430,6 +452,10 @@ export class AppShell {
     this.stageOverlayEl.setAttribute('role', 'status');
     this.stageOverlayEl.setAttribute('aria-live', 'polite');
 
+    this.shutterFlashEl = createEl('div', 'stage-shutter-flash');
+    this.shutterFlashEl.dataset.testid = 'stage-shutter-flash';
+    this.shutterFlashEl.setAttribute('aria-hidden', 'true');
+
     this.transitionCurtainEl = createEl('div', 'stage-transition-curtain');
     this.transitionCurtainEl.dataset.testid = 'stage-transition-curtain';
     this.transitionCurtainEl.setAttribute('aria-hidden', 'true');
@@ -444,7 +470,11 @@ export class AppShell {
     this.transitionCurtainEl.appendChild(curtainInner);
 
     this.stageFrameEl.append(this.ruffleMountEl, this.stageVignetteEl, this.stageOverlayEl);
-    this.stageViewportEl.append(this.stageFrameEl, this.transitionCurtainEl);
+    this.stageViewportEl.append(
+      this.stageFrameEl,
+      this.shutterFlashEl,
+      this.transitionCurtainEl,
+    );
 
     // 2. Floating Corner Dock (Active Trainer Status Pill + Menu FAB)
     this.floatingDockEl = createEl('div', 'floating-corner-dock');
@@ -857,6 +887,22 @@ export class AppShell {
     );
     this.speedrunBtn.setAttribute('aria-pressed', 'false');
 
+    this.inputHudBtn = this.createCommandButton(
+      'btn-input-hud',
+      SHAPES_KEYCAP,
+      'Input HUD',
+      'Toggle Live Input Keycap Overlay',
+    );
+    this.inputHudBtn.setAttribute('aria-pressed', 'false');
+
+    this.perfHudBtn = this.createCommandButton(
+      'btn-perf-hud',
+      SHAPES_ACTIVITY,
+      'FPS Meter',
+      'Toggle FPS & Frame-Time HUD (F7)',
+    );
+    this.perfHudBtn.setAttribute('aria-pressed', 'false');
+
     this.reloadBtn = this.createCommandButton(
       'btn-reload',
       SHAPES_RELOAD,
@@ -871,6 +917,8 @@ export class AppShell {
       this.touchBtn,
       this.snapshotBtn,
       this.speedrunBtn,
+      this.inputHudBtn,
+      this.perfHudBtn,
       this.reloadBtn,
     );
     displaySection.append(qualityRow, actionsGrid);
@@ -1267,12 +1315,86 @@ export class AppShell {
     this.speedrunBtn.setAttribute('aria-pressed', String(active));
   }
 
+  public setInputHudButtonActive(active: boolean): void {
+    this.inputHudBtn.classList.toggle('is-active', active);
+    this.inputHudBtn.setAttribute('aria-pressed', String(active));
+  }
+
+  public setPerfHudButtonActive(active: boolean): void {
+    this.perfHudBtn.classList.toggle('is-active', active);
+    this.perfHudBtn.setAttribute('aria-pressed', String(active));
+  }
+
   public attachSpeedrunOverlay(el: HTMLElement): void {
     if (this.speedrunOverlayEl && this.speedrunOverlayEl !== el) {
       this.speedrunOverlayEl.remove();
     }
     this.speedrunOverlayEl = el;
     this.stageViewportEl.appendChild(el);
+  }
+
+  public attachInputOverlay(el: HTMLElement): void {
+    if (this.inputOverlayEl && this.inputOverlayEl !== el) {
+      this.inputOverlayEl.remove();
+    }
+    this.inputOverlayEl = el;
+    this.stageViewportEl.appendChild(el);
+  }
+
+  public attachPerfOverlay(el: HTMLElement): void {
+    if (this.perfOverlayEl && this.perfOverlayEl !== el) {
+      this.perfOverlayEl.remove();
+    }
+    this.perfOverlayEl = el;
+    this.stageViewportEl.appendChild(el);
+  }
+
+  public triggerShutterFlash(): void {
+    if (this.destroyed) {
+      return;
+    }
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      return;
+    }
+    this.shutterFlashEl.classList.remove('is-flashing');
+    void this.shutterFlashEl.offsetWidth;
+    this.shutterFlashEl.classList.add('is-flashing');
+    if (this.shutterFlashTimer !== null) {
+      window.clearTimeout(this.shutterFlashTimer);
+    }
+    this.shutterFlashTimer = window.setTimeout(() => {
+      this.shutterFlashTimer = null;
+      if (!this.destroyed) {
+        this.shutterFlashEl.classList.remove('is-flashing');
+      }
+    }, 200);
+  }
+
+  public triggerQuickSavePulse(): void {
+    if (this.destroyed) {
+      return;
+    }
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      return;
+    }
+    this.menuFabEl.classList.remove('is-save-pulse');
+    void this.menuFabEl.offsetWidth;
+    this.menuFabEl.classList.add('is-save-pulse');
+    if (this.savePulseTimer !== null) {
+      window.clearTimeout(this.savePulseTimer);
+    }
+    this.savePulseTimer = window.setTimeout(() => {
+      this.savePulseTimer = null;
+      if (!this.destroyed) {
+        this.menuFabEl.classList.remove('is-save-pulse');
+      }
+    }, 660);
   }
 
   public setGamepadConnected(connected: boolean): void {
@@ -1468,6 +1590,16 @@ export class AppShell {
       this.loadingFadeTimer = null;
     }
 
+    if (this.shutterFlashTimer !== null) {
+      window.clearTimeout(this.shutterFlashTimer);
+      this.shutterFlashTimer = null;
+    }
+
+    if (this.savePulseTimer !== null) {
+      window.clearTimeout(this.savePulseTimer);
+      this.savePulseTimer = null;
+    }
+
     this.confirmDialog.destroy();
 
     this.ambientVfxEl?.remove();
@@ -1475,6 +1607,12 @@ export class AppShell {
 
     this.speedrunOverlayEl?.remove();
     this.speedrunOverlayEl = null;
+
+    this.inputOverlayEl?.remove();
+    this.inputOverlayEl = null;
+
+    this.perfOverlayEl?.remove();
+    this.perfOverlayEl = null;
 
     this.touchOverlayEl?.remove();
     this.touchOverlayEl = null;
@@ -1601,6 +1739,16 @@ export class AppShell {
     this.speedrunBtn.addEventListener('click', () => {
       this.speedrunBtn.blur();
       this.callbacks.onToggleSpeedrun?.();
+    });
+
+    this.inputHudBtn.addEventListener('click', () => {
+      this.inputHudBtn.blur();
+      this.callbacks.onToggleInputHud?.();
+    });
+
+    this.perfHudBtn.addEventListener('click', () => {
+      this.perfHudBtn.blur();
+      this.callbacks.onTogglePerfHud?.();
     });
 
     this.reloadBtn.addEventListener('click', () => {

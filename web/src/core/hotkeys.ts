@@ -14,6 +14,7 @@ export type HotkeyAction =
   | 'toggleMute'
   | 'toggleFullscreen'
   | 'quickSave'
+  | 'togglePerfOverlay'
   | 'toggleGodMode'
   | 'speedrunSplit'
   | 'speedrunReset'
@@ -49,6 +50,7 @@ export const GLOBAL_HOTKEY_REFERENCE: readonly HotkeyBindingMeta[] = Object.free
   { keys: 'F3', action: 'toggleMute', label: 'Mute / Unmute Game Audio' },
   { keys: 'F4', action: 'toggleFullscreen', label: 'Toggle Fullscreen' },
   { keys: 'F6', action: 'quickSave', label: 'Quick-Save Sync & Backup' },
+  { keys: 'F7', action: 'togglePerfOverlay', label: 'Toggle FPS / Frame-Time HUD' },
   { keys: 'F8', action: 'toggleGodMode', label: 'Toggle Trainer God Mode' },
   { keys: 'F9', action: 'speedrunSplit', label: 'Speedrun Start / Split' },
   { keys: 'Shift+F9', action: 'speedrunReset', label: 'Speedrun Timer Reset' },
@@ -61,6 +63,7 @@ const FUNCTION_KEY_ACTIONS: Readonly<Record<string, HotkeyAction>> = {
   F3: 'toggleMute',
   F4: 'toggleFullscreen',
   F6: 'quickSave',
+  F7: 'togglePerfOverlay',
   F8: 'toggleGodMode',
   F9: 'speedrunSplit',
   F10: 'captureSnapshot',
