@@ -15,11 +15,13 @@
 
 import { CODEX } from '../core/gameData';
 import {
+  MAX_ROLLING_BACKUPS_PER_GAME,
   VALID_PROFILE_AVATARS,
   type PlayerProfileManager,
   type PlayerProfileRecord,
   type PlayerProfileSummary,
   type ProfileAvatar,
+  type RollingBackupSnapshot,
 } from '../core/profileManager';
 import {
   inspectRs1Saves,
@@ -186,6 +188,19 @@ function findPresetDescriptor(id: string | undefined): PresetDescriptor | null {
   return RS2_SAVE_PRESETS.find((preset) => preset.id === id) ?? null;
 }
 
+function formatBackupTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  const ss = String(date.getSeconds()).padStart(2, '0');
+  const mon = date.toLocaleString('en-US', { month: 'short' });
+  const day = date.getDate();
+  return `${mon} ${day}, ${hh}:${mm}:${ss}`;
+}
+
 function getGameTitle(gameId: GameId): string {
   return gameId === 'rs1' ? 'Rogue Soul 1' : 'Rogue Soul 2';
 }
@@ -266,6 +281,12 @@ export class ProfilesPanel {
   private readonly survivalCheckbox: HTMLInputElement;
   private readonly skinsCheckbox: HTMLInputElement;
   private readonly sandboxApplyBtn: HTMLButtonElement;
+
+  // Rolling Backups
+  private readonly backupsHeaderTitleEl: HTMLHeadingElement;
+  private readonly createBackupBtn: HTMLButtonElement;
+  private readonly backupsListEl: HTMLDivElement;
+  private backupActionButtons: HTMLButtonElement[] = [];
 
   // Clear Active Game Save
   private readonly resetBtn: HTMLButtonElement;
@@ -561,6 +582,30 @@ export class ProfilesPanel {
     this.rs2ToolsContainerEl.appendChild(patcherWrap);
     inspectorSection.appendChild(this.rs2ToolsContainerEl);
 
+    // 2b-bis. Automatic Rolling Save Backups (RS1 & RS2, Last 3)
+    const backupsSection = createEl('div', 'rolling-backups-section');
+    backupsSection.dataset.testid = 'rolling-backups-section';
+
+    const backupsHeader = createEl('div', 'rolling-backups-header');
+    this.backupsHeaderTitleEl = createEl(
+      'h4',
+      'section-heading',
+      `Rolling Save Backups (Last ${MAX_ROLLING_BACKUPS_PER_GAME})`,
+    );
+    this.backupsHeaderTitleEl.style.marginBottom = '0';
+
+    this.createBackupBtn = createEl('button', 'btn btn-sm btn-secondary', 'Snapshot Now');
+    this.createBackupBtn.type = 'button';
+    this.createBackupBtn.dataset.testid = 'backup-create-btn';
+
+    backupsHeader.append(this.backupsHeaderTitleEl, this.createBackupBtn);
+
+    this.backupsListEl = createEl('div', 'rolling-backup-list');
+    this.backupsListEl.dataset.testid = 'rolling-backup-list';
+
+    backupsSection.append(backupsHeader, this.backupsListEl);
+    inspectorSection.appendChild(backupsSection);
+
     // 2c. Clear Active Game Save + Inline Two-Step Confirm Bar
     const dangerRow = createEl('div', 'save-actions');
     this.resetBtn = createEl('button', 'btn btn-sm btn-danger', 'Clear Active Game Save');
@@ -607,6 +652,8 @@ export class ProfilesPanel {
     this.refreshBtn.addEventListener('click', this.handleRefreshClick);
     this.presetGridEl.addEventListener('click', this.handlePresetGridClick);
     this.sandboxApplyBtn.addEventListener('click', this.handleSandboxApplyClick);
+    this.createBackupBtn.addEventListener('click', this.handleCreateBackupClick);
+    this.backupsListEl.addEventListener('click', this.handleBackupsListClick);
     this.resetBtn.addEventListener('click', this.handleResetRequestClick);
     this.resetConfirmCancelBtn.addEventListener('click', this.handleResetCancelClick);
     this.resetConfirmBtn.addEventListener('click', this.handleResetConfirmClick);
@@ -655,6 +702,8 @@ export class ProfilesPanel {
     this.refreshBtn.removeEventListener('click', this.handleRefreshClick);
     this.presetGridEl.removeEventListener('click', this.handlePresetGridClick);
     this.sandboxApplyBtn.removeEventListener('click', this.handleSandboxApplyClick);
+    this.createBackupBtn.removeEventListener('click', this.handleCreateBackupClick);
+    this.backupsListEl.removeEventListener('click', this.handleBackupsListClick);
     this.resetBtn.removeEventListener('click', this.handleResetRequestClick);
     this.resetConfirmCancelBtn.removeEventListener('click', this.handleResetCancelClick);
     this.resetConfirmBtn.removeEventListener('click', this.handleResetConfirmClick);
@@ -664,6 +713,7 @@ export class ProfilesPanel {
     }
     this.avatarOptions.length = 0;
     this.profileActionButtons.length = 0;
+    this.backupActionButtons.length = 0;
 
     this.root.remove();
   }
@@ -714,6 +764,7 @@ export class ProfilesPanel {
     this.survivalCheckbox.disabled = nextBusy;
     this.skinsCheckbox.disabled = nextBusy;
     this.resetBtn.disabled = nextBusy;
+    this.createBackupBtn.disabled = nextBusy;
     this.resetConfirmCancelBtn.disabled = nextBusy;
     this.resetConfirmBtn.disabled = nextBusy;
 
@@ -727,6 +778,10 @@ export class ProfilesPanel {
 
     for (const entry of this.profileActionButtons) {
       entry.button.disabled = nextBusy || entry.forceDisabled;
+    }
+
+    for (const btn of this.backupActionButtons) {
+      btn.disabled = nextBusy;
     }
   }
 
@@ -956,6 +1011,71 @@ export class ProfilesPanel {
       const summary = this.inspectLiveRs1();
       this.renderRs1Metrics(summary);
     }
+    this.renderRollingBackups(activeGame);
+  }
+
+  private renderRollingBackups(activeGame: GameId): void {
+    this.backupsHeaderTitleEl.textContent = `${getGameTitle(activeGame)} Rolling Backups (Last ${MAX_ROLLING_BACKUPS_PER_GAME})`;
+    this.backupActionButtons = [];
+    this.backupsListEl.replaceChildren();
+
+    let backups: RollingBackupSnapshot[];
+    try {
+      const activeId = this.deps.profileManager.getActiveProfileId();
+      backups = this.deps.profileManager.listRollingBackups(activeId, activeGame);
+    } catch {
+      backups = [];
+    }
+
+    if (backups.length === 0) {
+      this.backupsListEl.appendChild(
+        createEl(
+          'div',
+          'save-status-note',
+          `No ${getGameTitle(activeGame)} snapshots yet. Automatic rolling backups (up to ${MAX_ROLLING_BACKUPS_PER_GAME}) are captured before presets, patches, clears, and F6 Quick-Save.`,
+        ),
+      );
+      return;
+    }
+
+    backups.forEach((snap, idx) => {
+      const row = createEl('div', 'rolling-backup-row');
+      row.dataset.testid = `backup-row-${idx}`;
+
+      const meta = createEl('div', 'rolling-backup-meta');
+      const titleLine = createEl('div', 'rolling-backup-title-line');
+      titleLine.append(
+        createEl('span', 'stat-pill stat-pill--gold', snap.reason),
+        createEl('span', 'rolling-backup-time', formatBackupTimestamp(snap.createdAt)),
+      );
+      const keyCount = Object.keys(snap.bundle.entries).length;
+      const subLine = createEl(
+        'span',
+        'rolling-backup-sub',
+        `${keyCount} SharedObject key${keyCount === 1 ? '' : 's'}`,
+      );
+      meta.append(titleLine, subLine);
+
+      const actions = createEl('div', 'rolling-backup-actions');
+      const restoreBtn = createEl('button', 'btn btn-sm btn-secondary', 'Restore');
+      restoreBtn.type = 'button';
+      restoreBtn.dataset.testid = `backup-restore-${idx}`;
+      restoreBtn.dataset.backupAction = 'restore';
+      restoreBtn.dataset.backupId = snap.id;
+      restoreBtn.disabled = this.busy;
+
+      const deleteBtn = createEl('button', 'btn btn-sm btn-ghost', 'Remove');
+      deleteBtn.type = 'button';
+      deleteBtn.dataset.testid = `backup-delete-${idx}`;
+      deleteBtn.dataset.backupAction = 'delete';
+      deleteBtn.dataset.backupId = snap.id;
+      deleteBtn.disabled = this.busy;
+
+      this.backupActionButtons.push(restoreBtn, deleteBtn);
+      actions.append(restoreBtn, deleteBtn);
+      row.append(meta, actions);
+      this.backupsListEl.appendChild(row);
+    });
   }
 
   private renderRs2Metrics(summary: RogueSoul2SaveSummary): void {
@@ -1705,6 +1825,97 @@ export class ProfilesPanel {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to apply custom save patch';
       this.deps.onToast(`Custom patch failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private readonly handleCreateBackupClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const activeGame = this.deps.getActiveGame();
+    try {
+      const created = this.deps.profileManager.createRollingBackup(activeGame, 'Manual Snapshot');
+      this.refresh();
+      if (created) {
+        this.deps.onToast(`Saved ${getGameTitle(activeGame)} snapshot backup.`, 'success');
+      } else {
+        this.deps.onToast(
+          `No live ${getGameTitle(activeGame)} save data available to snapshot yet.`,
+          'info',
+        );
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to create save backup';
+      this.deps.onToast(`Backup failed: ${message}`, 'error');
+    }
+  };
+
+  private readonly handleBackupsListClick = (event: MouseEvent): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const btn = target.closest('button[data-backup-action]');
+    if (!(btn instanceof HTMLButtonElement) || btn.disabled) {
+      return;
+    }
+    const action = btn.dataset.backupAction;
+    const snapshotId = btn.dataset.backupId;
+    if (!action || !snapshotId) {
+      return;
+    }
+
+    if (action === 'restore') {
+      void this.executeRestoreBackup(snapshotId);
+    } else if (action === 'delete') {
+      try {
+        this.deps.profileManager.deleteRollingBackup(snapshotId);
+        this.refresh();
+        this.deps.onToast('Removed rolling backup snapshot.', 'info');
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to delete snapshot';
+        this.deps.onToast(`Remove failed: ${message}`, 'error');
+      }
+    }
+  };
+
+  private async executeRestoreBackup(snapshotId: string): Promise<void> {
+    const activeGame = this.deps.getActiveGame();
+    if (this.deps.requestConfirm) {
+      const approved = await this.deps.requestConfirm({
+        title: `Restore ${getGameTitle(activeGame)} Backup?`,
+        message: `Restoring this snapshot will replace your current live ${getGameTitle(activeGame)} save and reload the runtime.`,
+        confirmLabel: 'Restore Snapshot',
+        cancelLabel: 'Cancel',
+        variant: 'primary',
+      });
+      if (!approved || this.destroyed || this.busy) {
+        return;
+      }
+    }
+
+    this.setBusy(true);
+    try {
+      this.hideConfirmBars();
+      const restored = this.deps.profileManager.restoreRollingBackup(snapshotId);
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onGameReloadRequired();
+      this.deps.onToast(
+        `Restored "${restored.reason}" snapshot and reloaded ${getGameTitle(restored.game)}.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to restore backup snapshot';
+      this.deps.onToast(`Restore failed: ${message}`, 'error');
     } finally {
       if (!this.destroyed) {
         this.setBusy(false);

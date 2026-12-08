@@ -6,10 +6,14 @@
  */
 
 import {
+  ALL_CODEX_SEARCH_CATEGORIES,
+  BOSS_WEAKNESS_CARDS,
   CODEX,
+  RS1_VS_RS2_COMPARISON,
   searchCodex,
   type ArenaEntry,
   type ChallengeEntry,
+  type CodexMatchType,
   type CodexSearchCategory,
   type CodexSearchResult,
   type EnemyEntry,
@@ -38,6 +42,7 @@ type CodexTabId =
   | 'arena'
   | 'survival'
   | 'secrets'
+  | 'compare'
   | 'ost';
 
 interface TabDefinition {
@@ -59,6 +64,7 @@ const TABS: readonly TabDefinition[] = [
   { id: 'arena', label: 'Arena' },
   { id: 'survival', label: 'Survival' },
   { id: 'secrets', label: 'Secrets' },
+  { id: 'compare', label: 'RS1 vs RS2' },
   { id: 'ost', label: 'OST' },
 ];
 
@@ -143,6 +149,16 @@ const SEARCH_CATEGORY_META: Readonly<
   arena: { label: 'Arena', tab: 'arena', variant: 'crimson' },
   powerup: { label: 'Power-Up', tab: 'secrets', variant: 'emerald' },
   quirk: { label: 'Secret', tab: 'secrets', variant: 'slate' },
+};
+
+const MATCH_TYPE_META: Readonly<
+  Record<CodexMatchType, { readonly label: string; readonly variant: PillVariant }>
+> = {
+  exact: { label: 'Exact', variant: 'emerald' },
+  prefix: { label: 'Prefix', variant: 'emerald' },
+  substring: { label: 'Match', variant: 'gold' },
+  token: { label: 'Multi-Token', variant: 'gold' },
+  fuzzy: { label: 'Fuzzy', variant: 'slate' },
 };
 
 function createEl<K extends keyof HTMLElementTagNameMap>(
@@ -303,6 +319,7 @@ export class CodexDrawer {
   private open = false;
   private activeTab: CodexTabId = 'zones';
   private searchQuery = '';
+  private readonly selectedSearchCategories = new Set<CodexSearchCategory>();
   private summary: RogueSoul2SaveSummary | null = null;
   private lastSummarySignature = 'none';
   private dirty = false;
@@ -569,6 +586,9 @@ export class CodexDrawer {
         case 'secrets':
           this.renderSecretsTab(fragment);
           break;
+        case 'compare':
+          this.renderCompareTab(fragment);
+          break;
       }
     }
 
@@ -580,12 +600,54 @@ export class CodexDrawer {
   // ==========================================================================
 
   private renderSearchResults(container: DocumentFragment, query: string): void {
-    const results = searchCodex(query);
+    const activeCategories = Array.from(this.selectedSearchCategories);
+    const results = searchCodex(
+      query,
+      activeCategories.length > 0 ? { categories: activeCategories } : undefined,
+    );
+
+    // Category filter chips
+    const filtersRow = createEl('div', 'codex-search-filters');
+    filtersRow.dataset.testid = 'codex-search-filters';
+    filtersRow.setAttribute('role', 'group');
+    filtersRow.setAttribute('aria-label', 'Filter search results by category');
+
+    const allChip = createEl('button', 'codex-filter-chip', 'All');
+    allChip.type = 'button';
+    allChip.dataset.testid = 'codex-filter-all';
+    const isAll = this.selectedSearchCategories.size === 0;
+    allChip.classList.toggle('is-active', isAll);
+    allChip.setAttribute('aria-pressed', String(isAll));
+    allChip.addEventListener('click', () => {
+      this.selectedSearchCategories.clear();
+      this.renderBody();
+    });
+    filtersRow.appendChild(allChip);
+
+    for (const category of ALL_CODEX_SEARCH_CATEGORIES) {
+      const metaDef = SEARCH_CATEGORY_META[category];
+      const chip = createEl('button', 'codex-filter-chip', metaDef.label);
+      chip.type = 'button';
+      chip.dataset.testid = `codex-filter-${category}`;
+      const selected = this.selectedSearchCategories.has(category);
+      chip.classList.toggle('is-active', selected);
+      chip.setAttribute('aria-pressed', String(selected));
+      chip.addEventListener('click', () => {
+        if (this.selectedSearchCategories.has(category)) {
+          this.selectedSearchCategories.delete(category);
+        } else {
+          this.selectedSearchCategories.add(category);
+        }
+        this.renderBody();
+      });
+      filtersRow.appendChild(chip);
+    }
+    container.append(filtersRow);
 
     const meta = createEl('div', 'codex-section-meta');
     meta.append(
       createEl('span', undefined, `${results.length} match${results.length === 1 ? '' : 'es'} for "${query}"`),
-      createBadge('Live Search', results.length > 0 ? 'partial' : 'locked'),
+      createBadge('Fuzzy Ranked', results.length > 0 ? 'partial' : 'locked'),
     );
     container.append(meta);
 
@@ -594,7 +656,9 @@ export class CodexDrawer {
         createEl(
           'div',
           'codex-empty',
-          `No codex entries matched "${query}". Try searching for a zone, enemy, boss, upgrade, shop item, skin, challenge, or secret.`,
+          activeCategories.length > 0
+            ? `No codex entries matched "${query}" in the selected categories. Try clicking "All" or broadening your query.`
+            : `No codex entries matched "${query}". Try searching for a zone, enemy, boss, upgrade, shop item, skin, challenge, or secret.`,
         ),
       );
       return;
@@ -651,7 +715,10 @@ export class CodexDrawer {
         }
 
         const metaRow = createEl('div', 'codex-meta');
-        metaRow.append(createPill(`Matched: ${item.matchedField}`, 'slate'));
+        const matchMeta = MATCH_TYPE_META[item.matchType];
+        const matchPill = createPill(matchMeta.label, matchMeta.variant);
+        matchPill.title = `Relevance score: ${item.score}`;
+        metaRow.append(matchPill, createPill(`Field: ${item.matchedField}`, 'slate'));
 
         const jumpBtn = createEl('button', 'btn btn-sm btn-ghost', `Open ${this.getTabLabel(group.tab)}`);
         jumpBtn.type = 'button';
@@ -898,6 +965,52 @@ export class CodexDrawer {
     }
     container.append(meta);
 
+    // Boss Weakness Quick-Cards
+    container.append(createEl('h3', 'section-heading', 'Boss Weakness Quick-Cards'));
+    const weaknessGrid = createEl('div', 'boss-weakness-grid');
+    weaknessGrid.dataset.testid = 'boss-weakness-cards';
+
+    for (const cardData of BOSS_WEAKNESS_CARDS) {
+      const qCard = createEl('article', 'boss-weakness-card');
+      qCard.dataset.testid = `boss-weakness-${cardData.id}`;
+      qCard.append(
+        createCardHeader(
+          cardData.name,
+          `Zone ${cardData.zone} · ${cardData.as3Class}`,
+          createPill(cardData.hpLabel, 'crimson'),
+        ),
+      );
+
+      const pills = createEl('div', 'codex-meta');
+      pills.append(createPill(`Scroll ${cardData.scrollSpeed}`, 'slate'));
+      if (cardData.rangedImmune) {
+        pills.append(createPill('Ranged-Immune', 'crimson'));
+      }
+      qCard.append(pills);
+
+      const windowCallout = createEl('div', 'boss-window-callout');
+      windowCallout.append(
+        createEl('strong', undefined, 'Vulnerability Window: '),
+        document.createTextNode(cardData.vulnerabilityWindow),
+      );
+      qCard.append(windowCallout);
+
+      const attackNotes = createEl('div', 'codex-card-notes');
+      attackNotes.append(
+        createLabeledLine('Attacks', cardData.signatureAttacks.join(' · ')),
+        createLabeledLine('Counterplay', cardData.counterplay.join(' · ')),
+        createLabeledLine('Arena Note', cardData.arenaNote),
+      );
+      qCard.append(attackNotes);
+      weaknessGrid.append(qCard);
+    }
+    container.append(weaknessGrid);
+
+    const divider = createEl('hr', 'divider');
+    divider.style.margin = '14px 0 12px';
+    container.append(divider);
+
+    container.append(createEl('h3', 'section-heading', 'Detailed Boss Profiles'));
     const list = createEl('div', 'codex-list');
     for (const boss of bosses) {
       list.append(this.createBossCard(boss, live));
@@ -1680,5 +1793,51 @@ export class CodexDrawer {
       quirkList.append(card);
     }
     container.append(quirkList);
+  }
+
+  // ==========================================================================
+  // Tab 11: RS1 vs RS2 Side-by-Side Comparison
+  // ==========================================================================
+
+  private renderCompareTab(container: DocumentFragment): void {
+    const meta = createEl('div', 'codex-section-meta');
+    meta.append(
+      createEl(
+        'span',
+        undefined,
+        `${RS1_VS_RS2_COMPARISON.length} Verified Engine & Design Differences`,
+      ),
+      createBadge('AS3 Verified', 'done'),
+    );
+    container.append(meta);
+
+    const list = createEl('div', 'compare-list');
+    list.dataset.testid = 'codex-compare-list';
+
+    for (const row of RS1_VS_RS2_COMPARISON) {
+      const card = createEl('article', 'compare-card');
+      card.dataset.testid = `codex-compare-${row.id}`;
+      card.appendChild(createEl('h4', 'compare-card-title', row.category));
+
+      const cols = createEl('div', 'compare-cols');
+
+      const rs1Col = createEl('div', 'compare-col compare-col--rs1');
+      rs1Col.append(
+        createPill('Rogue Soul 1', 'crimson'),
+        createEl('p', 'compare-col-text', row.rs1),
+      );
+
+      const rs2Col = createEl('div', 'compare-col compare-col--rs2');
+      rs2Col.append(
+        createPill('Rogue Soul 2', 'gold'),
+        createEl('p', 'compare-col-text', row.rs2),
+      );
+
+      cols.append(rs1Col, rs2Col);
+      card.appendChild(cols);
+      list.appendChild(card);
+    }
+
+    container.append(list);
   }
 }

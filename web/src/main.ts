@@ -43,6 +43,7 @@ import {
 } from './core/saveInspector';
 import type { StorageLike } from './core/slotManager';
 import type { GameId } from './core/solCodec';
+import { SpeedrunTimer } from './core/speedrunTimer';
 import {
   createDefaultTrainerState,
   parseTrainerStateJson,
@@ -62,6 +63,7 @@ import { AppShell, type HubTabId, type ToastVariant } from './ui/appShell';
 import { CodexDrawer } from './ui/codexDrawer';
 import { ControlsModal } from './ui/controlsModal';
 import { ProfilesPanel } from './ui/profilesPanel';
+import { SpeedrunOverlay } from './ui/speedrunOverlay';
 import { TouchOverlay } from './ui/touchOverlay';
 import { TrainerPanel } from './ui/trainerPanel';
 
@@ -212,6 +214,10 @@ function bootstrap(): void {
   let visualFilter: VisualFilterPreset = initialProfile.preferences.visualFilter;
   let ambientVfxEnabled: boolean = initialProfile.preferences.ambientVfx;
   let trainerState: TrainerState = createDefaultTrainerState(activeGame, widescreenEnabled);
+  const speedrunTimer = new SpeedrunTimer({
+    initialGame: activeGame,
+    storage,
+  });
 
   const remapper = new KeyRemapper('arrows');
   const applyKeybindsFromProfile = (profile: PlayerProfileRecord): void => {
@@ -240,6 +246,7 @@ function bootstrap(): void {
   let runtime!: RogueSoulRuntime;
   let appShell!: AppShell;
   let ambientVfx!: AmbientVfxLayer;
+  let speedrunOverlay!: SpeedrunOverlay;
   let trainerPanel!: TrainerPanel;
   let profilesPanel!: ProfilesPanel;
   let controlsModal!: ControlsModal;
@@ -612,6 +619,7 @@ function bootstrap(): void {
 
     appShell.setActiveGameDisplay(targetGame);
     ambientVfx.setTheme(targetGame);
+    speedrunOverlay.setGame(targetGame);
     applyTrainerState(createDefaultTrainerState(targetGame, widescreenEnabled));
     profilesPanel.refresh();
 
@@ -712,6 +720,31 @@ function bootstrap(): void {
     appShell.showToast(message, variant);
   };
 
+  const handleCaptureSnapshot = async (): Promise<void> => {
+    const blob = await runtime.captureSnapshotPng();
+    if (!blob) {
+      appShell.showToast('Unable to capture stage snapshot right now.', 'warning');
+      return;
+    }
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const filename = `rogue-soul-${activeGame}-${stamp}.png`;
+    const url = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      appShell.showToast(`Saved ${getGameTitle(activeGame)} PNG snapshot`, 'success');
+    } finally {
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1_000);
+    }
+  };
+
   appShell = new AppShell(appRoot, {
     onSwitchGame: (game: GameId) => {
       void switchActiveGame(game, true);
@@ -798,6 +831,16 @@ function bootstrap(): void {
       setTouchOverlayVisible(nextVisible);
       appShell.showToast(
         nextVisible ? 'Touch controls enabled' : 'Touch controls hidden',
+        'info',
+      );
+    },
+    onCaptureSnapshot: () => {
+      void handleCaptureSnapshot();
+    },
+    onToggleSpeedrun: () => {
+      const visible = speedrunOverlay.toggleVisible();
+      appShell.showToast(
+        visible ? 'Speedrun timer shown (F9 to start/split)' : 'Speedrun timer hidden',
         'info',
       );
     },
@@ -948,7 +991,16 @@ function bootstrap(): void {
     theme: activeGame,
   });
 
+  speedrunOverlay = new SpeedrunOverlay({
+    timer: speedrunTimer,
+    onVisibilityChange: (visible: boolean) => {
+      appShell.setSpeedrunButtonActive(visible);
+    },
+    onToast: handleToast,
+  });
+
   appShell.attachAmbientVfx(ambientVfx.getElement());
+  appShell.attachSpeedrunOverlay(speedrunOverlay.getElement());
   appShell.attachTouchOverlay(touchOverlay.getElement());
   appShell.attachTrainerPanel(trainerPanel.getElement());
   appShell.attachProfilesPanel(profilesPanel.getElement());
@@ -984,6 +1036,7 @@ function bootstrap(): void {
   appShell.setWidescreenDisplay(widescreenEnabled);
   appShell.setVisualFilter(visualFilter);
   appShell.setAmbientVfxDisplay(ambientVfxEnabled);
+  appShell.setSpeedrunButtonActive(speedrunOverlay.isVisible());
   appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
   appShell.setQualityDisplay(runtime.getQuality());
   applyTrainerState(trainerState);
@@ -1012,6 +1065,11 @@ function bootstrap(): void {
       }
       case 'quickSave': {
         refreshSaveSummary();
+        try {
+          profileManager.createRollingBackup(activeGame, 'Quick-Save');
+        } catch {
+          // Ignore storage quota errors during optional rolling backup capture.
+        }
         profilesPanel.refresh();
         const activeName = profileManager.getActiveProfile().name;
         appShell.showToast(`Quick-saved ${getGameTitle(activeGame)} to ${activeName}`, 'success');
@@ -1038,6 +1096,18 @@ function bootstrap(): void {
           parsed.godMode ? 'God Mode enabled (F8)' : 'God Mode disabled (F8)',
           parsed.godMode ? 'success' : 'info',
         );
+        break;
+      }
+      case 'speedrunSplit': {
+        speedrunOverlay.triggerStartOrSplit();
+        break;
+      }
+      case 'speedrunReset': {
+        speedrunOverlay.triggerReset();
+        break;
+      }
+      case 'captureSnapshot': {
+        void handleCaptureSnapshot();
         break;
       }
       case 'dismissOverlay': {
@@ -1282,6 +1352,7 @@ function bootstrap(): void {
 
     runtime.destroy();
     ambientVfx.destroy();
+    speedrunOverlay.destroy();
     touchOverlay.destroy();
     trainerPanel.destroy();
     profilesPanel.destroy();

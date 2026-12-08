@@ -5,7 +5,15 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CODEX, getUpgradeCost, getUpgradeTotalCost, searchCodex } from '../gameData';
+import {
+  ALL_CODEX_SEARCH_CATEGORIES,
+  BOSS_WEAKNESS_CARDS,
+  CODEX,
+  getUpgradeCost,
+  getUpgradeTotalCost,
+  RS1_VS_RS2_COMPARISON,
+  searchCodex,
+} from '../gameData';
 
 describe('codex.json structural integrity', () => {
   it('matches exact SWF metadata, controls, physics, and powerups', () => {
@@ -263,5 +271,58 @@ describe('getUpgradeCost & searchCodex helpers', () => {
     expect(searchCodex('Friendly-Fire').find((r) => r.category === 'quirk' && r.id === 'assassin-friendly-fire')?.matchedField).toBe('title');
     expect(searchCodex('HudManager.displayInfo').find((r) => r.category === 'quirk' && r.id === 'debug-overlay')?.matchedField).toBe('summary');
     expect(searchCodex('180 frames').find((r) => r.category === 'quirk' && r.id === 'free-soulons-bonus')?.matchedField).toBe('summary');
+  });
+
+  it('supports category filtering, multi-token matching, fuzzy subsequence matching, and relevance ranking', () => {
+    expect(ALL_CODEX_SEARCH_CATEGORIES).toHaveLength(10);
+
+    // Category filtering narrows results strictly to requested categories
+    const enemyOnly = searchCodex('Dark Zoul', { categories: ['enemy'] });
+    expect(enemyOnly.length).toBeGreaterThan(0);
+    expect(enemyOnly.every((r) => r.category === 'enemy')).toBe(true);
+    expect(enemyOnly[0].id).toBe('wizard');
+    expect(enemyOnly[0].matchType).toBe('exact');
+
+    // Empty categories array behaves identically to unfiltered search
+    expect(searchCodex('Dark Zoul', { categories: [] }).length).toBe(searchCodex('Dark Zoul').length);
+
+    // Multi-token search matches across fields (e.g. "dark reflect" -> PearlStaff Reflection quirk)
+    const multiToken = searchCodex('dark reflect', { categories: ['quirk'] });
+    expect(multiToken.some((r) => r.id === 'pearl-staff-reflect' && r.matchType === 'token')).toBe(true);
+
+    const multiTokenNoHit = searchCodex('zone10 nonexistenttoken', { categories: ['mission'] });
+    expect(multiTokenNoHit).toEqual([]);
+
+    // Fuzzy subsequence matching finds compact abbreviations without false positives
+    const fuzzyBoss = searchCodex('drkzl', { categories: ['enemy'] });
+    expect(fuzzyBoss.some((r) => r.id === 'wizard' && r.matchType === 'fuzzy')).toBe(true);
+
+    const fuzzyBoots = searchCodex('sprbts', { categories: ['shopItem'] });
+    expect(fuzzyBoots.some((r) => r.id === 'Springs' && r.matchType === 'fuzzy')).toBe(true);
+
+    // Very short fuzzy queries (< 3 chars) do not spuriously fuzzy-match unrelated titles
+    const shortQuery = searchCodex('zx');
+    expect(shortQuery.every((r) => r.matchType !== 'fuzzy')).toBe(true);
+
+    // Relevance ranking: exact/prefix title match outranks description/substring hits
+    const ranked = searchCodex('Magnet');
+    expect(ranked[0].category).toBe('powerup');
+    expect(ranked[0].id).toBe('magnet');
+    expect(ranked[0].score).toBeGreaterThanOrEqual(ranked[ranked.length - 1].score);
+  });
+
+  it('exposes verified RS1 vs RS2 comparison catalog and Boss Weakness tactical cards', () => {
+    expect(RS1_VS_RS2_COMPARISON.length).toBeGreaterThanOrEqual(8);
+    for (const row of RS1_VS_RS2_COMPARISON) {
+      expect(row.id.length).toBeGreaterThan(0);
+      expect(row.category.length).toBeGreaterThan(0);
+      expect(row.rs1.length).toBeGreaterThan(0);
+      expect(row.rs2.length).toBeGreaterThan(0);
+    }
+
+    expect(BOSS_WEAKNESS_CARDS).toHaveLength(3);
+    expect(BOSS_WEAKNESS_CARDS.map((b) => b.id)).toEqual(['knight', 'engineer', 'wizard']);
+    expect(BOSS_WEAKNESS_CARDS.every((b) => b.rangedImmune)).toBe(true);
+    expect(BOSS_WEAKNESS_CARDS[2].counterplay.some((tip) => tip.includes('PearlStaff'))).toBe(true);
   });
 });

@@ -91,13 +91,26 @@ export interface ProfileExportEnvelope {
   profile: PlayerProfileRecord;
 }
 
+export const MAX_ROLLING_BACKUPS_PER_GAME = 3;
+
+export interface RollingBackupSnapshot {
+  id: string;
+  profileId: string;
+  game: GameId;
+  createdAt: string;
+  reason: string;
+  bundle: SaveBackupBundle;
+}
+
 interface ProfileStoreState {
   schemaVersion: 2;
   activeProfileId: string;
   profiles: PlayerProfileRecord[];
+  rollingBackups: RollingBackupSnapshot[];
 }
 
 const MAX_PROFILE_NAME_LENGTH = 48;
+const MAX_BACKUP_REASON_LENGTH = 80;
 const DEFAULT_PROFILE_NAME = 'Duke';
 const LEGACY_SLOT_IDS = [1, 2, 3] as const;
 
@@ -172,6 +185,98 @@ function cloneProfileRecord(record: PlayerProfileRecord): PlayerProfileRecord {
     rs2Bundle: cloneBundle(record.rs2Bundle),
     preferences: { ...record.preferences },
   };
+}
+
+function cloneRollingBackup(snapshot: RollingBackupSnapshot): RollingBackupSnapshot {
+  return {
+    id: snapshot.id,
+    profileId: snapshot.profileId,
+    game: snapshot.game,
+    createdAt: snapshot.createdAt,
+    reason: snapshot.reason,
+    bundle: cloneBundle(snapshot.bundle) as SaveBackupBundle,
+  };
+}
+
+function sanitizeBackupReason(raw: string): string {
+  const trimmed = raw.trim().slice(0, MAX_BACKUP_REASON_LENGTH);
+  return trimmed.length > 0 ? trimmed : 'Manual backup';
+}
+
+function pruneRollingBackups(
+  backups: readonly RollingBackupSnapshot[],
+  validProfileIds: ReadonlySet<string>,
+): RollingBackupSnapshot[] {
+  const perKeyCounts = new Map<string, number>();
+  const kept: RollingBackupSnapshot[] = [];
+
+  for (const snapshot of backups) {
+    if (!validProfileIds.has(snapshot.profileId)) {
+      continue;
+    }
+    const key = `${snapshot.profileId}:${snapshot.game}`;
+    const count = perKeyCounts.get(key) ?? 0;
+    if (count >= MAX_ROLLING_BACKUPS_PER_GAME) {
+      continue;
+    }
+    perKeyCounts.set(key, count + 1);
+    kept.push(snapshot);
+  }
+
+  return kept;
+}
+
+function sanitizeRollingBackups(
+  raw: unknown,
+  validProfileIds: ReadonlySet<string>,
+  now: string,
+): RollingBackupSnapshot[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  const seenIds = new Set<string>();
+  const parsed: RollingBackupSnapshot[] = [];
+
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+    const item = entry as Record<string, unknown>;
+    if (!isValidGameId(item.game)) {
+      continue;
+    }
+    const profileId = typeof item.profileId === 'string' ? item.profileId.trim() : '';
+    if (!validProfileIds.has(profileId)) {
+      continue;
+    }
+    const bundle = sanitizeStoredBundle(item.bundle, item.game);
+    if (bundle === null) {
+      continue;
+    }
+    const rawId = typeof item.id === 'string' ? item.id.trim() : '';
+    const id =
+      rawId.length > 0 && !seenIds.has(rawId)
+        ? rawId
+        : `bk-${item.game}-${parsed.length + 1}`;
+    seenIds.add(id);
+
+    const createdAt =
+      typeof item.createdAt === 'string' && item.createdAt.length > 0 ? item.createdAt : now;
+    const reason =
+      typeof item.reason === 'string' ? sanitizeBackupReason(item.reason) : 'Manual backup';
+
+    parsed.push({
+      id,
+      profileId,
+      game: item.game,
+      createdAt,
+      reason,
+      bundle,
+    });
+  }
+
+  return pruneRollingBackups(parsed, validProfileIds);
 }
 
 function entriesEqual(
@@ -330,11 +435,13 @@ function parseStoreState(raw: string | null): ProfileStoreState | null {
   const activeProfileId = profiles.some((p) => p.id === requestedActive)
     ? requestedActive
     : profiles[0].id;
+  const rollingBackups = sanitizeRollingBackups(record.rollingBackups, seenIds, now);
 
   return {
     schemaVersion: 2,
     activeProfileId,
     profiles,
+    rollingBackups,
   };
 }
 
@@ -350,6 +457,7 @@ export class PlayerProfileManager {
     rs2SwfPath: string;
     rs2Prefix: string;
   };
+  private backupSequence = 0;
 
   constructor(storage: StorageLike, paths: ProfilePaths) {
     this.storage = storage;
@@ -412,6 +520,7 @@ export class PlayerProfileManager {
       schemaVersion: 2,
       activeProfileId: defaultProfile.id,
       profiles: [defaultProfile],
+      rollingBackups: [],
     };
   }
 
@@ -532,6 +641,7 @@ export class PlayerProfileManager {
       schemaVersion: 2,
       activeProfileId: activeProfileId || profiles[0].id,
       profiles,
+      rollingBackups: [],
     };
   }
 
@@ -731,6 +841,8 @@ export class PlayerProfileManager {
 
     const deletingActive = state.activeProfileId === id;
     state.profiles.splice(index, 1);
+    const remainingIds = new Set(state.profiles.map((p) => p.id));
+    state.rollingBackups = pruneRollingBackups(state.rollingBackups, remainingIds);
 
     if (deletingActive) {
       const nextActive = state.profiles[0];
@@ -808,20 +920,142 @@ export class PlayerProfileManager {
     this.saveState(state);
   }
 
+  private pushRollingBackupInState(
+    state: ProfileStoreState,
+    profileId: string,
+    gameId: GameId,
+    reason: string,
+    bundle: SaveBackupBundle,
+  ): RollingBackupSnapshot {
+    const now = new Date().toISOString();
+    const existingIds = new Set(state.rollingBackups.map((b) => b.id));
+    let id: string;
+    do {
+      this.backupSequence += 1;
+      id = `bk-${gameId}-${Date.now()}-${this.backupSequence}`;
+    } while (existingIds.has(id));
+
+    const snapshot: RollingBackupSnapshot = {
+      id,
+      profileId,
+      game: gameId,
+      createdAt: now,
+      reason: sanitizeBackupReason(reason),
+      bundle: cloneBundle(bundle) as SaveBackupBundle,
+    };
+
+    const validProfileIds = new Set(state.profiles.map((p) => p.id));
+    state.rollingBackups = pruneRollingBackups(
+      [snapshot, ...state.rollingBackups],
+      validProfileIds,
+    );
+    return snapshot;
+  }
+
   /**
-   * Strictly validates a SaveBackupBundle for the requested game, writes it into
-   * live Ruffle storage, and records it into the active profile.
+   * Captures a rolling backup snapshot (max 3 per game per profile) of the
+   * active profile's current live or stored save for `gameId`.
+   * Returns `null` when no save data exists yet for `gameId`.
+   */
+  createRollingBackup(gameId: GameId, reason: string): RollingBackupSnapshot | null {
+    const state = this.loadState();
+    const active = this.findProfileOrThrow(state, state.activeProfileId);
+    const liveBundle = this.snapshotLiveBundle(gameId);
+    const sourceBundle = liveBundle ?? (gameId === 'rs1' ? active.rs1Bundle : active.rs2Bundle);
+    if (sourceBundle === null || Object.keys(sourceBundle.entries).length === 0) {
+      return null;
+    }
+
+    const snapshot = this.pushRollingBackupInState(state, active.id, gameId, reason, sourceBundle);
+    this.saveState(state);
+    return cloneRollingBackup(snapshot);
+  }
+
+  /**
+   * Lists rolling save backups newest-first for `profileId` (defaults to active profile)
+   * and optional `gameId`.
+   */
+  listRollingBackups(profileId?: string, gameId?: GameId): RollingBackupSnapshot[] {
+    const state = this.loadState();
+    const targetProfileId = profileId ?? state.activeProfileId;
+
+    return state.rollingBackups
+      .filter(
+        (item) =>
+          item.profileId === targetProfileId && (gameId === undefined || item.game === gameId),
+      )
+      .map(cloneRollingBackup);
+  }
+
+  /**
+   * Restores a rolling backup snapshot into its owning profile (and into live
+   * Ruffle storage when that profile is active).
+   */
+  restoreRollingBackup(snapshotId: string): RollingBackupSnapshot {
+    const state = this.loadState();
+    const snapshot = state.rollingBackups.find((item) => item.id === snapshotId);
+    if (!snapshot) {
+      throw new Error(`Rolling backup not found: "${snapshotId}"`);
+    }
+
+    const targetProfile = this.findProfileOrThrow(state, snapshot.profileId);
+    const validated = validateSaveBackupBundle(snapshot.bundle, snapshot.game);
+    const prefix = this.getPrefix(snapshot.game);
+
+    if (targetProfile.id === state.activeProfileId) {
+      clearRuffleGameSaves(this.storage, false, snapshot.game);
+      importRuffleSaveBundle(this.storage, validated, prefix, snapshot.game);
+    }
+
+    if (snapshot.game === 'rs1') {
+      targetProfile.rs1Bundle = validated;
+    } else {
+      targetProfile.rs2Bundle = validated;
+    }
+    targetProfile.updatedAt = new Date().toISOString();
+    this.saveState(state);
+    return cloneRollingBackup(snapshot);
+  }
+
+  /**
+   * Deletes a rolling backup snapshot by ID. Returns true if removed, false if not found.
+   */
+  deleteRollingBackup(snapshotId: string): boolean {
+    const state = this.loadState();
+    const index = state.rollingBackups.findIndex((item) => item.id === snapshotId);
+    if (index < 0) {
+      return false;
+    }
+    state.rollingBackups.splice(index, 1);
+    this.saveState(state);
+    return true;
+  }
+
+  /**
+   * Strictly validates a SaveBackupBundle for the requested game, automatically
+   * captures a rolling backup of any pre-existing save, writes the new bundle
+   * into live Ruffle storage, and records it into the active profile.
    * Throws without mutating storage if validation fails.
    */
-  applyBundleToActiveProfile(gameId: GameId, bundle: SaveBackupBundle): void {
+  applyBundleToActiveProfile(
+    gameId: GameId,
+    bundle: SaveBackupBundle,
+    backupReason = 'Before save overwrite',
+  ): void {
     const validated = validateSaveBackupBundle(bundle, gameId);
     const prefix = this.getPrefix(gameId);
+
+    const state = this.loadState();
+    const active = this.findProfileOrThrow(state, state.activeProfileId);
+    const existingBundle =
+      this.snapshotLiveBundle(gameId) ?? (gameId === 'rs1' ? active.rs1Bundle : active.rs2Bundle);
+    if (existingBundle !== null && Object.keys(existingBundle.entries).length > 0) {
+      this.pushRollingBackupInState(state, active.id, gameId, backupReason, existingBundle);
+    }
 
     clearRuffleGameSaves(this.storage, false, gameId);
     importRuffleSaveBundle(this.storage, validated, prefix, gameId);
 
-    const state = this.loadState();
-    const active = this.findProfileOrThrow(state, state.activeProfileId);
     const gameEntries = filterGameEntries(validated.entries, gameId);
     const storedBundle: SaveBackupBundle =
       Object.keys(gameEntries).length > 0
@@ -842,13 +1076,20 @@ export class PlayerProfileManager {
   }
 
   /**
-   * Clears live Ruffle saves and stored snapshot for a single game on the active profile
-   * without affecting the other game or global settings.
+   * Automatically captures a rolling backup, then clears live Ruffle saves and
+   * stored snapshot for a single game on the active profile without affecting
+   * the other game or global settings.
    */
   clearActiveProfileGame(gameId: GameId): void {
-    clearRuffleGameSaves(this.storage, false, gameId);
     const state = this.loadState();
     const active = this.findProfileOrThrow(state, state.activeProfileId);
+    const existingBundle =
+      this.snapshotLiveBundle(gameId) ?? (gameId === 'rs1' ? active.rs1Bundle : active.rs2Bundle);
+    if (existingBundle !== null && Object.keys(existingBundle.entries).length > 0) {
+      this.pushRollingBackupInState(state, active.id, gameId, 'Before save clear', existingBundle);
+    }
+
+    clearRuffleGameSaves(this.storage, false, gameId);
 
     if (gameId === 'rs1') {
       active.rs1Bundle = null;

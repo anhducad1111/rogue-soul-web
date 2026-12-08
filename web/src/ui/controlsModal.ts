@@ -8,6 +8,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import { GLOBAL_HOTKEY_REFERENCE } from '../core/hotkeys';
 import {
   ALL_GAME_ACTIONS,
   KeyRemapper,
@@ -75,14 +76,17 @@ interface ShortcutEntry {
   keys: readonly string[];
 }
 
-const SHORTCUTS_REFERENCE: readonly ShortcutEntry[] = [
-  { label: 'Command Hub', keys: ['F2'] },
-  { label: 'Mute / Unmute Audio', keys: ['F3', 'M'] },
-  { label: 'Toggle Fullscreen', keys: ['F4', 'F11'] },
-  { label: 'Quick-Save Profile Sync', keys: ['F6'] },
-  { label: 'Quick God Mode Toggle', keys: ['F8'] },
-  { label: 'Dismiss Overlay / Pause', keys: ['Esc', 'P'] },
+const EXTRA_FLASH_SHORTCUTS: readonly ShortcutEntry[] = [
+  { label: 'Web Audio Mute (Alt)', keys: ['M'] },
   { label: 'In-Game Debug HUD (FPS/MEM/Speed)', keys: ['Numpad +', 'Numpad -'] },
+];
+
+const SHORTCUTS_REFERENCE: readonly ShortcutEntry[] = [
+  ...GLOBAL_HOTKEY_REFERENCE.map((entry) => ({
+    label: entry.label,
+    keys: [entry.keys],
+  })),
+  ...EXTRA_FLASH_SHORTCUTS,
 ];
 
 const KEY_CODE_LABELS: Readonly<Record<string, string>> = {

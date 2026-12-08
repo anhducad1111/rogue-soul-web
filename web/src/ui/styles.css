@@ -3768,3 +3768,506 @@ kbd {
   color: var(--text-secondary);
   white-space: nowrap;
 }
+
+/* ============================================================================
+ * Round 4: Speedrun Split Timer HUD, Codex Search/Boss/Compare & Backups
+ * ============================================================================ */
+
+.speedrun-overlay {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  z-index: 16;
+  pointer-events: none;
+  max-width: calc(100vw - 28px);
+}
+
+.speedrun-card {
+  pointer-events: auto;
+  width: 248px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(226, 179, 104, 0.34);
+  background: rgba(11, 14, 21, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  user-select: none;
+}
+
+.speedrun-card.is-collapsed {
+  width: 196px;
+}
+
+.speedrun-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.speedrun-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.speedrun-game-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(226, 179, 104, 0.16);
+  border: 1px solid rgba(226, 179, 104, 0.42);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-game-badge[data-game='rs1'] {
+  background: rgba(220, 38, 38, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+.speedrun-title {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.speedrun-status-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
+}
+
+.speedrun-status-pill[data-status='running'] {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.speedrun-status-pill[data-status='paused'] {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.speedrun-status-pill[data-status='finished'] {
+  background: rgba(226, 179, 104, 0.22);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.speedrun-icon-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid rgba(226, 179, 104, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.speedrun-icon-btn:hover {
+  background: rgba(226, 179, 104, 0.18);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-clock-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.speedrun-clock {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  color: var(--text-primary);
+}
+
+.speedrun-clock.is-ahead {
+  color: #4ade80;
+}
+
+.speedrun-clock.is-behind {
+  color: #f87171;
+}
+
+.speedrun-clock.is-pb {
+  color: var(--accent-gold-bright);
+  text-shadow: 0 0 14px rgba(226, 179, 104, 0.48);
+}
+
+.speedrun-pb-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(226, 179, 104, 0.22);
+  border: 1px solid var(--accent-gold);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.speedrun-splits {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 162px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.speedrun-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.speedrun-split-row.is-current {
+  background: rgba(226, 179, 104, 0.14);
+  border: 1px solid rgba(226, 179, 104, 0.32);
+  color: var(--text-primary);
+}
+
+.speedrun-split-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speedrun-split-delta,
+.speedrun-split-time {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.speedrun-split-delta.is-ahead {
+  color: #4ade80;
+}
+
+.speedrun-split-delta.is-behind {
+  color: #f87171;
+}
+
+.speedrun-split-delta.is-gold {
+  color: #fde047;
+  font-weight: 700;
+}
+
+.speedrun-split-time.is-pb-ref {
+  color: var(--text-muted);
+}
+
+.speedrun-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(226, 179, 104, 0.16);
+}
+
+.speedrun-summary-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.speedrun-summary-label {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.speedrun-summary-val {
+  color: var(--accent-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.speedrun-controls {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 0.9fr;
+  gap: 4px;
+}
+
+.speedrun-btn {
+  height: 25px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(226, 179, 104, 0.24);
+  background: rgba(24, 30, 44, 0.85);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.speedrun-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.speedrun-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.speedrun-btn--primary {
+  background: linear-gradient(180deg, rgba(220, 38, 38, 0.34) 0%, rgba(153, 27, 27, 0.34) 100%);
+  border-color: rgba(226, 179, 104, 0.55);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+/* Codex Search Category Filter Chips */
+.codex-search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.codex-filter-chip {
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(14, 18, 26, 0.78);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.codex-filter-chip:hover {
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+}
+
+.codex-filter-chip.is-active,
+.codex-filter-chip[aria-pressed='true'] {
+  background: var(--accent-gold-soft);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold-bright);
+}
+
+/* Codex Boss Weakness Quick-Cards */
+.boss-weakness-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.boss-weakness-card {
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: linear-gradient(
+    145deg,
+    rgba(220, 38, 38, 0.1) 0%,
+    rgba(20, 24, 33, 0.9) 55%,
+    rgba(226, 179, 104, 0.08) 100%
+  );
+}
+
+.boss-window-callout {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--accent-gold);
+  background: rgba(226, 179, 104, 0.1);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.boss-window-callout strong {
+  color: var(--accent-gold-bright);
+}
+
+/* Codex RS1 vs RS2 Side-by-Side Comparison Tab */
+.compare-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.compare-card {
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, rgba(24, 30, 44, 0.78) 0%, rgba(16, 20, 29, 0.9) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compare-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent-gold-bright);
+}
+
+.compare-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.compare-col {
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(11, 13, 18, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.compare-col--rs1 {
+  border-color: rgba(220, 38, 38, 0.28);
+}
+
+.compare-col--rs2 {
+  border-color: rgba(226, 179, 104, 0.3);
+}
+
+.compare-col-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+/* Profiles Rolling Save Backups Section */
+.rolling-backups-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(11, 13, 18, 0.58);
+}
+
+.rolling-backups-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rolling-backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rolling-backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(20, 24, 33, 0.84);
+}
+
+.rolling-backup-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.rolling-backup-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rolling-backup-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.rolling-backup-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.rolling-backup-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .compare-cols {
+    grid-template-columns: 1fr;
+  }
+
+  .speedrun-card {
+    width: 214px;
+  }
+}

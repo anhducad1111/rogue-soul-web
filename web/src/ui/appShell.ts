@@ -53,6 +53,8 @@ export interface AppShellCallbacks {
   onStageClick: () => void;
   onVisualFilterChange?: (preset: VisualFilterPreset) => void;
   onAmbientVfxChange?: (enabled: boolean) => void;
+  onCaptureSnapshot?: () => void;
+  onToggleSpeedrun?: () => void;
 }
 
 interface QualityOption {
@@ -147,6 +149,22 @@ const SHAPES_CURTAIN_CREST: readonly SvgShapeSpec[] = [
   { tag: 'polygon', attrs: { points: '12 2 20 7 20 15 12 22 4 15 4 7 12 2' } },
   { tag: 'line', attrs: { x1: '12', y1: '6', x2: '12', y2: '17' } },
   { tag: 'polyline', attrs: { points: '9 13 12 10 15 13' } },
+];
+
+const SHAPES_CAMERA: readonly SvgShapeSpec[] = [
+  {
+    tag: 'path',
+    attrs: {
+      d: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z',
+    },
+  },
+  { tag: 'path', attrs: { d: 'M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z' } },
+];
+
+const SHAPES_TIMER: readonly SvgShapeSpec[] = [
+  { tag: 'line', attrs: { x1: '10', y1: '2', x2: '14', y2: '2' } },
+  { tag: 'line', attrs: { x1: '12', y1: '14', x2: '15', y2: '11' } },
+  { tag: 'path', attrs: { d: 'M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z' } },
 ];
 
 function createEl<K extends keyof HTMLElementTagNameMap>(
@@ -245,10 +263,13 @@ export class AppShell {
   private readonly qualitySelect: HTMLSelectElement;
   private readonly fullscreenBtn: HTMLButtonElement;
   private readonly touchBtn: HTMLButtonElement;
+  private readonly snapshotBtn: HTMLButtonElement;
+  private readonly speedrunBtn: HTMLButtonElement;
   private readonly reloadBtn: HTMLButtonElement;
 
   // Attached slot contents
   private ambientVfxEl: HTMLElement | null = null;
+  private speedrunOverlayEl: HTMLElement | null = null;
   private touchOverlayEl: HTMLElement | null = null;
   private trainerPanelEl: HTMLElement | null = null;
   private profilesPanelEl: HTMLElement | null = null;
@@ -630,6 +651,21 @@ export class AppShell {
     );
     this.touchBtn.setAttribute('aria-pressed', 'false');
 
+    this.snapshotBtn = this.createCommandButton(
+      'btn-snapshot',
+      SHAPES_CAMERA,
+      'Snapshot PNG',
+      'Capture Stage PNG Snapshot (F10)',
+    );
+
+    this.speedrunBtn = this.createCommandButton(
+      'btn-speedrun',
+      SHAPES_TIMER,
+      'Speedrun Timer',
+      'Toggle Speedrun Split Timer (F9)',
+    );
+    this.speedrunBtn.setAttribute('aria-pressed', 'false');
+
     this.reloadBtn = this.createCommandButton(
       'btn-reload',
       SHAPES_RELOAD,
@@ -639,7 +675,13 @@ export class AppShell {
     this.reloadBtn.classList.add('cmd-btn--accent');
     this.reloadBtn.style.gridColumn = 'span 2';
 
-    actionsGrid.append(this.fullscreenBtn, this.touchBtn, this.reloadBtn);
+    actionsGrid.append(
+      this.fullscreenBtn,
+      this.touchBtn,
+      this.snapshotBtn,
+      this.speedrunBtn,
+      this.reloadBtn,
+    );
     displaySection.append(qualityRow, actionsGrid);
 
     playPanel.append(viewportSection, atmosphereSection, audioSection, displaySection);
@@ -934,6 +976,19 @@ export class AppShell {
     this.touchBtn.setAttribute('aria-pressed', String(active));
   }
 
+  public setSpeedrunButtonActive(active: boolean): void {
+    this.speedrunBtn.classList.toggle('is-active', active);
+    this.speedrunBtn.setAttribute('aria-pressed', String(active));
+  }
+
+  public attachSpeedrunOverlay(el: HTMLElement): void {
+    if (this.speedrunOverlayEl && this.speedrunOverlayEl !== el) {
+      this.speedrunOverlayEl.remove();
+    }
+    this.speedrunOverlayEl = el;
+    this.stageViewportEl.appendChild(el);
+  }
+
   public setGamepadConnected(connected: boolean): void {
     this.gamepadDotEl.classList.toggle('is-connected', connected);
     this.gamepadDotEl.title = connected ? 'Gamepad connected' : 'No gamepad connected';
@@ -1077,6 +1132,9 @@ export class AppShell {
     this.ambientVfxEl?.remove();
     this.ambientVfxEl = null;
 
+    this.speedrunOverlayEl?.remove();
+    this.speedrunOverlayEl = null;
+
     this.touchOverlayEl?.remove();
     this.touchOverlayEl = null;
 
@@ -1187,6 +1245,16 @@ export class AppShell {
       this.callbacks.onToggleTouch();
     });
 
+    this.snapshotBtn.addEventListener('click', () => {
+      this.snapshotBtn.blur();
+      this.callbacks.onCaptureSnapshot?.();
+    });
+
+    this.speedrunBtn.addEventListener('click', () => {
+      this.speedrunBtn.blur();
+      this.callbacks.onToggleSpeedrun?.();
+    });
+
     this.reloadBtn.addEventListener('click', () => {
       this.reloadBtn.blur();
       this.callbacks.onReloadGame();
@@ -1205,6 +1273,9 @@ export class AppShell {
         return;
       }
       if (target && this.touchOverlayEl && this.touchOverlayEl.contains(target)) {
+        return;
+      }
+      if (target && this.speedrunOverlayEl && this.speedrunOverlayEl.contains(target)) {
         return;
       }
       this.callbacks.onStageClick();

@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { WEB_KEYBINDS_STORAGE_KEY } from '../keyRemapper';
 import {
+  MAX_ROLLING_BACKUPS_PER_GAME,
   PlayerProfileManager,
   PROFILES_STORAGE_KEY,
   VALID_PROFILE_AVATARS,
@@ -708,5 +709,89 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     const reloadedMgr = new PlayerProfileManager(storage, PATHS);
     expect(reloadedMgr.getActiveProfile().preferences.visualFilter).toBe('night');
     expect(reloadedMgr.getActiveProfile().preferences.ambientVfx).toBe(false);
+  });
+
+  it('maintains rolling save backups (max 3 per game per profile), auto-captures before overwrite/clear, and restores cleanly', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const activeId = mgr.getActiveProfileId();
+
+    expect(MAX_ROLLING_BACKUPS_PER_GAME).toBe(3);
+
+    // Empty save returns null backup cleanly
+    expect(mgr.createRollingBackup('rs2', 'Quick-Save')).toBeNull();
+    expect(mgr.listRollingBackups()).toEqual([]);
+
+    // Populate RS2 save & create 4 backups -> rolling window keeps only latest 3
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('fresh'));
+    const b1 = mgr.createRollingBackup('rs2', 'First backup');
+    expect(b1).not.toBeNull();
+
+    // Overwrite with allSkills auto-captures a rolling backup before applying
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('allSkills'), 'Before All Skills');
+    const b2 = mgr.createRollingBackup('rs2', 'After All Skills');
+    expect(b2).not.toBeNull();
+
+    // Overwrite with bossRush auto-captures another backup -> total stays capped at 3!
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('bossRush'), 'Before Boss Rush');
+    const rs2Backups = mgr.listRollingBackups(activeId, 'rs2');
+    expect(rs2Backups).toHaveLength(3);
+    expect(rs2Backups[0].reason).toBe('Before Boss Rush');
+    expect(rs2Backups[1].reason).toBe('After All Skills');
+    expect(rs2Backups[2].reason).toBe('Before All Skills');
+
+    // Blank reason sanitizes to 'Manual backup'
+    const blankReason = mgr.createRollingBackup('rs2', '   ');
+    expect(blankReason?.reason).toBe('Manual backup');
+
+    // RS1 backups have their own independent cap of 3
+    mgr.applyBundleToActiveProfile('rs1', makeRs1Bundle({ bestScore: 4_200 }));
+    const rs1Bk = mgr.createRollingBackup('rs1', 'RS1 Quick-Save');
+    expect(rs1Bk).not.toBeNull();
+    expect(mgr.listRollingBackups(activeId, 'rs1')).toHaveLength(1);
+    expect(mgr.listRollingBackups(activeId)).toHaveLength(4); // 3 RS2 + 1 RS1
+
+    // Clearing RS2 auto-captures the pre-clear save, and restoring brings it back live!
+    mgr.clearActiveProfileGame('rs2');
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).hasSaveData).toBe(false);
+    const preClearBackup = mgr.listRollingBackups(activeId, 'rs2')[0];
+    expect(preClearBackup.reason).toBe('Before save clear');
+
+    mgr.restoreRollingBackup(preClearBackup.id);
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).soulons).toBe(50_000);
+
+    // Restoring an RS1 backup on an inactive profile updates that profile without touching active live saves
+    const second = mgr.createProfile('Runner', 'assassin');
+    mgr.switchProfile(second.id);
+    mgr.restoreRollingBackup(rs1Bk!.id);
+    expect(mgr.listProfiles().find((p) => p.id === activeId)?.rs1BestScore).toBe(4_200);
+    expect(inspectRs1Saves(storage, { swfPathMatch: PATHS.rs1SwfPath }).hasSaveData).toBe(false);
+
+    // Delete individual backup and verify unknown IDs fail safely
+    expect(mgr.deleteRollingBackup(rs1Bk!.id)).toBe(true);
+    expect(mgr.deleteRollingBackup('nonexistent-bk')).toBe(false);
+    expect(() => mgr.restoreRollingBackup('nonexistent-bk')).toThrow(/not found/);
+
+    // Deleting a profile prunes its rolling backups cleanly
+    expect(mgr.deleteProfile(activeId)).toBe(true);
+    expect(mgr.listRollingBackups(activeId)).toEqual([]);
+
+    // Sanitizes malformed rollingBackups entries stored in raw JSON
+    const currentId = mgr.getActiveProfileId();
+    const raw = JSON.parse(storage.getItem(PROFILES_STORAGE_KEY)!) as Record<string, unknown>;
+    raw.rollingBackups = [
+      'bad-entry',
+      { id: 'x1', profileId: currentId, game: 'invalid', bundle: buildPresetSaveBundle('fresh') },
+      { id: 'x2', profileId: 'missing-profile', game: 'rs2', bundle: buildPresetSaveBundle('fresh') },
+      { id: 'x3', profileId: currentId, game: 'rs2', bundle: { corrupt: true } },
+      { id: '', profileId: currentId, game: 'rs2', reason: 123, createdAt: '', bundle: buildPresetSaveBundle('fresh') },
+      { id: 'valid-bk', profileId: currentId, game: 'rs2', reason: 'Valid', createdAt: '2026-01-01T00:00:00.000Z', bundle: buildPresetSaveBundle('allSkills') },
+    ];
+    storage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(raw));
+
+    const sanitized = mgr.listRollingBackups(currentId, 'rs2');
+    expect(sanitized).toHaveLength(2);
+    expect(sanitized[0].reason).toBe('Manual backup');
+    expect(sanitized[1].id).toBe('valid-bk');
   });
 });

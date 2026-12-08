@@ -15,6 +15,9 @@ export type HotkeyAction =
   | 'toggleFullscreen'
   | 'quickSave'
   | 'toggleGodMode'
+  | 'speedrunSplit'
+  | 'speedrunReset'
+  | 'captureSnapshot'
   | 'dismissOverlay';
 
 export interface HotkeyInput {
@@ -45,8 +48,11 @@ export const GLOBAL_HOTKEY_REFERENCE: readonly HotkeyBindingMeta[] = Object.free
   { keys: 'F2', action: 'toggleHub', label: 'Toggle Command Hub' },
   { keys: 'F3', action: 'toggleMute', label: 'Mute / Unmute Game Audio' },
   { keys: 'F4', action: 'toggleFullscreen', label: 'Toggle Fullscreen' },
-  { keys: 'F6', action: 'quickSave', label: 'Quick-Save Sync to Active Profile' },
+  { keys: 'F6', action: 'quickSave', label: 'Quick-Save Sync & Backup' },
   { keys: 'F8', action: 'toggleGodMode', label: 'Toggle Trainer God Mode' },
+  { keys: 'F9', action: 'speedrunSplit', label: 'Speedrun Start / Split' },
+  { keys: 'Shift+F9', action: 'speedrunReset', label: 'Speedrun Timer Reset' },
+  { keys: 'F10', action: 'captureSnapshot', label: 'Capture Stage PNG Snapshot' },
   { keys: 'Esc', action: 'dismissOverlay', label: 'Close Hub / Cancel Modal' },
 ]);
 
@@ -56,6 +62,8 @@ const FUNCTION_KEY_ACTIONS: Readonly<Record<string, HotkeyAction>> = {
   F4: 'toggleFullscreen',
   F6: 'quickSave',
   F8: 'toggleGodMode',
+  F9: 'speedrunSplit',
+  F10: 'captureSnapshot',
 };
 
 /**
@@ -78,10 +86,13 @@ export function resolveGlobalHotkey(
   if (
     event.ctrlKey === true ||
     event.altKey === true ||
-    event.metaKey === true ||
-    event.shiftKey === true
+    event.metaKey === true
   ) {
     return null;
+  }
+
+  if (event.shiftKey === true) {
+    return event.code === 'F9' ? 'speedrunReset' : null;
   }
 
   if (event.code === 'Escape' || event.key === 'Escape') {

@@ -499,6 +499,59 @@ export class RogueSoulRuntime {
     return this.player;
   }
 
+  /**
+   * Captures the active Ruffle shadow-root `<canvas>` as a PNG Blob inside
+   * `requestAnimationFrame` for WebGL/WebGPU readback reliability.
+   * Returns `null` safely if unmounted, hidden, or readback is unavailable.
+   */
+  public async captureSnapshotPng(): Promise<Blob | null> {
+    if (this.destroyed || !this.player || !this.player.isConnected || document.hidden) {
+      return null;
+    }
+
+    const targetPlayer = this.player;
+
+    const readCanvasBlob = (): Promise<Blob | null> =>
+      new Promise<Blob | null>((resolve) => {
+        if (this.destroyed || this.player !== targetPlayer || !targetPlayer.isConnected) {
+          resolve(null);
+          return;
+        }
+
+        const shadowCanvas =
+          targetPlayer.shadowRoot?.querySelector('canvas') ??
+          targetPlayer.querySelector('canvas') ??
+          null;
+
+        if (
+          !(shadowCanvas instanceof HTMLCanvasElement) ||
+          shadowCanvas.width === 0 ||
+          shadowCanvas.height === 0
+        ) {
+          resolve(null);
+          return;
+        }
+
+        try {
+          shadowCanvas.toBlob((blob) => {
+            resolve(blob);
+          }, 'image/png');
+        } catch {
+          resolve(null);
+        }
+      });
+
+    if (typeof window.requestAnimationFrame === 'function') {
+      return new Promise<Blob | null>((resolve) => {
+        window.requestAnimationFrame(() => {
+          void readCanvasBlob().then(resolve);
+        });
+      });
+    }
+
+    return readCanvasBlob();
+  }
+
   public destroy(): void {
     this.destroyed = true;
     this.cancelPendingFocus();
