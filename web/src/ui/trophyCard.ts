@@ -11,6 +11,7 @@
  */
 
 import type { ProfileAvatar } from '../core/profileManager';
+import { RS2_COMPLETION_POINTS_MAX, RS2_STARS_MAX } from '../core/rs2Schema';
 import type { GameId } from '../core/solCodec';
 import { formatSpeedrunTime } from '../core/speedrunTimer';
 
@@ -400,7 +401,11 @@ export async function renderTrophyCardPng(data: TrophyCardData): Promise<Blob | 
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 14px "Consolas", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`${formatInt(data.rs2CompletionPoints)} / 174 PTS`, leftX + cardW - 22, cardY + 82);
+  ctx.fillText(
+    `${formatInt(data.rs2CompletionPoints)} / ${RS2_COMPLETION_POINTS_MAX} PTS`,
+    leftX + cardW - 22,
+    cardY + 82,
+  );
   ctx.textAlign = 'left';
 
   drawProgressBar(ctx, leftX + 22, cardY + 100, cardW - 44, 10, rs2Pct, '#dc2626', '#f2cf8e');
@@ -425,7 +430,7 @@ export async function renderTrophyCardPng(data: TrophyCardData): Promise<Blob | 
     tileW,
     tileH,
     'Stars Earned',
-    `${formatInt(data.rs2Stars)} / 150`,
+    `${formatInt(data.rs2Stars)} / ${RS2_STARS_MAX}`,
     'Campaign & Challenges',
     '#fde047',
   );

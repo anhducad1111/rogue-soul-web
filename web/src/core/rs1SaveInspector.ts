@@ -6,6 +6,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import { resolveGameSwfPathname } from './gameCatalog';
 import { deriveDefaultStoragePrefix, type SaveInspectOptions } from './saveInspector';
 import {
   base64ToBytes,
@@ -136,14 +137,7 @@ function detectFallbackPrefix(explicitFallback?: string): string {
     typeof maybeGlobal.location.hostname === 'string' &&
     maybeGlobal.location.hostname.length > 0
   ) {
-    let swfPathname = '/game/rogue-soul-1-game.swf';
-    if (typeof maybeGlobal.location.href === 'string' && maybeGlobal.location.href.length > 0) {
-      try {
-        swfPathname = new URL('./game/rogue-soul-1-game.swf', maybeGlobal.location.href).pathname;
-      } catch {
-        // Fall back to root SWF pathname when location.href is non-URL.
-      }
-    }
+    const swfPathname = resolveGameSwfPathname('rs1', maybeGlobal.location.href);
     return deriveDefaultStoragePrefix(maybeGlobal.location.hostname, swfPathname);
   }
   return '';

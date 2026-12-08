@@ -13,6 +13,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import './styles/profiles.css';
 import {
   RS2_COMPLETION_POINTS_MAX,
   RS2_STARS_MAX,

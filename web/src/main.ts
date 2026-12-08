@@ -13,6 +13,12 @@
 import './ui/styles.css';
 
 import {
+  getGameSwfUrl,
+  getGameThemeColor,
+  getGameTitle,
+  resolveGameSwfPathname,
+} from './core/gameCatalog';
+import {
   resolveGlobalHotkey,
   type HotkeyAction,
   type HotkeyContext,
@@ -42,7 +48,7 @@ import { formatPlayTelemetry } from './core/saveTelemetry';
 import type { StorageLike } from './core/slotManager';
 import type { GameId } from './core/solCodec';
 import { SpeedrunTimer, type SpeedrunExportPayload } from './core/speedrunTimer';
-import { TrainerLoadoutStore, type TrainerLoadout } from './core/trainerPresets';
+import type { TrainerLoadout } from './core/trainerPresets';
 import {
   createDefaultTrainerState,
   parseTrainerStateJson,
@@ -72,15 +78,10 @@ import { PerfOverlay } from './ui/perfOverlay';
 import type { ProfilesPanel } from './ui/profilesPanel';
 import { SpeedrunOverlay } from './ui/speedrunOverlay';
 import { TouchOverlay } from './ui/touchOverlay';
-import { TrainerPanel } from './ui/trainerPanel';
+import type { TrainerPanel } from './ui/trainerPanel';
 
-const SWF_URLS: Readonly<Record<GameId, string>> = {
-  rs1: './game/rogue-soul-1-game.swf',
-  rs2: './game/rogue-soul-2-game.swf',
-};
-
-const RS1_SWF_PATHNAME = new URL(SWF_URLS.rs1, window.location.href).pathname;
-const RS2_SWF_PATHNAME = new URL(SWF_URLS.rs2, window.location.href).pathname;
+const RS1_SWF_PATHNAME = resolveGameSwfPathname('rs1', window.location.href);
+const RS2_SWF_PATHNAME = resolveGameSwfPathname('rs2', window.location.href);
 
 const CODEX_SAVE_POLL_INTERVAL_MS = 10_000;
 const TRAINER_BACKOFF_SCHEDULE_MS: readonly number[] = [
@@ -124,13 +125,8 @@ const AMBIENT_VFX_INTENSITY_LABELS: Readonly<Record<AmbientVfxIntensity, string>
   vivid: 'Vivid',
 };
 
-const GAME_THEME_COLORS: Readonly<Record<GameId, string>> = {
-  rs1: '#3730a3',
-  rs2: '#b91c1c',
-};
-
 function syncDocumentThemeColor(game: GameId): void {
-  const color = GAME_THEME_COLORS[game];
+  const color = getGameThemeColor(game);
   let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (!meta) {
     meta = document.createElement('meta');
@@ -149,10 +145,6 @@ const EMPTY_STORAGE: StorageLike = {
   setItem: () => undefined,
   removeItem: () => undefined,
 };
-
-function getGameTitle(game: GameId): string {
-  return game === 'rs1' ? 'Rogue Soul 1' : 'Rogue Soul 2';
-}
 
 function getTargetKeyForGame(game: GameId, action: GameAction): TargetKeySpec {
   if (game === 'rs1') {
@@ -241,7 +233,6 @@ function bootstrap(): void {
     initialGame: activeGame,
     storage,
   });
-  const trainerLoadoutStore = new TrainerLoadoutStore(storage);
 
   const remapper = new KeyRemapper('arrows');
   const applyKeybindsFromProfile = (profile: PlayerProfileRecord): void => {
@@ -274,7 +265,8 @@ function bootstrap(): void {
   let inputOverlay!: InputOverlay;
   let perfOverlay!: PerfOverlay;
   let speedrunOverlay!: SpeedrunOverlay;
-  let trainerPanel!: TrainerPanel;
+  let trainerPanel: TrainerPanel | null = null;
+  let trainerPanelPromise: Promise<TrainerPanel | null> | null = null;
   let profilesPanel: ProfilesPanel | null = null;
   let profilesPanelPromise: Promise<ProfilesPanel | null> | null = null;
   let controlsModal: ControlsModal | null = null;
@@ -335,7 +327,7 @@ function bootstrap(): void {
 
   const applyTrainerState = (next: TrainerState): void => {
     trainerState = next;
-    trainerPanel.updateState(trainerState);
+    trainerPanel?.updateState(trainerState);
     const cheatsActive = hasActiveCheats(trainerState);
     appShell.setCheatIndicator(cheatsActive);
     appShell.setTrainerPillState({
@@ -540,6 +532,69 @@ function bootstrap(): void {
 
     box.append(label, retryBtn);
     return box;
+  };
+
+  const ensureTrainerPanelLoaded = (): Promise<TrainerPanel | null> => {
+    if (trainerPanel !== null) {
+      return Promise.resolve(trainerPanel);
+    }
+    if (tornDown) {
+      return Promise.resolve(null);
+    }
+    if (trainerPanelPromise !== null) {
+      return trainerPanelPromise;
+    }
+
+    appShell.attachTrainerPanel(
+      createLazyLoadingPlaceholder('Loading Live AS3 Trainer...', 'trainer-lazy-loading'),
+    );
+
+    trainerPanelPromise = Promise.all([
+      import('./ui/trainerPanel'),
+      import('./core/trainerPresets'),
+    ])
+      .then(([{ TrainerPanel: TrainerPanelCtor }, { TrainerLoadoutStore: TrainerLoadoutStoreCtor }]) => {
+        if (tornDown) {
+          return null;
+        }
+        const loadoutStore = new TrainerLoadoutStoreCtor(storage);
+
+        const panel = new TrainerPanelCtor({
+          onCommand: handleTrainerCommand,
+          onUnlockAll: handleUnlockAll,
+          requestConfirm: confirmWithFocusRecovery,
+          loadoutStore,
+          onApplyLoadout: handleApplyTrainerLoadout,
+          onLoadoutSaved: (loadout) => {
+            appShell.showToast(`Saved trainer loadout: ${loadout.name}`, 'success');
+          },
+          onLoadoutDeleted: (loadout) => {
+            appShell.showToast(`Removed trainer loadout: ${loadout.name}`, 'info');
+          },
+        });
+
+        trainerPanel = panel;
+        appShell.attachTrainerPanel(panel.getElement());
+        panel.updateState(trainerState);
+        return panel;
+      })
+      .catch(() => {
+        trainerPanelPromise = null;
+        if (!tornDown) {
+          appShell.attachTrainerPanel(
+            createLazyErrorPlaceholder(
+              'Failed to load Live AS3 Trainer panel.',
+              () => {
+                void ensureTrainerPanelLoaded();
+              },
+            ),
+          );
+          appShell.showToast('Failed to load Live AS3 Trainer panel.', 'error');
+        }
+        return null;
+      });
+
+    return trainerPanelPromise;
   };
 
   const ensureProfilesPanelLoaded = (): Promise<ProfilesPanel | null> => {
@@ -849,6 +904,9 @@ function bootstrap(): void {
       }
       if (tab === 'trainer') {
         probeTrainerBridgeIfDisconnected();
+        if (trainerPanel === null) {
+          void ensureTrainerPanelLoaded();
+        }
       }
       refreshTrainerState();
 
@@ -964,7 +1022,7 @@ function bootstrap(): void {
           return;
         }
         appShell.setLoading(false);
-        await runtime.switchSwf(SWF_URLS[targetGame]);
+        await runtime.switchSwf(getGameSwfUrl(targetGame));
       });
       if (generation !== loadGeneration) {
         return;
@@ -996,7 +1054,7 @@ function bootstrap(): void {
       const raw = runtime.callTrainer(action, arg);
       if (raw === null) {
         if (lastRaw === null) {
-          trainerPanel.updateState(trainerState);
+          trainerPanel?.updateState(trainerState);
           appShell.showToast(
             `Trainer bridge is not connected yet for ${getGameTitle(activeGame)}.`,
             'warning',
@@ -1356,20 +1414,6 @@ function bootstrap(): void {
     },
   });
 
-  trainerPanel = new TrainerPanel({
-    onCommand: handleTrainerCommand,
-    onUnlockAll: handleUnlockAll,
-    requestConfirm: confirmWithFocusRecovery,
-    loadoutStore: trainerLoadoutStore,
-    onApplyLoadout: handleApplyTrainerLoadout,
-    onLoadoutSaved: (loadout) => {
-      appShell.showToast(`Saved trainer loadout: ${loadout.name}`, 'success');
-    },
-    onLoadoutDeleted: (loadout) => {
-      appShell.showToast(`Removed trainer loadout: ${loadout.name}`, 'info');
-    },
-  });
-
   touchOverlay = new TouchOverlay({
     onActionChange: (action: GameAction, pressed: boolean) => {
       if (
@@ -1424,7 +1468,6 @@ function bootstrap(): void {
   appShell.attachPerfOverlay(perfOverlay.getElement());
   appShell.attachSpeedrunOverlay(speedrunOverlay.getElement());
   appShell.attachTouchOverlay(touchOverlay.getElement());
-  appShell.attachTrainerPanel(trainerPanel.getElement());
 
   gamepadController = new GamepadController({
     getDeadzone: () => gamepadDeadzone,
@@ -1458,7 +1501,7 @@ function bootstrap(): void {
     },
   });
 
-  runtime = new RogueSoulRuntime(appShell.getMountElement(), SWF_URLS[activeGame], {
+  runtime = new RogueSoulRuntime(appShell.getMountElement(), getGameSwfUrl(activeGame), {
     onReady: () => {
       appShell.setLoading(false);
       appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
@@ -1825,7 +1868,8 @@ function bootstrap(): void {
     perfOverlay.destroy();
     speedrunOverlay.destroy();
     touchOverlay.destroy();
-    trainerPanel.destroy();
+    trainerPanel?.destroy();
+    trainerPanel = null;
     profilesPanel?.destroy();
     profilesPanel = null;
     controlsModal?.destroy();

@@ -8,6 +8,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import './styles/controls.css';
 import { GLOBAL_HOTKEY_REFERENCE } from '../core/hotkeys';
 import {
   ALL_GAME_ACTIONS,

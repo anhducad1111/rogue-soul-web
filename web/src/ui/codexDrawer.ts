@@ -5,6 +5,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import './styles/codex.css';
 import {
   ALL_CODEX_SEARCH_CATEGORIES,
   BOSS_WEAKNESS_CARDS,

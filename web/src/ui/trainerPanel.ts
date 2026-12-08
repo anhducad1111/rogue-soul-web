@@ -11,6 +11,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import './styles/trainer.css';
 import {
   extractTrainerLoadoutSettings,
   MAX_CUSTOM_TRAINER_LOADOUTS,

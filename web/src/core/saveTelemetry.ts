@@ -7,6 +7,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import { getGameTitle } from './gameCatalog';
 import type { ProfileAvatar, RollingBackupSnapshot } from './profileManager';
 import type { RogueSoul1SaveSummary } from './rs1SaveInspector';
 import type { RogueSoul2SaveSummary } from './saveInspector';
@@ -41,10 +42,6 @@ export interface FormatBackupDiffPreviewParams {
 function formatInt(value: number): string {
   const safe = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
   return safe.toLocaleString('en-US');
-}
-
-function getGameTitle(game: GameId): string {
-  return game === 'rs1' ? 'Rogue Soul 1' : 'Rogue Soul 2';
 }
 
 /**

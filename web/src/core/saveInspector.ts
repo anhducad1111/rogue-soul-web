@@ -4,6 +4,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import { resolveGameSwfPathname } from './gameCatalog';
 import {
   RS2_ARROW_CONTROLS,
   RS2_SHOP_ITEM_IDS,
@@ -232,14 +233,7 @@ function detectFallbackPrefix(explicitFallback?: string): string {
     typeof maybeGlobal.location.hostname === 'string' &&
     maybeGlobal.location.hostname.length > 0
   ) {
-    let swfPathname = '/game/rogue-soul-2-game.swf';
-    if (typeof maybeGlobal.location.href === 'string' && maybeGlobal.location.href.length > 0) {
-      try {
-        swfPathname = new URL('./game/rogue-soul-2-game.swf', maybeGlobal.location.href).pathname;
-      } catch {
-        // Fall back to root SWF pathname when location.href is non-URL.
-      }
-    }
+    const swfPathname = resolveGameSwfPathname('rs2', maybeGlobal.location.href);
     return deriveDefaultStoragePrefix(maybeGlobal.location.hostname, swfPathname);
   }
   return '';
