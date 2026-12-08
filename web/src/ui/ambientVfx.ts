@@ -114,6 +114,9 @@ export class AmbientVfxLayer {
   private height = 0;
   private dpr = 1;
   private activeCount = 30;
+  private cornerRadius = 0;
+  private leftCornerGrad: CanvasGradient | null = null;
+  private rightCornerGrad: CanvasGradient | null = null;
   private rafId: number | null = null;
   private lastTimestamp = 0;
 
@@ -234,6 +237,7 @@ export class AmbientVfxLayer {
     }
     this.theme = theme;
     this.canvas.dataset.theme = theme;
+    this.rebuildCornerGradients();
   }
 
   public setPaused(paused: boolean): void {
@@ -334,15 +338,58 @@ export class AmbientVfxLayer {
         MIN_PARTICLES,
         Math.min(MAX_PARTICLES, Math.floor((nextW * nextH) / 28000)),
       );
+      this.rebuildCornerGradients();
 
       if (hadZeroSize) {
         for (let i = 0; i < MAX_PARTICLES; i += 1) {
           this.respawnParticle(this.particles[i], true);
         }
       }
+    } else {
+      this.cornerRadius = 0;
+      this.leftCornerGrad = null;
+      this.rightCornerGrad = null;
     }
 
     this.syncAnimationLoop();
+  }
+
+  private rebuildCornerGradients(): void {
+    const ctx = this.ctx;
+    if (ctx === null || this.width <= 0 || this.height <= 0) {
+      this.cornerRadius = 0;
+      this.leftCornerGrad = null;
+      this.rightCornerGrad = null;
+      return;
+    }
+
+    const radius = Math.min(this.width, this.height) * 0.36;
+    if (radius <= 40) {
+      this.cornerRadius = 0;
+      this.leftCornerGrad = null;
+      this.rightCornerGrad = null;
+      return;
+    }
+
+    const palette = THEME_PALETTES[this.theme];
+    const leftGrad = ctx.createRadialGradient(0, this.height, 0, 0, this.height, radius);
+    leftGrad.addColorStop(0, palette.cornerWash);
+    leftGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+    const rightGrad = ctx.createRadialGradient(
+      this.width,
+      this.height,
+      0,
+      this.width,
+      this.height,
+      radius,
+    );
+    rightGrad.addColorStop(0, palette.cornerWash);
+    rightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+    this.cornerRadius = radius;
+    this.leftCornerGrad = leftGrad;
+    this.rightCornerGrad = rightGrad;
   }
 
   private clearCanvas(): void {
@@ -398,32 +445,14 @@ export class AmbientVfxLayer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
 
-    // Subtle bottom-corner atmospheric glow anchoring the rising embers/motes
-    const cornerRadius = Math.min(this.width, this.height) * 0.36;
-    if (cornerRadius > 40) {
-      const leftGlow = ctx.createRadialGradient(0, this.height, 0, 0, this.height, cornerRadius);
-      leftGlow.addColorStop(0, palette.cornerWash);
-      leftGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = leftGlow;
-      ctx.fillRect(0, this.height - cornerRadius, cornerRadius, cornerRadius);
+    // Cached bottom-corner atmospheric glow anchoring the rising embers/motes
+    if (this.cornerRadius > 40 && this.leftCornerGrad !== null && this.rightCornerGrad !== null) {
+      const r = this.cornerRadius;
+      ctx.fillStyle = this.leftCornerGrad;
+      ctx.fillRect(0, this.height - r, r, r);
 
-      const rightGlow = ctx.createRadialGradient(
-        this.width,
-        this.height,
-        0,
-        this.width,
-        this.height,
-        cornerRadius,
-      );
-      rightGlow.addColorStop(0, palette.cornerWash);
-      rightGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = rightGlow;
-      ctx.fillRect(
-        this.width - cornerRadius,
-        this.height - cornerRadius,
-        cornerRadius,
-        cornerRadius,
-      );
+      ctx.fillStyle = this.rightCornerGrad;
+      ctx.fillRect(this.width - r, this.height - r, r, r);
     }
 
     ctx.globalCompositeOperation = 'lighter';

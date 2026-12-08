@@ -127,6 +127,34 @@ const MAX_BACKUP_REASON_LENGTH = 80;
 const DEFAULT_PROFILE_NAME = 'Duke';
 const LEGACY_SLOT_IDS = [1, 2, 3] as const;
 
+/**
+ * Detects browser storage quota exhaustion errors across Chromium, Firefox, and WebKit.
+ */
+export function isQuotaExceededError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const candidate = err as { name?: unknown; code?: unknown };
+  return (
+    candidate.name === 'QuotaExceededError' ||
+    candidate.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    candidate.code === 22 ||
+    candidate.code === 1014
+  );
+}
+
+function findOldestEvictableBackupIndex(
+  backups: readonly RollingBackupSnapshot[],
+  activeProfileId: string,
+): number {
+  for (let i = backups.length - 1; i >= 0; i -= 1) {
+    if (backups[i].profileId !== activeProfileId) {
+      return i;
+    }
+  }
+  return backups.length - 1;
+}
+
 function isValidAvatar(value: unknown): value is ProfileAvatar {
   return (
     value === 'rogue' ||
@@ -678,7 +706,21 @@ export class PlayerProfileManager {
   }
 
   private saveState(state: ProfileStoreState): void {
-    this.storage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(state));
+    while (true) {
+      try {
+        this.storage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(state));
+        return;
+      } catch (err: unknown) {
+        if (!isQuotaExceededError(err) || state.rollingBackups.length === 0) {
+          throw err;
+        }
+        const evictIndex = findOldestEvictableBackupIndex(
+          state.rollingBackups,
+          state.activeProfileId,
+        );
+        state.rollingBackups.splice(evictIndex, 1);
+      }
+    }
   }
 
   private findProfileOrThrow(state: ProfileStoreState, id: string): PlayerProfileRecord {
@@ -989,6 +1031,9 @@ export class PlayerProfileManager {
 
     const snapshot = this.pushRollingBackupInState(state, active.id, gameId, reason, sourceBundle);
     this.saveState(state);
+    if (!state.rollingBackups.some((item) => item.id === snapshot.id)) {
+      return null;
+    }
     return cloneRollingBackup(snapshot);
   }
 

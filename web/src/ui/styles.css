@@ -4956,3 +4956,60 @@ kbd {
   border-color: var(--border-strong);
   box-shadow: 0 0 0 3px rgba(226, 179, 104, 0.14);
 }
+
+/* ============================================================================
+ * Round 9: Retryable Lazy-Panel Error & Narrow/Short Viewport Responsive Polish
+ * ============================================================================ */
+
+.codex-lazy-loading.is-error {
+  border-color: var(--border-crimson);
+  background: rgba(40, 14, 18, 0.72);
+  color: #fecaca;
+}
+
+.codex-lazy-loading.is-error p {
+  margin: 0;
+  max-width: 320px;
+  line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+  .speedrun-overlay {
+    top: max(52px, calc(env(safe-area-inset-top) + 46px));
+    left: max(8px, env(safe-area-inset-left));
+    max-width: calc(100vw - 16px);
+  }
+
+  .speedrun-card {
+    width: min(220px, calc(100vw - 16px));
+  }
+}
+
+@media (max-width: 420px) {
+  .hub-tab {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 3px;
+    font-size: 10.5px;
+  }
+
+  .hub-tab > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .play-telemetry-cta {
+    display: none;
+  }
+
+  .play-telemetry-stats {
+    white-space: normal;
+    line-height: 1.3;
+  }
+}
+
+@media (max-height: 540px) {
+  .speedrun-splits {
+    max-height: 36vh;
+  }
+}

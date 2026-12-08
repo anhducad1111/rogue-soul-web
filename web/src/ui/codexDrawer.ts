@@ -585,6 +585,10 @@ export class CodexDrawer {
     }
     this.rebuildTabButtons();
     this.updateHeaderSyncBadge();
+    if (!this.open) {
+      this.dirty = true;
+      return;
+    }
     this.renderBody();
     this.bodyEl.scrollTop = 0;
   }

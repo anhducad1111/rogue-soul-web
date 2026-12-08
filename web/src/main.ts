@@ -37,7 +37,6 @@ import {
   type VisualFilterPreset,
 } from './core/profileManager';
 import { inspectRs1Saves, type RogueSoul1SaveSummary } from './core/rs1SaveInspector';
-import { buildPresetSaveBundle } from './core/saveBuilder';
 import {
   deriveDefaultStoragePrefix,
   inspectRuffleSaves,
@@ -68,8 +67,9 @@ import {
   type ToastVariant,
 } from './ui/appShell';
 import type { CodexDrawer } from './ui/codexDrawer';
-import { ControlsModal } from './ui/controlsModal';
-import { ProfilesPanel } from './ui/profilesPanel';
+import type { ConfirmDialogOptions } from './ui/confirmDialog';
+import type { ControlsModal } from './ui/controlsModal';
+import type { ProfilesPanel } from './ui/profilesPanel';
 import { SpeedrunOverlay } from './ui/speedrunOverlay';
 import { TouchOverlay } from './ui/touchOverlay';
 import { TrainerPanel } from './ui/trainerPanel';
@@ -96,6 +96,7 @@ const LEGACY_SW_CACHE_NAMES: ReadonlySet<string> = new Set([
   'rs2-web-v4',
   'rs2-web-v5',
   'rs2-web-v6',
+  'rs2-web-v7',
 ]);
 
 interface TargetKeySpec {
@@ -277,8 +278,10 @@ function bootstrap(): void {
   let ambientVfx!: AmbientVfxLayer;
   let speedrunOverlay!: SpeedrunOverlay;
   let trainerPanel!: TrainerPanel;
-  let profilesPanel!: ProfilesPanel;
-  let controlsModal!: ControlsModal;
+  let profilesPanel: ProfilesPanel | null = null;
+  let profilesPanelPromise: Promise<ProfilesPanel | null> | null = null;
+  let controlsModal: ControlsModal | null = null;
+  let controlsModalPromise: Promise<ControlsModal | null> | null = null;
   let codexDrawer: CodexDrawer | null = null;
   let codexDrawerPromise: Promise<CodexDrawer | null> | null = null;
   let latestSaveSummary: RogueSoul2SaveSummary | null = null;
@@ -329,6 +332,7 @@ function bootstrap(): void {
   };
 
   const isGamepadTesterActive = (): boolean =>
+    controlsModal !== null &&
     appShell.isHubOpen() &&
     appShell.getActiveHubTab() === 'controls' &&
     !appShell.isConfirmOpen();
@@ -351,7 +355,7 @@ function bootstrap(): void {
       return;
     }
     const testerActive = isGamepadTesterActive();
-    if (!testerActive && (appShell.isHubOpen() || controlsModal.isOpen())) {
+    if (!testerActive && (appShell.isHubOpen() || controlsModal?.isOpen() === true)) {
       return;
     }
     gamepadRafId = window.requestAnimationFrame(pollGamepadFrame);
@@ -367,11 +371,11 @@ function bootstrap(): void {
 
       const isConnected = pad !== null;
       appShell.setGamepadConnected(isConnected);
-      controlsModal.setGamepadStatus(isConnected, pad?.id);
+      controlsModal?.setGamepadStatus(isConnected, pad?.id);
 
       if (!isConnected) {
         releaseAllGamepadActions();
-        controlsModal.updateGamepadTelemetry(null);
+        controlsModal?.updateGamepadTelemetry(null);
         stopGamepadPolling();
       }
 
@@ -394,7 +398,7 @@ function bootstrap(): void {
 
     if (tornDown || document.hidden) {
       releaseAllGamepadActions();
-      controlsModal.updateGamepadTelemetry(null);
+      controlsModal?.updateGamepadTelemetry(null);
       return;
     }
 
@@ -417,7 +421,7 @@ function bootstrap(): void {
 
     if (isGamepadTesterActive()) {
       releaseAllGamepadActions();
-      controlsModal.updateGamepadTelemetry({
+      controlsModal?.updateGamepadTelemetry({
         buttons: gamepadButtonsBuffer,
         axes: pad.axes,
         deadzone: gamepadDeadzone,
@@ -426,9 +430,9 @@ function bootstrap(): void {
       return;
     }
 
-    if (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal.isOpen()) {
+    if (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal?.isOpen() === true) {
       releaseAllGamepadActions();
-      controlsModal.updateGamepadTelemetry(null);
+      controlsModal?.updateGamepadTelemetry(null);
       return;
     }
 
@@ -640,20 +644,233 @@ function bootstrap(): void {
     return summary;
   };
 
-  const createCodexLoadingPlaceholder = (): HTMLElement => {
+  const confirmWithFocusRecovery = async (opts: ConfirmDialogOptions): Promise<boolean> => {
+    const confirmed = await appShell.confirm(opts);
+    if (!tornDown && !appShell.isHubOpen()) {
+      runtime.focus();
+      startGamepadPolling();
+    }
+    return confirmed;
+  };
+
+  const createLazyLoadingPlaceholder = (message: string, testId: string): HTMLElement => {
     const box = document.createElement('div');
     box.className = 'codex-lazy-loading';
-    box.dataset.testid = 'codex-lazy-loading';
+    box.dataset.testid = testId;
 
     const spinner = document.createElement('div');
     spinner.className = 'codex-lazy-spinner';
     spinner.setAttribute('aria-hidden', 'true');
 
     const label = document.createElement('p');
-    label.textContent = 'Loading Codex & OST Jukebox...';
+    label.textContent = message;
 
     box.append(spinner, label);
     return box;
+  };
+
+  const createLazyErrorPlaceholder = (message: string, onRetry: () => void): HTMLElement => {
+    const box = document.createElement('div');
+    box.className = 'codex-lazy-loading is-error';
+    box.dataset.testid = 'lazy-panel-error';
+
+    const label = document.createElement('p');
+    label.textContent = message;
+
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'btn btn-sm btn-primary';
+    retryBtn.dataset.testid = 'lazy-panel-retry';
+    retryBtn.textContent = 'Retry';
+    retryBtn.addEventListener('click', onRetry);
+
+    box.append(label, retryBtn);
+    return box;
+  };
+
+  const ensureProfilesPanelLoaded = (): Promise<ProfilesPanel | null> => {
+    if (profilesPanel !== null) {
+      return Promise.resolve(profilesPanel);
+    }
+    if (tornDown) {
+      return Promise.resolve(null);
+    }
+    if (profilesPanelPromise !== null) {
+      return profilesPanelPromise;
+    }
+
+    appShell.attachProfilesPanel(
+      createLazyLoadingPlaceholder('Loading Profiles & Save Sandbox...', 'profiles-lazy-loading'),
+    );
+
+    profilesPanelPromise = import('./ui/profilesPanel')
+      .then(({ ProfilesPanel: ProfilesPanelCtor }) => {
+        if (tornDown) {
+          return null;
+        }
+        const panel = new ProfilesPanelCtor({
+          profileManager,
+          getActiveGame: () => activeGame,
+          rs1SwfPath: RS1_SWF_PATHNAME,
+          rs2SwfPath: RS2_SWF_PATHNAME,
+          onRenameProfile: (profileId: string, newName: string) => {
+            if (profileId === profileManager.getActiveProfileId()) {
+              appShell.setActiveProfileDisplay(newName);
+              refreshPlayTelemetry();
+            }
+          },
+          requestConfirm: confirmWithFocusRecovery,
+          onProfileSwitched: async (profile: PlayerProfileRecord) => {
+            appShell.setActiveProfileDisplay(profile.name);
+
+            // Restore switched profile keybindings
+            releaseAllKeyboardSyntheticKeys();
+            if (profile.preferences.keybindsJson !== null) {
+              remapper.deserialize(profile.preferences.keybindsJson);
+            } else {
+              remapper.reset();
+            }
+            const liveStorage = getSafeLocalStorage();
+            if (liveStorage) {
+              try {
+                remapper.saveToStorage(liveStorage);
+              } catch {
+                // Ignore storage persistence errors.
+              }
+            }
+            controlsModal?.refresh();
+
+            widescreenEnabled = resolveProfileWidescreen(profile);
+            appShell.setWidescreenDisplay(widescreenEnabled);
+
+            visualFilter = profile.preferences.visualFilter;
+            ambientVfxEnabled = profile.preferences.ambientVfx;
+            gamepadDeadzone = clampGamepadDeadzone(profile.preferences.gamepadDeadzone);
+            appShell.setVisualFilter(visualFilter);
+            appShell.setAmbientVfxDisplay(ambientVfxEnabled);
+            ambientVfx.setEnabled(ambientVfxEnabled);
+            controlsModal?.setDeadzone(gamepadDeadzone);
+
+            const targetGame: GameId = profile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
+            if (targetGame !== activeGame) {
+              await switchActiveGame(targetGame, false);
+            } else {
+              syncActiveGameTheme(activeGame);
+              await reloadGame(`Loading ${getGameTitle(activeGame)} for ${profile.name}...`);
+            }
+
+            refreshSaveSummary();
+          },
+          onGameReloadRequired: async () => {
+            await reloadGame(`Reloading ${getGameTitle(activeGame)} with updated save data...`);
+          },
+          onSaveUpdated: () => {
+            refreshSaveSummary();
+          },
+          onToast: handleToast,
+        });
+
+        profilesPanel = panel;
+        appShell.attachProfilesPanel(panel.getElement());
+        panel.refresh();
+        return panel;
+      })
+      .catch(() => {
+        profilesPanelPromise = null;
+        if (!tornDown) {
+          appShell.attachProfilesPanel(
+            createLazyErrorPlaceholder(
+              'Failed to load Profiles & Save Sandbox panel.',
+              () => {
+                void ensureProfilesPanelLoaded();
+              },
+            ),
+          );
+          appShell.showToast('Failed to load Profiles panel.', 'error');
+        }
+        return null;
+      });
+
+    return profilesPanelPromise;
+  };
+
+  const ensureControlsModalLoaded = (): Promise<ControlsModal | null> => {
+    if (controlsModal !== null) {
+      return Promise.resolve(controlsModal);
+    }
+    if (tornDown) {
+      return Promise.resolve(null);
+    }
+    if (controlsModalPromise !== null) {
+      return controlsModalPromise;
+    }
+
+    appShell.attachControlsPanel(
+      createLazyLoadingPlaceholder('Loading Controls & Gamepad Tester...', 'controls-lazy-loading'),
+    );
+
+    controlsModalPromise = import('./ui/controlsModal')
+      .then(({ ControlsModal: ControlsModalCtor }) => {
+        if (tornDown) {
+          return null;
+        }
+        const modal = new ControlsModalCtor({
+          remapper,
+          onBindingsChanged: () => {
+            releaseAllKeyboardSyntheticKeys();
+            const serialized = remapper.serialize();
+            const liveStorage = getSafeLocalStorage();
+            if (liveStorage) {
+              try {
+                remapper.saveToStorage(liveStorage);
+              } catch {
+                appShell.showToast('Could not persist keybindings to localStorage.', 'warning');
+              }
+            }
+            try {
+              profileManager.updateActivePreferences({ keybindsJson: serialized });
+            } catch {
+              // Ignore profile preference write errors.
+            }
+          },
+          onDeadzoneChange: (deadzone: number) => {
+            gamepadDeadzone = clampGamepadDeadzone(deadzone);
+            try {
+              profileManager.updateActivePreferences({ gamepadDeadzone });
+            } catch {
+              // Ignore storage persistence errors.
+            }
+          },
+          onToast: handleToast,
+        });
+
+        controlsModal = modal;
+        appShell.attachControlsPanel(modal.getEmbeddedElement());
+        modal.setDeadzone(gamepadDeadzone);
+        modal.setGamepadStatus(connectedGamepadId !== null, connectedGamepadId ?? undefined);
+        modal.setEmbeddedActive(appShell.isHubOpen() && appShell.getActiveHubTab() === 'controls');
+        if (isGamepadTesterActive()) {
+          startGamepadPolling();
+        }
+        return modal;
+      })
+      .catch(() => {
+        controlsModalPromise = null;
+        if (!tornDown) {
+          appShell.attachControlsPanel(
+            createLazyErrorPlaceholder(
+              'Failed to load Controls & Gamepad panel.',
+              () => {
+                void ensureControlsModalLoaded();
+              },
+            ),
+          );
+          appShell.showToast('Failed to load Controls panel.', 'error');
+        }
+        return null;
+      });
+
+    return controlsModalPromise;
   };
 
   const ensureCodexDrawerLoaded = (): Promise<CodexDrawer | null> => {
@@ -667,7 +884,9 @@ function bootstrap(): void {
       return codexDrawerPromise;
     }
 
-    appShell.attachCodexPanel(createCodexLoadingPlaceholder());
+    appShell.attachCodexPanel(
+      createLazyLoadingPlaceholder('Loading Codex & OST Jukebox...', 'codex-lazy-loading'),
+    );
 
     codexDrawerPromise = import('./ui/codexDrawer')
       .then(({ CodexDrawer: CodexDrawerCtor }) => {
@@ -711,6 +930,14 @@ function bootstrap(): void {
       .catch(() => {
         codexDrawerPromise = null;
         if (!tornDown) {
+          appShell.attachCodexPanel(
+            createLazyErrorPlaceholder(
+              'Failed to load Codex & OST panel.',
+              () => {
+                void ensureCodexDrawerLoaded();
+              },
+            ),
+          );
           appShell.showToast('Failed to load Codex & OST panel.', 'error');
         }
         return null;
@@ -738,15 +965,18 @@ function bootstrap(): void {
   };
 
   const syncEmbeddedPanels = (hubOpen: boolean, tab: HubTabId): void => {
-    controlsModal.setEmbeddedActive(hubOpen && tab === 'controls');
+    controlsModal?.setEmbeddedActive(hubOpen && tab === 'controls');
 
     if (hubOpen) {
       releaseAllSyntheticInputs();
+      if (tab === 'controls' && controlsModal === null) {
+        void ensureControlsModalLoaded();
+      }
       if (isGamepadTesterActive()) {
         startGamepadPolling();
       } else {
         stopGamepadPolling();
-        controlsModal.updateGamepadTelemetry(null);
+        controlsModal?.updateGamepadTelemetry(null);
       }
 
       if (tab === 'play') {
@@ -758,7 +988,11 @@ function bootstrap(): void {
       refreshTrainerState();
 
       if (tab === 'profiles') {
-        profilesPanel.refresh();
+        if (profilesPanel !== null) {
+          profilesPanel.refresh();
+        } else {
+          void ensureProfilesPanelLoaded();
+        }
       }
 
       if (tab === 'codex') {
@@ -775,7 +1009,7 @@ function bootstrap(): void {
       }
     } else {
       codexDrawer?.setOpen(false);
-      controlsModal.updateGamepadTelemetry(null);
+      controlsModal?.updateGamepadTelemetry(null);
       stopCodexSaveHeartbeat();
       startGamepadPolling();
       runtime.focus();
@@ -855,7 +1089,7 @@ function bootstrap(): void {
     speedrunOverlay.setGame(targetGame);
     codexDrawer?.setGameMode(targetGame);
     applyTrainerState(createDefaultTrainerState(targetGame, widescreenEnabled));
-    profilesPanel.refresh();
+    profilesPanel?.refresh();
     refreshPlayTelemetry();
 
     const title = getGameTitle(targetGame);
@@ -904,7 +1138,7 @@ function bootstrap(): void {
       } catch {
         // Ignore storage write failures during trainer currency grants.
       }
-      profilesPanel.refresh();
+      profilesPanel?.refresh();
       if (activeGame === 'rs2') {
         refreshSaveSummary();
       }
@@ -935,7 +1169,7 @@ function bootstrap(): void {
         // Ignore storage write failures.
       }
       refreshSaveSummary();
-      profilesPanel.refresh();
+      profilesPanel?.refresh();
       appShell.showToast(
         'Rogue Soul 1: 100% Unlocked (44 Awards + 7 Platinum Medals)',
         'success',
@@ -943,13 +1177,26 @@ function bootstrap(): void {
       return;
     }
 
+    let buildPresetSaveBundle: (typeof import('./core/saveBuilder'))['buildPresetSaveBundle'];
+    try {
+      ({ buildPresetSaveBundle } = await import('./core/saveBuilder'));
+    } catch {
+      if (!tornDown) {
+        appShell.showToast('Failed to load RS2 save builder.', 'error');
+      }
+      return;
+    }
+    if (tornDown) {
+      return;
+    }
+
     const maxedBundle = buildPresetSaveBundle('maxed100');
     profileManager.applyBundleToActiveProfile('rs2', maxedBundle);
     refreshSaveSummary();
-    profilesPanel.refresh();
+    profilesPanel?.refresh();
     appShell.showToast('Rogue Soul 2: 100% Unlocked — reloading...', 'success');
     await reloadGame('Reloading Rogue Soul 2 (100% Unlocked)...');
-    profilesPanel.refresh();
+    profilesPanel?.refresh();
   };
 
   const handleToast = (message: string, variant?: ToastVariant): void => {
@@ -1100,106 +1347,14 @@ function bootstrap(): void {
   trainerPanel = new TrainerPanel({
     onCommand: handleTrainerCommand,
     onUnlockAll: handleUnlockAll,
-    requestConfirm: (opts) => appShell.confirm(opts),
-  });
-
-  profilesPanel = new ProfilesPanel({
-    profileManager,
-    getActiveGame: () => activeGame,
-    rs1SwfPath: RS1_SWF_PATHNAME,
-    rs2SwfPath: RS2_SWF_PATHNAME,
-    onRenameProfile: (profileId: string, newName: string) => {
-      if (profileId === profileManager.getActiveProfileId()) {
-        appShell.setActiveProfileDisplay(newName);
-        refreshPlayTelemetry();
-      }
-    },
-    requestConfirm: (opts) => appShell.confirm(opts),
-    onProfileSwitched: async (profile: PlayerProfileRecord) => {
-      appShell.setActiveProfileDisplay(profile.name);
-
-      // Restore switched profile keybindings
-      releaseAllKeyboardSyntheticKeys();
-      if (profile.preferences.keybindsJson !== null) {
-        remapper.deserialize(profile.preferences.keybindsJson);
-      } else {
-        remapper.reset();
-      }
-      const liveStorage = getSafeLocalStorage();
-      if (liveStorage) {
-        try {
-          remapper.saveToStorage(liveStorage);
-        } catch {
-          // Ignore storage persistence errors.
-        }
-      }
-      controlsModal.refresh();
-
-      widescreenEnabled = resolveProfileWidescreen(profile);
-      appShell.setWidescreenDisplay(widescreenEnabled);
-
-      visualFilter = profile.preferences.visualFilter;
-      ambientVfxEnabled = profile.preferences.ambientVfx;
-      gamepadDeadzone = clampGamepadDeadzone(profile.preferences.gamepadDeadzone);
-      appShell.setVisualFilter(visualFilter);
-      appShell.setAmbientVfxDisplay(ambientVfxEnabled);
-      ambientVfx.setEnabled(ambientVfxEnabled);
-      controlsModal.setDeadzone(gamepadDeadzone);
-
-      const targetGame: GameId = profile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
-      if (targetGame !== activeGame) {
-        await switchActiveGame(targetGame, false);
-      } else {
-        syncActiveGameTheme(activeGame);
-        await reloadGame(`Loading ${getGameTitle(activeGame)} for ${profile.name}...`);
-      }
-
-      refreshSaveSummary();
-    },
-    onGameReloadRequired: async () => {
-      await reloadGame(`Reloading ${getGameTitle(activeGame)} with updated save data...`);
-    },
-    onSaveUpdated: () => {
-      refreshSaveSummary();
-    },
-    onToast: handleToast,
-  });
-
-  controlsModal = new ControlsModal({
-    remapper,
-    onBindingsChanged: () => {
-      releaseAllKeyboardSyntheticKeys();
-      const serialized = remapper.serialize();
-      const liveStorage = getSafeLocalStorage();
-      if (liveStorage) {
-        try {
-          remapper.saveToStorage(liveStorage);
-        } catch {
-          appShell.showToast('Could not persist keybindings to localStorage.', 'warning');
-        }
-      }
-      try {
-        profileManager.updateActivePreferences({ keybindsJson: serialized });
-      } catch {
-        // Ignore profile preference write errors.
-      }
-    },
-    onDeadzoneChange: (deadzone: number) => {
-      gamepadDeadzone = clampGamepadDeadzone(deadzone);
-      try {
-        profileManager.updateActivePreferences({ gamepadDeadzone });
-      } catch {
-        // Ignore storage persistence errors.
-      }
-    },
-    onToast: handleToast,
+    requestConfirm: confirmWithFocusRecovery,
   });
 
   touchOverlay = new TouchOverlay({
     onActionChange: (action: GameAction, pressed: boolean) => {
       if (
         pressed &&
-        (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal.isOpen())
+        (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal?.isOpen() === true)
       ) {
         return;
       }
@@ -1224,15 +1379,13 @@ function bootstrap(): void {
       appShell.setSpeedrunButtonActive(visible);
     },
     onToast: handleToast,
-    requestConfirm: (opts) => appShell.confirm(opts),
+    requestConfirm: confirmWithFocusRecovery,
   });
 
   appShell.attachAmbientVfx(ambientVfx.getElement());
   appShell.attachSpeedrunOverlay(speedrunOverlay.getElement());
   appShell.attachTouchOverlay(touchOverlay.getElement());
   appShell.attachTrainerPanel(trainerPanel.getElement());
-  appShell.attachProfilesPanel(profilesPanel.getElement());
-  appShell.attachControlsPanel(controlsModal.getEmbeddedElement());
 
   runtime = new RogueSoulRuntime(appShell.getMountElement(), SWF_URLS[activeGame], {
     onReady: () => {
@@ -1240,7 +1393,7 @@ function bootstrap(): void {
       appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
       appShell.setQualityDisplay(runtime.getQuality());
       refreshSaveSummary();
-      profilesPanel.refresh();
+      profilesPanel?.refresh();
       startTrainerBridgeHandshake();
       if (!appShell.isHubOpen()) {
         startGamepadPolling();
@@ -1264,7 +1417,6 @@ function bootstrap(): void {
   appShell.setVisualFilter(visualFilter);
   appShell.setAmbientVfxDisplay(ambientVfxEnabled);
   appShell.setSpeedrunButtonActive(speedrunOverlay.isVisible());
-  controlsModal.setDeadzone(gamepadDeadzone);
   appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
   appShell.setQualityDisplay(runtime.getQuality());
   applyTrainerState(trainerState);
@@ -1298,7 +1450,7 @@ function bootstrap(): void {
         } catch {
           // Ignore storage quota errors during optional rolling backup capture.
         }
-        profilesPanel.refresh();
+        profilesPanel?.refresh();
         const activeName = profileManager.getActiveProfile().name;
         appShell.showToast(`Quick-saved ${getGameTitle(activeGame)} to ${activeName}`, 'success');
         break;
@@ -1358,7 +1510,7 @@ function bootstrap(): void {
     }
 
     // Let ControlsModal capture key-rebind presses uninterrupted
-    if (controlsModal.isListening()) {
+    if (controlsModal?.isListening() === true) {
       return;
     }
 
@@ -1408,7 +1560,7 @@ function bootstrap(): void {
     const isBlockedByUi =
       appShell.isHubOpen() ||
       appShell.isConfirmOpen() ||
-      controlsModal.isOpen() ||
+      controlsModal?.isOpen() === true ||
       isEditable;
 
     // Always release any previously held synthetic key even if focus moved or Hub opened
@@ -1521,7 +1673,7 @@ function bootstrap(): void {
   const handleVisibilityChange = (): void => {
     if (document.hidden) {
       releaseAllSyntheticInputs();
-      controlsModal.updateGamepadTelemetry(null);
+      controlsModal?.updateGamepadTelemetry(null);
       stopGamepadPolling();
       refreshSaveSummary();
     } else {
@@ -1532,7 +1684,7 @@ function bootstrap(): void {
 
   const handlePageHide = (): void => {
     releaseAllSyntheticInputs();
-    controlsModal.updateGamepadTelemetry(null);
+    controlsModal?.updateGamepadTelemetry(null);
     stopGamepadPolling();
     refreshSaveSummary();
   };
@@ -1547,8 +1699,8 @@ function bootstrap(): void {
     appShell.setVisualFilter(visualFilter);
     appShell.setAmbientVfxDisplay(ambientVfxEnabled);
     ambientVfx.setEnabled(ambientVfxEnabled);
-    controlsModal.setDeadzone(gamepadDeadzone);
-    profilesPanel.refresh();
+    controlsModal?.setDeadzone(gamepadDeadzone);
+    profilesPanel?.refresh();
     refreshSaveSummary();
   };
 
@@ -1589,8 +1741,10 @@ function bootstrap(): void {
     speedrunOverlay.destroy();
     touchOverlay.destroy();
     trainerPanel.destroy();
-    profilesPanel.destroy();
-    controlsModal.destroy();
+    profilesPanel?.destroy();
+    profilesPanel = null;
+    controlsModal?.destroy();
+    controlsModal = null;
     codexDrawer?.destroy();
     codexDrawer = null;
     appShell.destroy();
@@ -1606,7 +1760,6 @@ function bootstrap(): void {
   // Initial sync & non-blocking runtime boot
   syncGamepadConnection(getFirstConnectedGamepad(), false);
   refreshSaveSummary();
-  profilesPanel.refresh();
 
   void mountGame(`Loading ${getGameTitle(activeGame)}...`);
 

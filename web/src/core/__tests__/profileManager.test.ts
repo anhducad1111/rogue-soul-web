@@ -9,6 +9,7 @@ import { WEB_KEYBINDS_STORAGE_KEY } from '../keyRemapper';
 import {
   clampGamepadDeadzone,
   DEFAULT_GAMEPAD_DEADZONE,
+  isQuotaExceededError,
   MAX_GAMEPAD_DEADZONE,
   MAX_ROLLING_BACKUPS_PER_GAME,
   MIN_GAMEPAD_DEADZONE,
@@ -820,5 +821,115 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     expect(sanitized).toHaveLength(2);
     expect(sanitized[0].reason).toBe('Manual backup');
     expect(sanitized[1].id).toBe('valid-bk');
+  });
+
+  it('auto-evicts oldest rolling backups on QuotaExceededError (preferring inactive profiles) and re-throws when unrecoverable', () => {
+    // Verify cross-browser quota error classifier
+    expect(isQuotaExceededError(null)).toBe(false);
+    expect(isQuotaExceededError('QuotaExceededError')).toBe(false);
+    expect(isQuotaExceededError(new Error('Generic failure'))).toBe(false);
+    const domQuota = Object.assign(new Error('Quota exceeded'), { name: 'QuotaExceededError' });
+    expect(isQuotaExceededError(domQuota)).toBe(true);
+    expect(isQuotaExceededError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' })).toBe(true);
+    expect(isQuotaExceededError({ code: 22 })).toBe(true);
+    expect(isQuotaExceededError({ code: 1014 })).toBe(true);
+
+    class QuotaBoundedStorage extends MemoryStorage {
+      maxValueLength = Number.POSITIVE_INFINITY;
+      forceError: unknown = null;
+
+      override setItem(key: string, value: string): void {
+        if (this.forceError !== null) {
+          throw this.forceError;
+        }
+        if (key === PROFILES_STORAGE_KEY && value.length > this.maxValueLength) {
+          const err = Object.assign(new Error('Storage quota exceeded'), {
+            name: 'QuotaExceededError',
+            code: 22,
+          });
+          throw err;
+        }
+        super.setItem(key, value);
+      }
+    }
+
+    const storage = new QuotaBoundedStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const alphaId = mgr.getActiveProfileId();
+
+    // Populate Alpha with RS2 save + 2 rolling backups
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('allSkills'));
+    const alphaOld = mgr.createRollingBackup('rs2', 'Alpha Old')!;
+    const alphaNew = mgr.createRollingBackup('rs2', 'Alpha New')!;
+
+    // Create Beta, switch to Beta, and populate RS2 save + 2 rolling backups
+    const beta = mgr.createProfile('Beta', 'assassin');
+    mgr.switchProfile(beta.id);
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('bossRush'));
+    const betaOld = mgr.createRollingBackup('rs2', 'Beta Old')!;
+    const betaNew = mgr.createRollingBackup('rs2', 'Beta New')!;
+
+    const currentPayloadLen = storage.getItem(PROFILES_STORAGE_KEY)!.length;
+    expect(mgr.listRollingBackups(alphaId, 'rs2').map((b) => b.id)).toEqual([
+      alphaNew.id,
+      alphaOld.id,
+    ]);
+    expect(mgr.listRollingBackups(beta.id, 'rs2').map((b) => b.id)).toEqual([
+      betaNew.id,
+      betaOld.id,
+    ]);
+
+    // Cap quota just below current payload length so saving triggers eviction of Alpha's oldest backup FIRST
+    storage.maxValueLength = currentPayloadLen - 500;
+    mgr.updateActivePreferences({ visualFilter: 'torchlight' });
+
+    expect(mgr.getActiveProfile().preferences.visualFilter).toBe('torchlight');
+    // Inactive Alpha's oldest backup must be evicted while active Beta's backups stay intact!
+    const alphaAfterOne = mgr.listRollingBackups(alphaId, 'rs2');
+    expect(alphaAfterOne.map((b) => b.id)).toEqual([alphaNew.id]);
+    expect(mgr.listRollingBackups(beta.id, 'rs2').map((b) => b.id)).toEqual([
+      betaNew.id,
+      betaOld.id,
+    ]);
+
+    // Tighten quota so ALL inactive backups + active Beta's oldest backup must be evicted,
+    // while keeping Beta's newest backup and both profiles' actual saves 100% intact.
+    const stateWithOnlyBetaNew = JSON.parse(storage.getItem(PROFILES_STORAGE_KEY)!) as {
+      rollingBackups: Array<{ id: string }>;
+    };
+    stateWithOnlyBetaNew.rollingBackups = stateWithOnlyBetaNew.rollingBackups.filter(
+      (b) => b.id === betaNew.id,
+    );
+    storage.maxValueLength = JSON.stringify(stateWithOnlyBetaNew).length + 40;
+    mgr.updateActivePreferences({ visualFilter: 'night' });
+
+    expect(mgr.getActiveProfile().preferences.visualFilter).toBe('night');
+    expect(mgr.listRollingBackups(alphaId, 'rs2')).toEqual([]);
+    expect(mgr.listRollingBackups(beta.id, 'rs2').map((b) => b.id)).toEqual([betaNew.id]);
+    // Both profiles' live/stored saves survive eviction untouched!
+    expect(mgr.listProfiles().find((p) => p.id === alphaId)?.rs2HasData).toBe(true);
+    expect(mgr.listProfiles().find((p) => p.id === beta.id)?.rs2Soulons).toBe(50_000);
+
+    // If even 1 rolling backup exceeds quota, createRollingBackup evicts all backups and returns null safely
+    const stateWithoutAnyBackups = JSON.parse(storage.getItem(PROFILES_STORAGE_KEY)!) as {
+      rollingBackups: unknown[];
+    };
+    stateWithoutAnyBackups.rollingBackups = [];
+    storage.maxValueLength = JSON.stringify(stateWithoutAnyBackups).length + 40;
+    expect(mgr.createRollingBackup('rs2', 'Too Large To Keep')).toBeNull();
+    expect(mgr.listRollingBackups(beta.id, 'rs2')).toEqual([]);
+
+    // Non-quota errors re-throw immediately without evicting backups
+    storage.maxValueLength = Number.POSITIVE_INFINITY;
+    const kept = mgr.createRollingBackup('rs2', 'Must Survive Non-Quota Error')!;
+    expect(kept).not.toBeNull();
+    storage.forceError = new Error('SecurityError: storage disabled');
+    expect(() => mgr.updateActivePreferences({ ambientVfx: false })).toThrow(/SecurityError/);
+    storage.forceError = null;
+    expect(mgr.listRollingBackups(beta.id, 'rs2').map((b) => b.id)).toEqual([kept.id]);
+
+    // Unrecoverable full storage (0 rolling backups left) re-throws QuotaExceededError cleanly
+    storage.maxValueLength = 10;
+    expect(() => mgr.updateActivePreferences({ ambientVfx: false })).toThrow(/quota/i);
   });
 });

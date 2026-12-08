@@ -185,7 +185,11 @@ export class SpeedrunOverlay {
         if (this.destroyed) {
           return;
         }
-        this.deps.timer.importJson(raw);
+        const ok = this.deps.timer.importJson(raw);
+        if (!ok) {
+          this.deps.onToast?.('Import PB failed: Invalid speedrun PB JSON format.', 'error');
+          return;
+        }
         this.renderSnapshot();
         this.deps.onToast?.('Imported speedrun PB & gold segment records.', 'success');
       })

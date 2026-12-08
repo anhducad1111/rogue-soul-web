@@ -61,6 +61,7 @@ export class AudioVisualizer {
   private width = 0;
   private height = 0;
   private dpr = 1;
+  private barGrad: CanvasGradient | null = null;
   private rafId: number | null = null;
   private lastTimestamp = 0;
 
@@ -153,6 +154,7 @@ export class AudioVisualizer {
     }
     this.theme = theme;
     this.canvas.dataset.theme = theme;
+    this.rebuildBarGradient();
     if (!this.shouldAnimate()) {
       this.renderStaticFrame();
     }
@@ -322,12 +324,38 @@ export class AudioVisualizer {
     if (nextW > 0 && nextH > 0) {
       this.canvas.width = Math.round(nextW * nextDpr);
       this.canvas.height = Math.round(nextH * nextDpr);
+      this.rebuildBarGradient();
       if (!this.shouldAnimate()) {
         this.renderStaticFrame();
       }
+    } else {
+      this.barGrad = null;
     }
 
     this.syncAnimationLoop();
+  }
+
+  private rebuildBarGradient(): void {
+    const ctx = this.ctx;
+    if (ctx === null || this.height <= 0) {
+      this.barGrad = null;
+      return;
+    }
+    const padTop = 6;
+    const padBottom = 5;
+    const grad = ctx.createLinearGradient(0, this.height - padBottom, 0, padTop);
+    if (this.theme === 'rs1') {
+      grad.addColorStop(0, '#7c2d12');
+      grad.addColorStop(0.35, '#b45309');
+      grad.addColorStop(0.75, '#e2b368');
+      grad.addColorStop(1, '#fef3c7');
+    } else {
+      grad.addColorStop(0, '#991b1b');
+      grad.addColorStop(0.4, '#dc2626');
+      grad.addColorStop(0.76, '#f59e0b');
+      grad.addColorStop(1, '#fef0c7');
+    }
+    this.barGrad = grad;
   }
 
   private renderStaticFrame(): void {
@@ -398,19 +426,10 @@ export class AudioVisualizer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Build vertical flame gradient once per frame
-    const grad = ctx.createLinearGradient(0, h - padBottom, 0, padTop);
-    if (this.theme === 'rs1') {
-      grad.addColorStop(0, '#7c2d12');
-      grad.addColorStop(0.35, '#b45309');
-      grad.addColorStop(0.75, '#e2b368');
-      grad.addColorStop(1, '#fef3c7');
-    } else {
-      grad.addColorStop(0, '#991b1b');
-      grad.addColorStop(0.4, '#dc2626');
-      grad.addColorStop(0.76, '#f59e0b');
-      grad.addColorStop(1, '#fef0c7');
+    if (this.barGrad === null) {
+      this.rebuildBarGradient();
     }
+    const grad = this.barGrad ?? '#e2b368';
 
     // Subtle baseline rule
     ctx.fillStyle = 'rgba(226, 179, 104, 0.16)';

@@ -3,7 +3,8 @@
  *
  * Caching strategy for same-origin GET requests:
  * - Navigation requests and .swf binaries: network-first with cache fallback.
- * - Static binary media (.wasm, .mp3, .svg): cache-first with network fallback.
+ * - Static binary media (.wasm, .mp3, .svg) and Vite content-hashed /assets/*-*.(js|css) chunks:
+ *   cache-first with network fallback.
  * - App shell & metadata (.html, .js, .css, .json, .webmanifest):
  *   stale-while-revalidate with offline fallback.
  * - Non-GET, cross-origin, and byte-range requests are never written to cache.
@@ -11,16 +12,18 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-const CACHE_NAME = 'rs2-web-v7';
+const CACHE_NAME = 'rs2-web-v8';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icon.svg',
+  './ruffle/ruffle.js',
 ];
 
 const CACHE_FIRST_PATTERN = /\.(?:wasm|mp3|svg)$/i;
+const IMMUTABLE_ASSET_PATTERN = /\/assets\/[^/]+-[A-Za-z0-9_-]{6,}\.(?:js|css)$/i;
 const NETWORK_FIRST_PATTERN = /\.swf$/i;
 const STALE_WHILE_REVALIDATE_PATTERN = /\.(?:html|js|css|json|webmanifest)$/i;
 
@@ -102,7 +105,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (CACHE_FIRST_PATTERN.test(pathname)) {
+  if (CACHE_FIRST_PATTERN.test(pathname) || IMMUTABLE_ASSET_PATTERN.test(pathname)) {
     event.respondWith(handleCacheFirst(request));
     return;
   }
