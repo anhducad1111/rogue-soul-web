@@ -31,7 +31,11 @@ import {
   searchRs1Codex,
   type Rs1SearchCategory,
 } from '../core/rs1GameData';
-import type { RogueSoul1SaveSummary } from '../core/rs1SaveInspector';
+import {
+  RS1_MEDAL_KEYS,
+  type RogueSoul1SaveSummary,
+  type Rs1MedalKey,
+} from '../core/rs1SaveInspector';
 import type { RogueSoul2SaveSummary } from '../core/saveInspector';
 import type { GameId } from '../core/solCodec';
 import {
@@ -317,6 +321,12 @@ function computeSummarySignature(summary: RogueSoul2SaveSummary | null): string 
     return 'none';
   }
   const upgradeLevels = summary.upgrades.map((u) => u.level).join(',');
+  const zoneSig = summary.zoneDetails
+    .map(
+      (z) =>
+        `${z.completed ? 1 : 0}${z.perfect ? 1 : 0}${z.prisoners}${z.missionsDone}${z.missionFlags.map((f) => (f ? 1 : 0)).join('')}`,
+    )
+    .join(',');
   return [
     '1',
     summary.overallProgressPoints,
@@ -345,6 +355,7 @@ function computeSummarySignature(summary: RogueSoul2SaveSummary | null): string 
     summary.survivalDistanceTrophy,
     summary.survivalScoreTrophy,
     upgradeLevels,
+    zoneSig,
   ].join('|');
 }
 
@@ -352,6 +363,14 @@ function computeRs1SummarySignature(summary: RogueSoul1SaveSummary | null): stri
   if (summary === null || !summary.hasSaveData) {
     return 'none';
   }
+  const medalSig = RS1_MEDAL_KEYS.map((k) => summary.medals[k] ?? 0).join(',');
+  const awardSig = Object.keys(summary.awardProgress)
+    .sort()
+    .map((k) => {
+      const entry = summary.awardProgress[k];
+      return `${k}:${entry.done ? 1 : 0}:${entry.current}`;
+    })
+    .join(',');
   return [
     '1',
     summary.completionPercent,
@@ -367,6 +386,8 @@ function computeRs1SummarySignature(summary: RogueSoul1SaveSummary | null): stri
     summary.tutorialDone ? '1' : '0',
     summary.gameCompleted ? '1' : '0',
     summary.challengesUnlocked ? '1' : '0',
+    medalSig,
+    awardSig,
   ].join('|');
 }
 
@@ -1050,22 +1071,92 @@ export class CodexDrawer {
     }
     container.append(meta);
 
-    if (live !== null) {
-      const syncCard = createEl('div', 'codex-card');
-      const pills = createEl('div', 'codex-meta');
-      pills.style.marginTop = '0';
-      pills.append(
-        createPill(`Cleared: ${live.zonesCompleted}/10`, live.zonesCompleted >= 10 ? 'emerald' : 'gold'),
-        createPill(`Perfect: ${live.zonesPerfect}/10`, live.zonesPerfect >= 10 ? 'emerald' : 'slate'),
-        createPill(`Missions: ${live.missionsCompleted}/30`, live.missionsCompleted >= 30 ? 'emerald' : 'slate'),
-        createPill(`Prisoners: ${live.prisonersFreed}/30`, live.prisonersFreed >= 30 ? 'emerald' : 'slate'),
+    // Live 10-Zone Campaign Route Checklist
+    const routeSection = createEl('section', 'route-checklist-card');
+    routeSection.dataset.testid = 'rs2-route-checklist';
+    routeSection.setAttribute('aria-label', 'RS2 10-Zone Route Checklist');
+
+    const routeHeader = createEl('div', 'route-checklist-header');
+    const routeHeading = createEl('h3', 'section-heading', '10-Zone Route Checklist');
+    routeHeading.style.marginBottom = '0';
+    routeHeader.append(
+      routeHeading,
+      createPill(
+        live !== null
+          ? `${live.zonesCompleted}/10 Clear · ${live.zonesPerfect}/10 Perfect · ${live.prisonersFreed}/30 P · ${live.missionsCompleted}/30 M`
+          : '10 Campaign Zones · 60 ★',
+        live !== null && live.zonesPerfect >= 10 ? 'emerald' : 'gold',
+      ),
+    );
+
+    const routeList = createEl('div', 'route-checklist-list');
+    const campaignZones = CODEX.zones.filter((z) => z.id >= 1 && z.id <= 10);
+    for (const z of campaignZones) {
+      const detail = live?.zoneDetails.find((d) => d.zoneNumber === z.id) ?? null;
+      const isPerfect = detail?.perfect ?? false;
+      const isCleared = detail?.completed ?? (live !== null && z.id <= live.zonesCompleted);
+      const isNext = !isCleared && live !== null && (detail?.unlocked ?? z.id === live.zonesCompleted + 1);
+
+      const row = createEl(
+        'div',
+        isPerfect
+          ? 'route-checklist-row is-perfect'
+          : isCleared
+            ? 'route-checklist-row is-cleared'
+            : isNext
+              ? 'route-checklist-row is-next'
+              : 'route-checklist-row',
       );
-      syncCard.append(pills);
-      const wrap = createEl('div', 'codex-list');
-      wrap.style.marginBottom = '10px';
-      wrap.append(syncCard);
-      container.append(wrap);
+      row.dataset.testid = `route-zone-${z.id}`;
+
+      const nameEl = createEl('span', 'route-zone-name', `Z${z.id} · ${z.name}`);
+      const statusText = isPerfect
+        ? '★ Perfect'
+        : isCleared
+          ? '✓ Clear'
+          : isNext
+            ? 'Next'
+            : live !== null
+              ? 'Locked'
+              : '—';
+      const statusEl = createEl(
+        'span',
+        isPerfect
+          ? 'route-status-tag is-perfect'
+          : isCleared
+            ? 'route-status-tag is-cleared'
+            : isNext
+              ? 'route-status-tag is-next'
+              : 'route-status-tag',
+        statusText,
+      );
+
+      const countsEl = createEl(
+        'span',
+        'route-counts',
+        detail !== null
+          ? `${detail.prisoners}/3 P · ${detail.missionsDone}/3 M`
+          : `0/3 P · 0/3 M`,
+      );
+
+      row.append(nameEl, statusEl, countsEl);
+
+      if (z.boss !== null) {
+        const bossBtn = createEl('button', 'route-boss-btn', 'Boss ↗');
+        bossBtn.type = 'button';
+        bossBtn.dataset.testid = `route-boss-jump-${z.id}`;
+        bossBtn.title = `Open Bosses tab — ${z.boss}`;
+        bossBtn.addEventListener('click', () => {
+          this.selectTab('bosses');
+        });
+        row.appendChild(bossBtn);
+      }
+
+      routeList.appendChild(row);
     }
+
+    routeSection.append(routeHeader, routeList);
+    container.append(routeSection);
 
     const list = createEl('div', 'codex-list');
     for (const zone of CODEX.zones) {
@@ -1078,13 +1169,17 @@ export class CodexDrawer {
     const card = createEl('article', 'codex-card');
     card.dataset.testid = `codex-zone-${zone.id}`;
 
+    const detail = live?.zoneDetails.find((d) => d.zoneNumber === zone.id) ?? null;
+
     let statusBadge: HTMLElement;
     if (live !== null) {
       if (zone.id === 0) {
         statusBadge = createBadge('Tutorial', 'unlocked');
-      } else if (zone.id <= live.zonesCompleted) {
+      } else if (detail?.perfect) {
+        statusBadge = createBadge('Perfect ★', 'done');
+      } else if (detail?.completed || zone.id <= live.zonesCompleted) {
         statusBadge = createBadge('Cleared', 'done');
-      } else if (zone.id === live.zonesCompleted + 1) {
+      } else if (detail?.unlocked || zone.id === live.zonesCompleted + 1) {
         statusBadge = createBadge('Next', 'partial');
       } else {
         statusBadge = createBadge('Locked', 'locked');
@@ -1111,6 +1206,13 @@ export class CodexDrawer {
       metaRow.append(createPill(`Badge: ${formatNumber(zone.badgeReward)} Soulons`, 'gold'));
     }
 
+    if (detail !== null) {
+      metaRow.append(
+        createPill(`Prisoners ${detail.prisoners}/3`, detail.prisoners >= 3 ? 'emerald' : 'slate'),
+        createPill(`Missions ${detail.missionsDone}/3`, detail.missionsDone >= 3 ? 'emerald' : 'slate'),
+      );
+    }
+
     if (zone.skillUnlock !== null) {
       const unlocked = live !== null && live.skillsUnlocked.includes(zone.skillUnlock);
       metaRow.append(
@@ -1133,7 +1235,13 @@ export class CodexDrawer {
     } else {
       notes.append(createEl('strong', undefined, 'Campaign Missions (3 ★):'));
       for (const mission of zone.missions) {
-        const line = createEl('div', undefined, `${mission.index + 1}. ${mission.instruction}`);
+        const doneFlag = detail?.missionFlags[mission.index] ?? false;
+        const prefix = detail !== null ? (doneFlag ? '✓ ' : '○ ') : `${mission.index + 1}. `;
+        const line = createEl(
+          'div',
+          doneFlag ? 'route-mission-line is-done' : 'route-mission-line',
+          `${prefix}${mission.instruction}`,
+        );
         notes.append(line);
       }
     }
@@ -2492,6 +2600,77 @@ export class CodexDrawer {
     }
     container.append(meta);
 
+    // Live RS1 7-Medal Tier Progress Tracker (Bronze -> Silver -> Gold -> Platinum)
+    const medalSection = createEl('section', 'rs1-medal-tracker');
+    medalSection.dataset.testid = 'rs1-medal-tracker';
+    medalSection.setAttribute('aria-label', 'RS1 7-Medal Tier Progress');
+
+    const medalHeader = createEl('div', 'route-checklist-header');
+    const medalHeading = createEl('h3', 'section-heading', '7-Medal Tier Progress');
+    medalHeading.style.marginBottom = '0';
+    medalHeader.append(
+      medalHeading,
+      createPill(
+        `${live !== null ? live.medalsTotal : 0} / 28 Medals`,
+        live !== null && live.medalsTotal >= 28 ? 'emerald' : 'gold',
+      ),
+    );
+
+    const medalSpecs: ReadonlyArray<{
+      readonly key: Rs1MedalKey;
+      readonly label: string;
+      readonly unit: string;
+      readonly thresholds: readonly number[];
+    }> = [
+      { key: 'medalDistance', label: 'Distance Run', unit: 'm', thresholds: RS1_CODEX.medals.distance },
+      { key: 'medalReward', label: 'Score Run', unit: ' pts', thresholds: RS1_CODEX.medals.reward },
+      ...RS1_CODEX.challenges.slice(0, 5).map((ch, i) => ({
+        key: `medalchallenge${i + 1}` as Rs1MedalKey,
+        label: `Ch.${i + 1}: ${ch.title}`,
+        unit: '',
+        thresholds: ch.medalThresholds,
+      })),
+    ];
+
+    const medalList = createEl('div', 'rs1-medal-list');
+    const tierCodes = ['B', 'S', 'G', 'P'] as const;
+    for (const spec of medalSpecs) {
+      const earnedTier = Math.max(0, Math.min(4, live?.medals[spec.key] ?? 0));
+      const row = createEl(
+        'div',
+        earnedTier >= 4 ? 'rs1-medal-row is-platinum' : 'rs1-medal-row',
+      );
+      row.dataset.testid = `rs1-medal-row-${spec.key}`;
+
+      const labelEl = createEl('span', 'rs1-medal-label', spec.label);
+      const pipsEl = createEl('span', 'rs1-medal-pips');
+      pipsEl.setAttribute('aria-label', `${spec.label}: tier ${earnedTier} of 4`);
+      tierCodes.forEach((code, idx) => {
+        const pip = createEl(
+          'span',
+          idx < earnedTier ? `rs1-medal-pip is-earned is-tier-${idx + 1}` : 'rs1-medal-pip',
+          code,
+        );
+        pip.title = `${TROPHY_TIERS[idx]}: ${formatNumber(spec.thresholds[idx] ?? 0)}${spec.unit}`;
+        pipsEl.appendChild(pip);
+      });
+
+      const nextThreshold = spec.thresholds[earnedTier];
+      const targetText =
+        earnedTier >= 4
+          ? 'Platinum ✓'
+          : nextThreshold !== undefined
+            ? `Next ${TROPHY_TIERS[earnedTier]}: ${formatNumber(nextThreshold)}${spec.unit}`
+            : `Next: ${TROPHY_TIERS[earnedTier]}`;
+      const targetEl = createEl('span', 'rs1-medal-next', targetText);
+
+      row.append(labelEl, pipsEl, targetEl);
+      medalList.appendChild(row);
+    }
+
+    medalSection.append(medalHeader, medalList);
+    container.append(medalSection);
+
     RS1_CODEX.awardCollections.forEach((col, idx) => {
       if (idx > 0) {
         const divider = createEl('hr', 'divider');
@@ -2503,15 +2682,41 @@ export class CodexDrawer {
       );
       const list = createEl('div', 'codex-list');
       for (const award of col.awards) {
+        const prog = live?.awardProgress[award.solName] ?? null;
+        const isDone = prog?.done ?? false;
+        const currentVal = prog ? Math.max(0, prog.current) : 0;
+        const targetVal = Math.max(1, award.target);
+        const pct = isDone ? 100 : Math.max(0, Math.min(100, Math.round((currentVal / targetVal) * 100)));
+
         const card = createEl('article', 'codex-card');
-        card.append(
-          createCardHeader(
-            award.title,
-            `#${award.solName}`,
-            createPill(`Target: ${formatNumber(award.target)}`, 'gold'),
-          ),
-        );
+        const trailing =
+          live !== null
+            ? isDone
+              ? createBadge('Unlocked ✓', 'done')
+              : createBadge(
+                  `${formatNumber(Math.min(currentVal, award.target))} / ${formatNumber(award.target)}`,
+                  currentVal > 0 ? 'partial' : 'locked',
+                )
+            : createPill(`Target: ${formatNumber(award.target)}`, 'gold');
+
+        card.append(createCardHeader(award.title, `#${award.solName}`, trailing));
         card.append(createEl('p', 'codex-card-desc', award.description));
+
+        if (live !== null) {
+          const progWrap = createEl('div', 'rs1-award-progress');
+          progWrap.dataset.testid = `rs1-award-progress-${award.solName}`;
+          const track = createEl('div', 'rs1-award-track');
+          const fill = createEl(
+            'div',
+            isDone ? 'rs1-award-fill is-done' : 'rs1-award-fill',
+          );
+          fill.style.width = `${pct}%`;
+          track.appendChild(fill);
+          const pctEl = createEl('span', 'rs1-award-pct', `${pct}%`);
+          progWrap.append(track, pctEl);
+          card.append(progWrap);
+        }
+
         list.append(card);
       }
       container.append(list);

@@ -147,6 +147,16 @@ describe('inspectRs1Saves', () => {
       awardsUnlocked: 0,
       awardsTotal: 44,
       medalsTotal: 0,
+      medals: {
+        medalDistance: 0,
+        medalReward: 0,
+        medalchallenge1: 0,
+        medalchallenge2: 0,
+        medalchallenge3: 0,
+        medalchallenge4: 0,
+        medalchallenge5: 0,
+      },
+      awardProgress: {},
       bestScore: 0,
       bestDistance: 0,
       bestZone: 0,
@@ -230,7 +240,22 @@ describe('inspectRs1Saves', () => {
     expect(summary.storagePrefix).toBe(PREFIX);
     expect(summary.rawKeyCount).toBe(7);
     expect(summary.medalsTotal).toBe(15); // 3+3+4+2+1+0+2
+    expect(summary.medals).toEqual({
+      medalDistance: 3,
+      medalReward: 3,
+      medalchallenge1: 4,
+      medalchallenge2: 2,
+      medalchallenge3: 1,
+      medalchallenge4: 0,
+      medalchallenge5: 2,
+    });
     expect(summary.awardsUnlocked).toBe(3);
+    expect(summary.awardProgress).toEqual({
+      GoldFigther: { done: true, current: 1 },
+      WeaponGuard: { done: true, current: 20 },
+      SoulGame: { done: true, current: 1 },
+      WeaponKnight: { done: false, current: 3 },
+    });
     expect(summary.awardsTotal).toBe(44);
     expect(summary.completionPercent).toBe(Math.round((100 * (15 + 3)) / 72)); // 25
     expect(summary.bestScore).toBe(11_450);

@@ -821,6 +821,27 @@
   gap: 6px;
 }
 
+.raw-sol-entry-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.raw-sol-export-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  flex-shrink: 0;
+  border: 1px solid rgba(226, 179, 104, 0.28);
+  color: var(--accent-gold-bright);
+}
+
+.raw-sol-export-btn:hover:not(:disabled) {
+  background: rgba(226, 179, 104, 0.18);
+  border-color: var(--accent-gold);
+}
+
 .raw-sol-entry-meta {
   font-family: var(--font-mono);
   font-size: 10px;

@@ -396,6 +396,52 @@ describe('inspectRuffleSaves', () => {
     expect(summary.starsSpent).toBe(9);
     expect(summary.zonesCompleted).toBe(5);
     expect(summary.zonesPerfect).toBe(3);
+    expect(summary.zoneDetails).toHaveLength(10);
+    expect(summary.zoneDetails[0]).toEqual({
+      zoneNumber: 1,
+      unlocked: true,
+      completed: true,
+      perfect: true,
+      prisoners: 3,
+      missionsDone: 3,
+      missionFlags: [true, true, true],
+    });
+    expect(summary.zoneDetails[1]).toEqual({
+      zoneNumber: 2,
+      unlocked: true,
+      completed: true,
+      perfect: true,
+      prisoners: 2,
+      missionsDone: 1,
+      missionFlags: [true, false, false],
+    });
+    expect(summary.zoneDetails[2]).toEqual({
+      zoneNumber: 3,
+      unlocked: true,
+      completed: true,
+      perfect: false,
+      prisoners: 1,
+      missionsDone: 2,
+      missionFlags: [true, true, false],
+    });
+    expect(summary.zoneDetails[5]).toEqual({
+      zoneNumber: 6,
+      unlocked: true,
+      completed: false,
+      perfect: false,
+      prisoners: 0,
+      missionsDone: 0,
+      missionFlags: [false, false, false],
+    });
+    expect(summary.zoneDetails[6]).toEqual({
+      zoneNumber: 7,
+      unlocked: false,
+      completed: false,
+      perfect: false,
+      prisoners: 0,
+      missionsDone: 0,
+      missionFlags: [false, false, false],
+    });
     expect(summary.prisonersFreed).toBe(9);
     expect(summary.missionsCompleted).toBe(6);
     expect(summary.challengeStars).toBe(6);

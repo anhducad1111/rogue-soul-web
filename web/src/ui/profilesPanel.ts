@@ -59,6 +59,11 @@ import {
   type RawSolEntry,
   type RawSolFieldNode,
 } from '../core/solInspector';
+import {
+  extractSolFileFromBase64,
+  mergeSolFilesIntoBundle,
+  type SolBinaryInput,
+} from '../core/solTransfer';
 import type { ConfirmDialogOptions } from './confirmDialog';
 
 export interface ProfilesPanelDeps {
@@ -505,7 +510,9 @@ export class ProfilesPanel {
   private rawSolFilterQuery = '';
   private rawSolCachedEntries: RawSolEntry[] = [];
 
-  // Clear Active Game Save
+  // Clear Active Game Save & Native .sol Binary Import
+  private readonly solImportBtn: HTMLButtonElement;
+  private readonly solImportInput: HTMLInputElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly resetConfirmBar: HTMLDivElement;
   private readonly resetConfirmText: HTMLSpanElement;
@@ -1014,12 +1021,24 @@ export class ProfilesPanel {
     rawSolSection.append(this.rawSolToggleBtn, this.rawSolPanelEl);
     inspectorSection.appendChild(rawSolSection);
 
-    // 2c. Clear Active Game Save + Inline Two-Step Confirm Bar
+    // 2c. Native Flash .sol Import + Clear Active Game Save + Inline Confirm Bar
     const dangerRow = createEl('div', 'save-actions');
+
+    this.solImportBtn = createEl('button', 'btn btn-sm btn-secondary', 'Import .sol Files');
+    this.solImportBtn.type = 'button';
+    this.solImportBtn.dataset.testid = 'sol-import-btn';
+    this.solImportBtn.title = 'Import native Flash Player, Flashpoint, or Ruffle .sol save files';
+
+    this.solImportInput = createEl('input', 'save-file-input');
+    this.solImportInput.type = 'file';
+    this.solImportInput.accept = '.sol,application/octet-stream';
+    this.solImportInput.multiple = true;
+    this.solImportInput.dataset.testid = 'sol-import-input';
+
     this.resetBtn = createEl('button', 'btn btn-sm btn-danger', 'Clear Active Game Save');
     this.resetBtn.type = 'button';
     this.resetBtn.dataset.testid = 'save-reset';
-    dangerRow.appendChild(this.resetBtn);
+    dangerRow.append(this.solImportBtn, this.solImportInput, this.resetBtn);
     inspectorSection.appendChild(dangerRow);
 
     this.resetConfirmBar = createEl('div', 'confirm-bar');
@@ -1068,6 +1087,9 @@ export class ProfilesPanel {
     this.rawSolToggleBtn.addEventListener('click', this.handleRawSolToggleClick);
     this.rawSolFilterInput.addEventListener('input', this.handleRawSolFilterInput);
     this.rawSolRefreshBtn.addEventListener('click', this.handleRawSolRefreshClick);
+    this.rawSolListEl.addEventListener('click', this.handleRawSolListClick);
+    this.solImportBtn.addEventListener('click', this.handleSolImportBtnClick);
+    this.solImportInput.addEventListener('change', this.handleSolImportInputChange);
     this.resetBtn.addEventListener('click', this.handleResetRequestClick);
     this.resetConfirmCancelBtn.addEventListener('click', this.handleResetCancelClick);
     this.resetConfirmBtn.addEventListener('click', this.handleResetConfirmClick);
@@ -1124,6 +1146,9 @@ export class ProfilesPanel {
     this.rawSolToggleBtn.removeEventListener('click', this.handleRawSolToggleClick);
     this.rawSolFilterInput.removeEventListener('input', this.handleRawSolFilterInput);
     this.rawSolRefreshBtn.removeEventListener('click', this.handleRawSolRefreshClick);
+    this.rawSolListEl.removeEventListener('click', this.handleRawSolListClick);
+    this.solImportBtn.removeEventListener('click', this.handleSolImportBtnClick);
+    this.solImportInput.removeEventListener('change', this.handleSolImportInputChange);
     this.rawSolCachedEntries = [];
     this.resetBtn.removeEventListener('click', this.handleResetRequestClick);
     this.resetConfirmCancelBtn.removeEventListener('click', this.handleResetCancelClick);
@@ -1201,6 +1226,7 @@ export class ProfilesPanel {
     this.rs1MedalsCheckbox.disabled = nextBusy;
     this.rs1AwardsCheckbox.disabled = nextBusy;
     this.rs1SandboxApplyBtn.disabled = nextBusy;
+    this.solImportBtn.disabled = nextBusy;
     this.resetBtn.disabled = nextBusy;
     this.createBackupBtn.disabled = nextBusy;
     this.rawSolRefreshBtn.disabled = nextBusy;
@@ -1559,13 +1585,27 @@ export class ProfilesPanel {
       summary.append(keyEl, badges);
 
       const body = createEl('div', 'raw-sol-entry-body');
+      const metaRow = createEl('div', 'raw-sol-entry-header-bar');
       const keyMeta = createEl(
         'div',
         'raw-sol-entry-meta',
         `SOL: ${entry.solName || '(unnamed)'} · Key: ${entry.fullKey}`,
       );
       keyMeta.title = entry.fullKey;
-      body.appendChild(keyMeta);
+
+      const exportSolBtn = createEl(
+        'button',
+        'btn btn-sm btn-ghost raw-sol-export-btn',
+        'Export .sol',
+      );
+      exportSolBtn.type = 'button';
+      exportSolBtn.dataset.testid = `raw-sol-export-${entry.logicalKey}`;
+      exportSolBtn.dataset.solExportLogicalKey = entry.logicalKey;
+      exportSolBtn.dataset.solExportFullKey = entry.fullKey;
+      exportSolBtn.title = `Download native binary ${entry.logicalKey} .sol file`;
+
+      metaRow.append(keyMeta, exportSolBtn);
+      body.appendChild(metaRow);
 
       if (entry.decodeError !== null) {
         body.appendChild(createEl('div', 'raw-sol-error', `Decode error: ${entry.decodeError}`));
@@ -2743,6 +2783,165 @@ export class ProfilesPanel {
     this.rawSolRefreshBtn.blur();
     this.scanAndRenderRawSolInspector(this.deps.getActiveGame());
   };
+
+  private readonly handleRawSolListClick = (event: MouseEvent): void => {
+    if (this.destroyed) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+    const btn = target.closest('button[data-sol-export-logical-key]');
+    if (!(btn instanceof HTMLButtonElement)) {
+      return;
+    }
+    btn.blur();
+
+    const logicalKey = btn.dataset.solExportLogicalKey;
+    const fullKey = btn.dataset.solExportFullKey;
+    if (!logicalKey || !fullKey) {
+      return;
+    }
+
+    try {
+      const rawBase64 = getSafeReadStorage().getItem(fullKey);
+      if (!rawBase64) {
+        this.deps.onToast(`SharedObject "${logicalKey}" is no longer in storage.`, 'warning');
+        return;
+      }
+      const activeGame = this.deps.getActiveGame();
+      const extracted = extractSolFileFromBase64(logicalKey, rawBase64, activeGame);
+      const byteCopy = new Uint8Array(extracted.bytes.byteLength);
+      byteCopy.set(extracted.bytes);
+      const blob = new Blob([byteCopy], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = extracted.fileName;
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        window.setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 1000);
+      }
+      this.deps.onToast(
+        `Exported ${extracted.fileName} (${formatByteLength(extracted.bytes.byteLength)}).`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to export .sol file';
+      this.deps.onToast(`Export .sol failed: ${message}`, 'error');
+    }
+  };
+
+  private readonly handleSolImportBtnClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    this.solImportBtn.blur();
+    this.solImportInput.value = '';
+    this.solImportInput.click();
+  };
+
+  private readonly handleSolImportInputChange = (): void => {
+    const fileList = this.solImportInput.files;
+    if (!fileList || fileList.length === 0 || this.destroyed || this.busy) {
+      return;
+    }
+    const files = Array.from(fileList);
+    this.solImportInput.value = '';
+    void this.executeNativeSolImport(files);
+  };
+
+  private async executeNativeSolImport(files: File[]): Promise<void> {
+    const activeGame = this.deps.getActiveGame();
+    const swfPath = activeGame === 'rs1' ? this.deps.rs1SwfPath : this.deps.rs2SwfPath;
+    const fallbackPrefix = deriveDefaultStoragePrefix(window.location.hostname, swfPath);
+
+    let inputs: SolBinaryInput[];
+    try {
+      inputs = await Promise.all(
+        files.map(async (file) => ({
+          fileName: file.name,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+        })),
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to read selected .sol files';
+      this.deps.onToast(`Import .sol failed: ${message}`, 'error');
+      return;
+    }
+
+    if (this.destroyed) {
+      return;
+    }
+
+    let merged;
+    try {
+      const liveBundle = exportRuffleSaveBundle(getSafeReadStorage(), swfPath, activeGame);
+      merged = mergeSolFilesIntoBundle(liveBundle, inputs, activeGame, fallbackPrefix);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Invalid or incompatible .sol file';
+      this.deps.onToast(`Import .sol failed: ${message}`, 'error');
+      return;
+    }
+
+    if (this.deps.requestConfirm) {
+      const keySummary =
+        merged.importedKeys.length <= 4
+          ? merged.importedKeys.join(', ')
+          : `${merged.importedKeys.slice(0, 4).join(', ')} (+${merged.importedKeys.length - 4} more)`;
+      const skippedNote =
+        merged.skippedFiles.length > 0
+          ? `\nSkipped (${merged.skippedFiles.length}): ${merged.skippedFiles.map((s) => `${s.fileName} (${s.reason})`).join('; ')}`
+          : '';
+      const approved = await this.deps.requestConfirm({
+        title: `Import ${merged.importedKeys.length} Native .sol File${merged.importedKeys.length === 1 ? '' : 's'}?`,
+        message:
+          `Merge into active ${getGameTitle(activeGame)} save and reload runtime?\n` +
+          `Keys: ${keySummary}\n` +
+          `An automatic rolling backup will be captured before applying.${skippedNote}`,
+        confirmLabel: 'Import & Reload',
+        cancelLabel: 'Cancel',
+        variant: 'primary',
+      });
+      if (!approved || this.destroyed || this.busy) {
+        return;
+      }
+    }
+
+    this.setBusy(true);
+    try {
+      this.hideConfirmBars();
+      this.deps.profileManager.applyBundleToActiveProfile(
+        activeGame,
+        merged.bundle,
+        'Before .sol Import',
+      );
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onGameReloadRequired();
+      const skippedSuffix =
+        merged.skippedFiles.length > 0 ? ` (${merged.skippedFiles.length} skipped)` : '';
+      this.deps.onToast(
+        `Imported ${merged.importedKeys.length} ${getGameTitle(activeGame)} .sol key${merged.importedKeys.length === 1 ? '' : 's'}${skippedSuffix} and reloaded.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to apply imported .sol files';
+      this.deps.onToast(`Import .sol failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
 
   private readonly handleResetRequestClick = (): void => {
     if (this.destroyed || this.busy) {

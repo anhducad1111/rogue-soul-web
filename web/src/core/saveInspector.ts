@@ -60,6 +60,16 @@ export interface GameSettingsSummary {
   music: boolean;
 }
 
+export interface Rs2ZoneProgressDetail {
+  readonly zoneNumber: number;
+  readonly unlocked: boolean;
+  readonly completed: boolean;
+  readonly perfect: boolean;
+  readonly prisoners: number;
+  readonly missionsDone: number;
+  readonly missionFlags: readonly [boolean, boolean, boolean];
+}
+
 export interface RogueSoul2SaveSummary {
   hasSaveData: boolean;
   storagePrefix: string;
@@ -71,6 +81,7 @@ export interface RogueSoul2SaveSummary {
   overallProgressPercent: number;
   zonesCompleted: number;
   zonesPerfect: number;
+  zoneDetails: readonly Rs2ZoneProgressDetail[];
   prisonersFreed: number;
   missionsCompleted: number;
   challengeStars: number;
@@ -376,17 +387,43 @@ export function inspectRuffleSaves(
 
   // Zones (matching ZonesStats.lastZoneComplete, getNbPerfect, getNbComplete)
   let zonesCompleted = 0;
+  let zonesPerfect = 0;
+  const zoneDetails: Rs2ZoneProgressDetail[] = [];
   for (let z = 1; z <= 10; z += 1) {
-    if (asNumber(getIndexed(zone?.zoneStatus, z), 0) >= 3) {
+    const status = asNumber(getIndexed(zone?.zoneStatus, z), 0);
+    const unlocked = status >= 2;
+    const completed = status >= 3;
+    const perfect = asBoolean(getIndexed(zone?.zonePerfect, z), false);
+    if (completed) {
       zonesCompleted = z;
     }
-  }
-
-  let zonesPerfect = 0;
-  for (let z = 1; z <= 10; z += 1) {
-    if (asBoolean(getIndexed(zone?.zonePerfect, z), false)) {
+    if (perfect) {
       zonesPerfect += 1;
     }
+
+    const prisonerRow = getIndexed(zone?.zonePrisoners, z);
+    let prisoners = 0;
+    for (let slot = 0; slot < 3; slot += 1) {
+      if (asBoolean(getIndexed(prisonerRow, slot), false)) {
+        prisoners += 1;
+      }
+    }
+
+    const missionRow = getIndexed(zone?.zoneMissions, z);
+    const m0 = asBoolean(getIndexed(missionRow, 0), false);
+    const m1 = asBoolean(getIndexed(missionRow, 1), false);
+    const m2 = asBoolean(getIndexed(missionRow, 2), false);
+    const missionsDone = (m0 ? 1 : 0) + (m1 ? 1 : 0) + (m2 ? 1 : 0);
+
+    zoneDetails.push({
+      zoneNumber: z,
+      unlocked,
+      completed,
+      perfect,
+      prisoners,
+      missionsDone,
+      missionFlags: [m0, m1, m2],
+    });
   }
 
   const prisonersFreed = countZoneTriplets(zone?.zonePrisoners);
@@ -494,6 +531,7 @@ export function inspectRuffleSaves(
     overallProgressPercent: progress.percent,
     zonesCompleted,
     zonesPerfect,
+    zoneDetails,
     prisonersFreed,
     missionsCompleted,
     challengeStars,
