@@ -216,6 +216,151 @@ button {
   height: 100%;
   display: block;
   background: var(--bg-stage);
+  transition: filter var(--transition-med);
+}
+
+.ruffle-mount[data-visual-filter='off'] {
+  filter: none;
+}
+
+.ruffle-mount[data-visual-filter='torchlight'] {
+  filter: sepia(0.16) saturate(1.22) contrast(1.06) brightness(1.02);
+}
+
+.ruffle-mount[data-visual-filter='retro'] {
+  filter: contrast(1.14) saturate(1.12) brightness(1.03);
+}
+
+.ruffle-mount[data-visual-filter='night'] {
+  filter: brightness(0.9) contrast(1.12) saturate(0.84) hue-rotate(-14deg);
+}
+
+/* Atmospheric Vignette Overlay (strictly pointer-events: none, zero stage distortion) */
+.stage-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity var(--transition-med);
+}
+
+.stage-vignette[data-visual-filter='torchlight'] {
+  opacity: 1;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 52%,
+    rgba(64, 22, 6, 0.28) 82%,
+    rgba(16, 5, 2, 0.56) 100%
+  );
+}
+
+.stage-vignette[data-visual-filter='retro'] {
+  opacity: 1;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(
+      ellipse at center,
+      transparent 58%,
+      rgba(4, 6, 12, 0.42) 100%
+    );
+}
+
+.stage-vignette[data-visual-filter='night'] {
+  opacity: 1;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(56, 189, 248, 0.03) 0%,
+    transparent 50%,
+    rgba(8, 15, 34, 0.48) 86%,
+    rgba(4, 7, 18, 0.72) 100%
+  );
+}
+
+/* Ambient Medieval Embers Canvas Layer */
+.ambient-vfx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Smooth GPU Opacity Transition Curtain for RS1 <-> RS2 & Reloads */
+.stage-transition-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at center,
+    rgba(36, 14, 18, 0.96) 0%,
+    rgba(11, 13, 18, 0.99) 62%,
+    rgba(5, 6, 9, 1) 100%
+  );
+  transition: opacity 200ms var(--ease-standard);
+  will-change: opacity;
+}
+
+.stage-transition-curtain.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.stage-transition-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.stage-transition-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(226, 179, 104, 0.45);
+  background: rgba(220, 38, 38, 0.16);
+  color: var(--accent-gold-bright);
+  box-shadow: 0 0 28px rgba(220, 38, 38, 0.28);
+}
+
+.stage-transition-crest svg {
+  width: 22px;
+  height: 22px;
+}
+
+.stage-transition-label {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-gold-bright);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.8);
+}
+
+.stage-transition-rule {
+  width: 112px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent-crimson), var(--accent-gold), transparent);
 }
 
 .stage-frame ruffle-player,
@@ -691,6 +836,76 @@ button {
 .mode-btn.is-active,
 .mode-btn[aria-pressed='true'] {
   background: var(--accent-gold-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-gold-bright);
+}
+
+.filter-preset-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+}
+
+.filter-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.filter-pill-btn:hover {
+  color: var(--text-primary);
+  background: rgba(27, 33, 48, 0.72);
+}
+
+.filter-pill-btn.is-active,
+.filter-pill-btn[aria-pressed='true'] {
+  background: linear-gradient(180deg, rgba(220, 38, 38, 0.24) 0%, rgba(185, 28, 28, 0.2) 100%);
+  border-color: var(--border-strong);
+  color: var(--accent-gold-bright);
+}
+
+.atmosphere-toggle-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.atmosphere-toggle-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.atmosphere-toggle-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.atmosphere-toggle-btn {
+  min-width: 74px;
+  justify-content: center;
+}
+
+.atmosphere-toggle-btn.is-active {
+  background: linear-gradient(180deg, rgba(226, 179, 104, 0.22) 0%, rgba(220, 38, 38, 0.16) 100%);
   border-color: var(--border-strong);
   color: var(--accent-gold-bright);
 }
@@ -2538,6 +2753,12 @@ kbd {
   }
 }
 
+@media (max-width: 420px) {
+  .filter-preset-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2942,6 +3163,21 @@ kbd {
     rgba(27, 33, 48, 0.88) 58%,
     rgba(226, 179, 104, 0.1) 100%
   );
+}
+
+.jukebox-visualizer {
+  display: block;
+  width: 100%;
+  height: 46px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(226, 179, 104, 0.18);
+  background: linear-gradient(180deg, rgba(8, 10, 15, 0.88) 0%, rgba(16, 19, 28, 0.92) 100%);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
+  transition: border-color var(--transition-fast);
+}
+
+.jukebox-visualizer.is-active {
+  border-color: rgba(226, 179, 104, 0.42);
 }
 
 .jukebox-controls {

@@ -12,6 +12,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import type { VisualFilterPreset } from '../core/profileManager';
 import type { GameId } from '../core/solCodec';
 import {
   TRAINER_STANDARD_VIEW_WIDTH,
@@ -35,6 +36,8 @@ export interface AppShellCallbacks {
   onHubOpenChange: (open: boolean) => void;
   onHubTabChange: (tab: HubTabId) => void;
   onStageClick: () => void;
+  onVisualFilterChange?: (preset: VisualFilterPreset) => void;
+  onAmbientVfxChange?: (enabled: boolean) => void;
 }
 
 interface QualityOption {
@@ -47,12 +50,25 @@ interface HubTabDef {
   readonly label: string;
 }
 
+interface VisualFilterOption {
+  readonly id: VisualFilterPreset;
+  readonly label: string;
+  readonly description: string;
+}
+
 interface SvgShapeSpec {
   readonly tag: 'path' | 'polygon' | 'rect' | 'line' | 'polyline';
   readonly attrs: Readonly<Record<string, string>>;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const VISUAL_FILTER_OPTIONS: readonly VisualFilterOption[] = [
+  { id: 'off', label: 'Off', description: 'Original untouched Flash rendering' },
+  { id: 'torchlight', label: 'Torchlight', description: 'Warm amber torchlight glow & vignette' },
+  { id: 'retro', label: 'Crisp Retro', description: 'High-contrast arcade grade & bezel' },
+  { id: 'night', label: 'Night', description: 'Moonlit indigo stealth atmosphere' },
+];
 
 const QUALITY_OPTIONS: readonly QualityOption[] = [
   { value: 'low', label: 'Low' },
@@ -100,6 +116,22 @@ const SHAPES_TOUCH: readonly SvgShapeSpec[] = [
 const SHAPES_RELOAD: readonly SvgShapeSpec[] = [
   { tag: 'polyline', attrs: { points: '23 4 23 10 17 10' } },
   { tag: 'path', attrs: { d: 'M20.49 15a9 9 0 1 1-2.12-9.36L23 10' } },
+];
+
+const SHAPES_EMBER: readonly SvgShapeSpec[] = [
+  {
+    tag: 'path',
+    attrs: {
+      d: 'M12 2c.8 3.6-2 5.7-2 9a4 4 0 0 0 8 0c0-2.6-1.5-4.7-3.4-6.4-.2 1.8-1.2 2.9-2.6 3.4.3-2 .7-3.9 0-6Z',
+    },
+  },
+  { tag: 'path', attrs: { d: 'M8.5 14.5A5.5 5.5 0 1 0 17.5 14' } },
+];
+
+const SHAPES_CURTAIN_CREST: readonly SvgShapeSpec[] = [
+  { tag: 'polygon', attrs: { points: '12 2 20 7 20 15 12 22 4 15 4 7 12 2' } },
+  { tag: 'line', attrs: { x1: '12', y1: '6', x2: '12', y2: '17' } },
+  { tag: 'polyline', attrs: { points: '9 13 12 10 15 13' } },
 ];
 
 function createEl<K extends keyof HTMLElementTagNameMap>(
@@ -156,7 +188,10 @@ export class AppShell {
   private readonly stageViewportEl: HTMLElement;
   private readonly stageFrameEl: HTMLDivElement;
   private readonly ruffleMountEl: HTMLDivElement;
+  private readonly stageVignetteEl: HTMLDivElement;
   private readonly stageOverlayEl: HTMLDivElement;
+  private readonly transitionCurtainEl: HTMLDivElement;
+  private readonly transitionLabelEl: HTMLDivElement;
   private readonly toastContainerEl: HTMLDivElement;
 
   // Floating Menu FAB
@@ -180,6 +215,9 @@ export class AppShell {
   private readonly widescreenBtn: HTMLButtonElement;
   private readonly classicBtn: HTMLButtonElement;
   private readonly viewportResBadgeEl: HTMLSpanElement;
+  private readonly visualFilterBtns = new Map<VisualFilterPreset, HTMLButtonElement>();
+  private readonly ambientVfxToggleBtn: HTMLButtonElement;
+  private readonly ambientVfxStateEl: HTMLSpanElement;
   private readonly muteBtn: HTMLButtonElement;
   private readonly volumeSlider: HTMLInputElement;
   private readonly volumeReadout: HTMLSpanElement;
@@ -189,6 +227,7 @@ export class AppShell {
   private readonly reloadBtn: HTMLButtonElement;
 
   // Attached slot contents
+  private ambientVfxEl: HTMLElement | null = null;
   private touchOverlayEl: HTMLElement | null = null;
   private trainerPanelEl: HTMLElement | null = null;
   private profilesPanelEl: HTMLElement | null = null;
@@ -196,9 +235,14 @@ export class AppShell {
   private codexPanelEl: HTMLElement | null = null;
 
   private readonly toastTimers = new Map<HTMLElement, number>();
+  private readonly transitionTimers = new Set<number>();
   private hubOpen = false;
   private activeHubTab: HubTabId = 'play';
   private activeGame: GameId = 'rs2';
+  private visualFilter: VisualFilterPreset = 'off';
+  private ambientVfxEnabled = true;
+  private transitionToken = 0;
+  private destroyed = false;
 
   private readonly handleFullscreenChange = (): void => {
     const isFs = document.fullscreenElement !== null;
@@ -220,14 +264,33 @@ export class AppShell {
 
     this.ruffleMountEl = createEl('div', 'ruffle-mount');
     this.ruffleMountEl.id = 'ruffle-mount';
+    this.ruffleMountEl.dataset.visualFilter = this.visualFilter;
+
+    this.stageVignetteEl = createEl('div', 'stage-vignette');
+    this.stageVignetteEl.dataset.testid = 'stage-vignette';
+    this.stageVignetteEl.dataset.visualFilter = this.visualFilter;
+    this.stageVignetteEl.setAttribute('aria-hidden', 'true');
 
     this.stageOverlayEl = createEl('div', 'stage-overlay');
     this.stageOverlayEl.dataset.testid = 'stage-overlay';
     this.stageOverlayEl.setAttribute('role', 'status');
     this.stageOverlayEl.setAttribute('aria-live', 'polite');
 
-    this.stageFrameEl.append(this.ruffleMountEl, this.stageOverlayEl);
-    this.stageViewportEl.appendChild(this.stageFrameEl);
+    this.transitionCurtainEl = createEl('div', 'stage-transition-curtain');
+    this.transitionCurtainEl.dataset.testid = 'stage-transition-curtain';
+    this.transitionCurtainEl.setAttribute('aria-hidden', 'true');
+    this.transitionCurtainEl.hidden = true;
+
+    const curtainInner = createEl('div', 'stage-transition-inner');
+    const curtainCrest = createEl('div', 'stage-transition-crest');
+    curtainCrest.appendChild(createSvgIcon(SHAPES_CURTAIN_CREST));
+    this.transitionLabelEl = createEl('div', 'stage-transition-label');
+    const curtainRule = createEl('div', 'stage-transition-rule');
+    curtainInner.append(curtainCrest, this.transitionLabelEl, curtainRule);
+    this.transitionCurtainEl.appendChild(curtainInner);
+
+    this.stageFrameEl.append(this.ruffleMountEl, this.stageVignetteEl, this.stageOverlayEl);
+    this.stageViewportEl.append(this.stageFrameEl, this.transitionCurtainEl);
 
     // 2. Floating Corner Menu FAB
     this.menuFabEl = createEl('button', 'menu-fab');
@@ -388,6 +451,49 @@ export class AppShell {
 
     viewportSection.append(viewportRow, viewportNote);
 
+    // Play Panel -> Visual Atmosphere Section
+    const atmosphereSection = createEl('section', 'play-section');
+    atmosphereSection.appendChild(createEl('h3', 'section-heading', 'Visual Atmosphere'));
+
+    const filterGroup = createEl('div', 'filter-preset-group');
+    filterGroup.setAttribute('role', 'group');
+    filterGroup.setAttribute('aria-label', 'Visual filter preset');
+
+    for (const option of VISUAL_FILTER_OPTIONS) {
+      const btn = createEl('button', 'filter-pill-btn', option.label);
+      btn.type = 'button';
+      btn.dataset.testid = `filter-${option.id}`;
+      btn.title = option.description;
+      const isSelected = option.id === this.visualFilter;
+      btn.classList.toggle('is-active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.addEventListener('click', () => {
+        btn.blur();
+        this.setVisualFilter(option.id);
+        this.callbacks.onVisualFilterChange?.(option.id);
+      });
+      this.visualFilterBtns.set(option.id, btn);
+      filterGroup.appendChild(btn);
+    }
+
+    const ambientRow = createEl('div', 'play-control-row');
+    const ambientMeta = createEl('div', 'atmosphere-toggle-meta');
+    ambientMeta.append(
+      createEl('span', 'atmosphere-toggle-title', 'Ambient Embers'),
+      createEl('span', 'atmosphere-toggle-sub', 'Edge-framed medieval torch motes'),
+    );
+
+    this.ambientVfxToggleBtn = createEl('button', 'cmd-btn atmosphere-toggle-btn is-active');
+    this.ambientVfxToggleBtn.type = 'button';
+    this.ambientVfxToggleBtn.dataset.testid = 'toggle-ambient-vfx';
+    this.ambientVfxToggleBtn.title = 'Toggle ambient medieval ember particles';
+    this.ambientVfxToggleBtn.setAttribute('aria-pressed', 'true');
+    this.ambientVfxStateEl = createEl('span', undefined, 'On');
+    this.ambientVfxToggleBtn.append(createSvgIcon(SHAPES_EMBER), this.ambientVfxStateEl);
+
+    ambientRow.append(ambientMeta, this.ambientVfxToggleBtn);
+    atmosphereSection.append(filterGroup, ambientRow);
+
     // Play Panel -> Audio Section
     const audioSection = createEl('section', 'play-section');
     audioSection.appendChild(createEl('h3', 'section-heading', 'Audio'));
@@ -475,7 +581,7 @@ export class AppShell {
     actionsGrid.append(this.fullscreenBtn, this.touchBtn, this.reloadBtn);
     displaySection.append(qualityRow, actionsGrid);
 
-    playPanel.append(viewportSection, audioSection, displaySection);
+    playPanel.append(viewportSection, atmosphereSection, audioSection, displaySection);
 
     // Mountable slot panels for Trainer, Profiles, Controls, Codex
     const trainerPanelSlot = createEl('div', 'hub-panel');
@@ -667,6 +773,81 @@ export class AppShell {
     this.qualitySelect.value = quality;
   }
 
+  public setVisualFilter(preset: VisualFilterPreset): void {
+    this.visualFilter = preset;
+    this.ruffleMountEl.dataset.visualFilter = preset;
+    this.stageVignetteEl.dataset.visualFilter = preset;
+
+    for (const [id, btn] of this.visualFilterBtns.entries()) {
+      const active = id === preset;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  public setAmbientVfxDisplay(enabled: boolean): void {
+    this.ambientVfxEnabled = enabled;
+    this.ambientVfxToggleBtn.classList.toggle('is-active', enabled);
+    this.ambientVfxToggleBtn.setAttribute('aria-pressed', String(enabled));
+    this.ambientVfxStateEl.textContent = enabled ? 'On' : 'Off';
+  }
+
+  public attachAmbientVfx(canvas: HTMLElement): void {
+    if (this.ambientVfxEl && this.ambientVfxEl !== canvas) {
+      this.ambientVfxEl.remove();
+    }
+    this.ambientVfxEl = canvas;
+    this.stageViewportEl.insertBefore(canvas, this.transitionCurtainEl);
+  }
+
+  public async playTransitionCurtain(
+    label: string,
+    work: () => Promise<void>,
+  ): Promise<void> {
+    if (this.destroyed) {
+      await work();
+      return;
+    }
+
+    const token = ++this.transitionToken;
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    this.transitionLabelEl.textContent = label;
+    this.transitionCurtainEl.hidden = false;
+    this.transitionCurtainEl.setAttribute('aria-hidden', 'false');
+
+    if (reducedMotion) {
+      this.transitionCurtainEl.classList.add('is-visible');
+    } else {
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          if (!this.destroyed && token === this.transitionToken) {
+            this.transitionCurtainEl.classList.add('is-visible');
+          }
+          resolve();
+        });
+      });
+      await this.sleepTransition(180);
+    }
+
+    try {
+      await work();
+    } finally {
+      if (!this.destroyed && token === this.transitionToken) {
+        this.transitionCurtainEl.classList.remove('is-visible');
+        if (!reducedMotion) {
+          await this.sleepTransition(220);
+        }
+        if (!this.destroyed && token === this.transitionToken) {
+          this.transitionCurtainEl.hidden = true;
+          this.transitionCurtainEl.setAttribute('aria-hidden', 'true');
+        }
+      }
+    }
+  }
+
   public setTouchButtonActive(active: boolean): void {
     this.touchBtn.classList.toggle('is-active', active);
     this.touchBtn.setAttribute('aria-pressed', String(active));
@@ -796,12 +977,22 @@ export class AppShell {
   }
 
   public destroy(): void {
+    this.destroyed = true;
+    this.transitionToken += 1;
     document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
 
     for (const timerId of this.toastTimers.values()) {
       window.clearTimeout(timerId);
     }
     this.toastTimers.clear();
+
+    for (const timerId of this.transitionTimers) {
+      window.clearTimeout(timerId);
+    }
+    this.transitionTimers.clear();
+
+    this.ambientVfxEl?.remove();
+    this.ambientVfxEl = null;
 
     this.touchOverlayEl?.remove();
     this.touchOverlayEl = null;
@@ -860,6 +1051,13 @@ export class AppShell {
       this.callbacks.onWidescreenChange(false);
     });
 
+    this.ambientVfxToggleBtn.addEventListener('click', () => {
+      this.ambientVfxToggleBtn.blur();
+      const next = !this.ambientVfxEnabled;
+      this.setAmbientVfxDisplay(next);
+      this.callbacks.onAmbientVfxChange?.(next);
+    });
+
     this.muteBtn.addEventListener('click', () => {
       this.muteBtn.blur();
       this.callbacks.onMuteToggle();
@@ -902,6 +1100,13 @@ export class AppShell {
       if (target && !this.stageOverlayEl.hidden && this.stageOverlayEl.contains(target)) {
         return;
       }
+      if (
+        target &&
+        !this.transitionCurtainEl.hidden &&
+        this.transitionCurtainEl.contains(target)
+      ) {
+        return;
+      }
       if (target && this.touchOverlayEl && this.touchOverlayEl.contains(target)) {
         return;
       }
@@ -909,6 +1114,19 @@ export class AppShell {
     });
 
     document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+  }
+
+  private sleepTransition(ms: number): Promise<void> {
+    if (ms <= 0 || this.destroyed) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const id = window.setTimeout(() => {
+        this.transitionTimers.delete(id);
+        resolve();
+      }, ms);
+      this.transitionTimers.add(id);
+    });
   }
 
   private evictToast(toast: Element | null): void {

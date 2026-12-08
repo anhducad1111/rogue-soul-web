@@ -33,6 +33,15 @@ export const VALID_PROFILE_AVATARS: readonly ProfileAvatar[] = [
   'gold',
 ] as const;
 
+export type VisualFilterPreset = 'off' | 'torchlight' | 'retro' | 'night';
+
+export const VALID_VISUAL_FILTERS: readonly VisualFilterPreset[] = [
+  'off',
+  'torchlight',
+  'retro',
+  'night',
+] as const;
+
 export interface ProfilePaths {
   rs1SwfPath: string;
   rs1Prefix: string;
@@ -44,6 +53,8 @@ export interface ProfilePreferences {
   lastGame: GameId;
   widescreen: boolean;
   keybindsJson: string | null;
+  visualFilter: VisualFilterPreset;
+  ambientVfx: boolean;
 }
 
 export interface PlayerProfileRecord {
@@ -104,11 +115,22 @@ function isValidGameId(value: unknown): value is GameId {
   return value === 'rs1' || value === 'rs2';
 }
 
+function isValidVisualFilter(value: unknown): value is VisualFilterPreset {
+  return (
+    value === 'off' ||
+    value === 'torchlight' ||
+    value === 'retro' ||
+    value === 'night'
+  );
+}
+
 function createDefaultPreferences(keybindsJson: string | null = null): ProfilePreferences {
   return {
     lastGame: 'rs2',
     widescreen: true,
     keybindsJson,
+    visualFilter: 'off',
+    ambientVfx: true,
   };
 }
 
@@ -121,6 +143,8 @@ function sanitizePreferences(raw: unknown): ProfilePreferences {
     lastGame: isValidGameId(rec.lastGame) ? rec.lastGame : 'rs2',
     widescreen: typeof rec.widescreen === 'boolean' ? rec.widescreen : true,
     keybindsJson: typeof rec.keybindsJson === 'string' ? rec.keybindsJson : null,
+    visualFilter: isValidVisualFilter(rec.visualFilter) ? rec.visualFilter : 'off',
+    ambientVfx: typeof rec.ambientVfx === 'boolean' ? rec.ambientVfx : true,
   };
 }
 
@@ -772,6 +796,12 @@ export class PlayerProfileManager {
     }
     if (patch.keybindsJson === null || typeof patch.keybindsJson === 'string') {
       active.preferences.keybindsJson = patch.keybindsJson;
+    }
+    if (patch.visualFilter !== undefined && isValidVisualFilter(patch.visualFilter)) {
+      active.preferences.visualFilter = patch.visualFilter;
+    }
+    if (typeof patch.ambientVfx === 'boolean') {
+      active.preferences.ambientVfx = patch.ambientVfx;
     }
 
     active.updatedAt = new Date().toISOString();

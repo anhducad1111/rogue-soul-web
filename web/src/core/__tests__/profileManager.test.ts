@@ -10,8 +10,10 @@ import {
   PlayerProfileManager,
   PROFILES_STORAGE_KEY,
   VALID_PROFILE_AVATARS,
+  VALID_VISUAL_FILTERS,
   type ProfileAvatar,
   type ProfileExportEnvelope,
+  type VisualFilterPreset,
 } from '../profileManager';
 import { inspectRs1Saves } from '../rs1SaveInspector';
 import { applySavePatchToBundle, buildPresetSaveBundle } from '../saveBuilder';
@@ -122,7 +124,10 @@ describe('PlayerProfileManager bootstrap & legacy migration', () => {
       lastGame: 'rs2',
       widescreen: true,
       keybindsJson: null,
+      visualFilter: 'off',
+      ambientVfx: true,
     });
+    expect(VALID_VISUAL_FILTERS).toEqual(['off', 'torchlight', 'retro', 'night']);
     expect(emptyMgr.getActiveProfileId()).toBe(active.id);
 
     // Pre-existing live RS1 + RS2 saves + keybinds get snapshotted automatically on first boot
@@ -321,12 +326,20 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       lastGame: 'rs1',
       widescreen: true,
       keybindsJson: null,
+      visualFilter: 'off',
+      ambientVfx: true,
     });
-    mgr.updateActivePreferences({ keybindsJson: '{"preset":"wasd"}' });
+    mgr.updateActivePreferences({
+      keybindsJson: '{"preset":"wasd"}',
+      visualFilter: 'torchlight',
+      ambientVfx: false,
+    });
     expect(mgr.getActiveProfile().preferences).toEqual({
       lastGame: 'rs1',
       widescreen: true,
       keybindsJson: '{"preset":"wasd"}',
+      visualFilter: 'torchlight',
+      ambientVfx: false,
     });
 
     // Apply both games, clear only RS1 -> RS2 stays intact
@@ -387,7 +400,13 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     const idA = mgrA.getActiveProfileId();
 
     mgrA.renameProfile(idA, 'Duke Export', 'gold');
-    mgrA.updateActivePreferences({ lastGame: 'rs1', widescreen: true, keybindsJson: '{"v":1}' });
+    mgrA.updateActivePreferences({
+      lastGame: 'rs1',
+      widescreen: true,
+      keybindsJson: '{"v":1}',
+      visualFilter: 'retro',
+      ambientVfx: false,
+    });
     mgrA.applyBundleToActiveProfile('rs1', makeRs1Bundle({ bestScore: 12_500 }));
     mgrA.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('allSkills'));
 
@@ -421,6 +440,8 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       lastGame: 'rs1',
       widescreen: true,
       keybindsJson: '{"v":1}',
+      visualFilter: 'retro',
+      ambientVfx: false,
     });
 
     // Importing a minimal envelope without avatar, id, or timestamps fills clean defaults
@@ -613,5 +634,79 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       }),
     ).toThrow(/game mismatch/);
     expect(mgr.listProfiles()).toHaveLength(countBefore);
+  });
+
+  it('persists visualFilter & ambientVfx per profile and sanitizes legacy/invalid visual preferences', () => {
+    const storage = new MemoryStorage();
+    // Simulate a legacy v2 stored profile that predates visualFilter & ambientVfx fields
+    storage.setItem(
+      PROFILES_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 2,
+        activeProfileId: 'legacy-hero',
+        profiles: [
+          {
+            id: 'legacy-hero',
+            name: 'Legacy Hero',
+            avatar: 'rogue',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            rs1Bundle: null,
+            rs2Bundle: null,
+            preferences: {
+              lastGame: 'rs1',
+              widescreen: false,
+              keybindsJson: null,
+            },
+          },
+          {
+            id: 'invalid-prefs-hero',
+            name: 'Invalid Visuals',
+            avatar: 'knight',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            rs1Bundle: null,
+            rs2Bundle: null,
+            preferences: {
+              lastGame: 'rs2',
+              widescreen: true,
+              keybindsJson: null,
+              visualFilter: 'sepia-invalid',
+              ambientVfx: 'yes',
+            },
+          },
+        ],
+      }),
+    );
+
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    expect(mgr.getActiveProfile().preferences).toEqual({
+      lastGame: 'rs1',
+      widescreen: false,
+      keybindsJson: null,
+      visualFilter: 'off',
+      ambientVfx: true,
+    });
+
+    const invalidHeroSummary = mgr.listProfiles().find((p) => p.id === 'invalid-prefs-hero')!;
+    expect(invalidHeroSummary.preferences.visualFilter).toBe('off');
+    expect(invalidHeroSummary.preferences.ambientVfx).toBe(true);
+
+    // Cycle through all valid presets and verify invalid patches are ignored
+    for (const preset of VALID_VISUAL_FILTERS) {
+      mgr.updateActivePreferences({ visualFilter: preset });
+      expect(mgr.getActiveProfile().preferences.visualFilter).toBe(preset);
+    }
+    mgr.updateActivePreferences({
+      visualFilter: 'crt-bogus' as VisualFilterPreset,
+      ambientVfx: false,
+    });
+    expect(mgr.getActiveProfile().preferences.visualFilter).toBe('night');
+    expect(mgr.getActiveProfile().preferences.ambientVfx).toBe(false);
+
+    // Re-instantiating manager reloads persisted visual preferences cleanly
+    const reloadedMgr = new PlayerProfileManager(storage, PATHS);
+    expect(reloadedMgr.getActiveProfile().preferences.visualFilter).toBe('night');
+    expect(reloadedMgr.getActiveProfile().preferences.ambientVfx).toBe(false);
   });
 });

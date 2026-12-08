@@ -28,6 +28,7 @@ import {
 import {
   PlayerProfileManager,
   type PlayerProfileRecord,
+  type VisualFilterPreset,
 } from './core/profileManager';
 import { buildPresetSaveBundle } from './core/saveBuilder';
 import {
@@ -51,6 +52,7 @@ import {
   RogueSoulRuntime,
   type RuffleQuality,
 } from './runtime/rufflePlayer';
+import { AmbientVfxLayer } from './ui/ambientVfx';
 import { AppShell, type HubTabId, type ToastVariant } from './ui/appShell';
 import { CodexDrawer } from './ui/codexDrawer';
 import { ControlsModal } from './ui/controlsModal';
@@ -88,6 +90,13 @@ interface TargetKeySpec {
 const RS1_ACTION_OVERRIDES: Readonly<Partial<Record<GameAction, TargetKeySpec>>> = {
   slide: { flashKeyCode: 70, flashCode: 'KeyF', flashKey: 'f' },
   projectile: { flashKeyCode: 71, flashCode: 'KeyG', flashKey: 'g' },
+};
+
+const VISUAL_FILTER_LABELS: Readonly<Record<VisualFilterPreset, string>> = {
+  off: 'Original',
+  torchlight: 'Torchlight',
+  retro: 'Crisp Retro',
+  night: 'Night',
 };
 
 const EMPTY_STORAGE: StorageLike = {
@@ -195,6 +204,8 @@ function bootstrap(): void {
   const initialProfile = profileManager.getActiveProfile();
   let activeGame: GameId = initialProfile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
   let widescreenEnabled: boolean = resolveProfileWidescreen(initialProfile);
+  let visualFilter: VisualFilterPreset = initialProfile.preferences.visualFilter;
+  let ambientVfxEnabled: boolean = initialProfile.preferences.ambientVfx;
   let trainerState: TrainerState = createDefaultTrainerState(activeGame, widescreenEnabled);
 
   const remapper = new KeyRemapper('arrows');
@@ -223,6 +234,7 @@ function bootstrap(): void {
   // Runtime & UI component references
   let runtime!: RogueSoulRuntime;
   let appShell!: AppShell;
+  let ambientVfx!: AmbientVfxLayer;
   let trainerPanel!: TrainerPanel;
   let profilesPanel!: ProfilesPanel;
   let controlsModal!: ControlsModal;
@@ -581,13 +593,19 @@ function bootstrap(): void {
     widescreenEnabled = resolveProfileWidescreen(currentProfile);
 
     appShell.setActiveGameDisplay(targetGame);
+    ambientVfx.setTheme(targetGame);
     applyTrainerState(createDefaultTrainerState(targetGame, widescreenEnabled));
     profilesPanel.refresh();
 
     const title = getGameTitle(targetGame);
-    appShell.setLoading(true, `Loading ${title}...`);
     try {
-      await runtime.switchSwf(SWF_URLS[targetGame]);
+      await appShell.playTransitionCurtain(title, async () => {
+        if (generation !== loadGeneration) {
+          return;
+        }
+        appShell.setLoading(false);
+        await runtime.switchSwf(SWF_URLS[targetGame]);
+      });
       if (generation !== loadGeneration) {
         return;
       }
@@ -730,6 +748,30 @@ function bootstrap(): void {
         );
       }
     },
+    onVisualFilterChange: (preset: VisualFilterPreset) => {
+      visualFilter = preset;
+      try {
+        profileManager.updateActivePreferences({ visualFilter: preset });
+      } catch {
+        // Ignore storage persistence errors.
+      }
+      appShell.setVisualFilter(preset);
+      appShell.showToast(`Visual filter: ${VISUAL_FILTER_LABELS[preset]}`, 'info');
+    },
+    onAmbientVfxChange: (enabled: boolean) => {
+      ambientVfxEnabled = enabled;
+      try {
+        profileManager.updateActivePreferences({ ambientVfx: enabled });
+      } catch {
+        // Ignore storage persistence errors.
+      }
+      ambientVfx.setEnabled(enabled);
+      appShell.setAmbientVfxDisplay(enabled);
+      appShell.showToast(
+        enabled ? 'Ambient embers enabled' : 'Ambient embers disabled',
+        'info',
+      );
+    },
     onToggleFullscreen: () => {
       void runtime.toggleFullscreen(appShell.getFullscreenTarget());
     },
@@ -789,6 +831,12 @@ function bootstrap(): void {
 
       widescreenEnabled = resolveProfileWidescreen(profile);
       appShell.setWidescreenDisplay(widescreenEnabled);
+
+      visualFilter = profile.preferences.visualFilter;
+      ambientVfxEnabled = profile.preferences.ambientVfx;
+      appShell.setVisualFilter(visualFilter);
+      appShell.setAmbientVfxDisplay(ambientVfxEnabled);
+      ambientVfx.setEnabled(ambientVfxEnabled);
 
       const targetGame: GameId = profile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
       if (targetGame !== activeGame) {
@@ -867,6 +915,12 @@ function bootstrap(): void {
     },
   });
 
+  ambientVfx = new AmbientVfxLayer({
+    enabled: ambientVfxEnabled,
+    theme: activeGame,
+  });
+
+  appShell.attachAmbientVfx(ambientVfx.getElement());
   appShell.attachTouchOverlay(touchOverlay.getElement());
   appShell.attachTrainerPanel(trainerPanel.getElement());
   appShell.attachProfilesPanel(profilesPanel.getElement());
@@ -900,6 +954,8 @@ function bootstrap(): void {
   appShell.setActiveGameDisplay(activeGame);
   appShell.setActiveProfileDisplay(initialProfile.name);
   appShell.setWidescreenDisplay(widescreenEnabled);
+  appShell.setVisualFilter(visualFilter);
+  appShell.setAmbientVfxDisplay(ambientVfxEnabled);
   appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
   appShell.setQualityDisplay(runtime.getQuality());
   applyTrainerState(trainerState);
@@ -1084,6 +1140,11 @@ function bootstrap(): void {
   const handleStorageEvent = (): void => {
     const latestProfile = profileManager.getActiveProfile();
     appShell.setActiveProfileDisplay(latestProfile.name);
+    visualFilter = latestProfile.preferences.visualFilter;
+    ambientVfxEnabled = latestProfile.preferences.ambientVfx;
+    appShell.setVisualFilter(visualFilter);
+    appShell.setAmbientVfxDisplay(ambientVfxEnabled);
+    ambientVfx.setEnabled(ambientVfxEnabled);
     profilesPanel.refresh();
     refreshSaveSummary();
   };
@@ -1121,6 +1182,7 @@ function bootstrap(): void {
     window.removeEventListener('beforeunload', handleBeforeUnload);
 
     runtime.destroy();
+    ambientVfx.destroy();
     touchOverlay.destroy();
     trainerPanel.destroy();
     profilesPanel.destroy();

@@ -10,6 +10,7 @@
  */
 
 import ostJson from '../data/ost.json';
+import { AudioVisualizer } from './audioVisualizer';
 
 export type OstTrackGame = 'rs1' | 'rs2';
 export type OstGameFilter = 'all' | 'rs2' | 'rs1';
@@ -167,6 +168,7 @@ export class JukeboxPanel {
   private readonly deps: JukeboxPanelDeps;
   private readonly tracks: readonly OstTrack[];
   private readonly audio: HTMLAudioElement;
+  private readonly visualizer: AudioVisualizer;
   private readonly root: HTMLDivElement;
 
   private readonly statusBadgeEl: HTMLSpanElement;
@@ -220,6 +222,7 @@ export class JukeboxPanel {
     this.audio = document.createElement('audio');
     this.audio.preload = 'metadata';
     this.audio.loop = this.loopEnabled;
+    this.visualizer = new AudioVisualizer(this.audio);
 
     this.root = createEl('div', 'jukebox-panel');
     this.root.dataset.testid = 'jukebox-panel';
@@ -276,7 +279,7 @@ export class JukeboxPanel {
     badgeWrap.append(this.nowGameBadgeEl, this.nowCutBadgeEl, this.nowCounterEl);
 
     nowHeader.append(titleWrap, badgeWrap);
-    nowPlayingCard.append(nowHeader);
+    nowPlayingCard.append(nowHeader, this.visualizer.getElement());
 
     // Transport buttons row
     const transportRow = createEl('div', 'jukebox-controls');
@@ -639,6 +642,7 @@ export class JukeboxPanel {
       // Ignore media teardown errors in headless or simulated DOM environments.
     }
     this.loadedTrackId = null;
+    this.visualizer.destroy();
     this.root.remove();
   }
 
@@ -842,6 +846,7 @@ export class JukeboxPanel {
   private setPlayingState(nextPlaying: boolean): void {
     const changed = this.playing !== nextPlaying;
     this.playing = nextPlaying;
+    this.visualizer.setActive(nextPlaying);
     this.syncPlaybackUi();
     if (changed) {
       this.deps.onPlaybackChange?.(nextPlaying);
@@ -860,6 +865,7 @@ export class JukeboxPanel {
     }
 
     const game = getTrackGame(track);
+    this.visualizer.setTheme(game);
     this.nowTitleEl.textContent = track.title;
     this.nowContextEl.textContent = track.context;
     this.nowGameBadgeEl.hidden = false;
