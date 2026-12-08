@@ -588,13 +588,70 @@
 
 @media (max-width: 560px) {
   .speedrun-overlay {
-    top: max(52px, calc(env(safe-area-inset-top) + 46px));
+    top: max(44px, calc(env(safe-area-inset-top) + 38px));
     left: max(8px, env(safe-area-inset-left));
     max-width: calc(100vw - 16px);
   }
 
-  .speedrun-card {
-    width: min(220px, calc(100vw - 16px));
+  .speedrun-card,
+  .speedrun-card.is-collapsed {
+    width: min(192px, calc(100vw - 16px));
+    padding: 7px 8px;
+  }
+
+  .speedrun-header {
+    gap: 4px;
+  }
+
+  .speedrun-title-group {
+    flex: 1;
+    min-width: 0;
+    gap: 3px;
+    overflow: hidden;
+  }
+
+  .speedrun-title-icon {
+    display: none;
+  }
+
+  .speedrun-game-badge {
+    padding: 1px 4px;
+    font-size: 8.5px;
+    flex-shrink: 0;
+  }
+
+  .speedrun-title {
+    font-size: 8.5px;
+    letter-spacing: 0.02em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .speedrun-status-pill {
+    font-size: 8px;
+    padding: 1px 4px;
+    flex-shrink: 0;
+  }
+
+  .speedrun-header-actions {
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .speedrun-icon-btn {
+    width: 18px;
+    height: 18px;
+    font-size: 12px;
+  }
+
+  .speedrun-clock {
+    font-size: 20px;
+  }
+
+  .speedrun-btn {
+    font-size: 9.5px;
+    padding: 0 4px;
   }
 }
 

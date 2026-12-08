@@ -2470,25 +2470,53 @@ kbd {
       top: max(8px, env(safe-area-inset-top));
       right: max(8px, env(safe-area-inset-right));
       bottom: auto;
-      gap: 6px;
-    }
-
-  .ost-mini-player {
-      max-width: calc(100vw - max(106px, env(safe-area-inset-left) + env(safe-area-inset-right) + 90px));
-    }
-
-  .ost-mini-title {
-      max-width: 84px;
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: flex-end;
+      gap: 5px;
+      max-width: calc(100vw - 16px);
     }
 
   .menu-fab {
+      order: -1;
       padding: 5px 9px;
       gap: 6px;
     }
 
   .trainer-status-pill {
-      max-width: calc(100vw - 140px);
+      order: 0;
+      max-width: 148px;
       overflow: hidden;
+    }
+
+  .trainer-pill-main,
+  .trainer-pill-badges {
+      min-width: 0;
+      overflow: hidden;
+    }
+
+  .ost-mini-player {
+      order: 1;
+      max-width: 160px;
+      padding: 3px 5px 3px 7px;
+      overflow: hidden;
+    }
+
+  .ost-mini-game {
+      display: none;
+    }
+
+  .ost-mini-title {
+      max-width: 58px;
+    }
+
+  .ost-mini-controls {
+      gap: 2px;
+    }
+
+  .ost-mini-btn {
+      width: 20px;
+      height: 20px;
     }
 
   .menu-fab-profile,
@@ -2526,8 +2554,22 @@ kbd {
       top: max(8px, env(safe-area-inset-top));
       left: max(8px, env(safe-area-inset-left));
       transform: none;
-      padding: 3px 7px;
-      gap: 5px;
+      max-width: 144px;
+      overflow: hidden;
+      padding: 3px 6px;
+      gap: 4px;
+    }
+
+  .perf-metrics {
+      gap: 3px;
+    }
+
+  .perf-fps {
+      font-size: 10px;
+    }
+
+  .perf-stat {
+      font-size: 9px;
     }
 
   .perf-stat--max {
@@ -2535,8 +2577,8 @@ kbd {
     }
 
   .perf-sparkline {
-      width: 64px;
-      height: 20px;
+      width: 44px;
+      height: 18px;
     }
 
   .input-overlay {

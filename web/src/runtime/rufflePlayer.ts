@@ -395,7 +395,11 @@ export class RogueSoulRuntime {
     const api = this.player ? this.getPlayerApi(this.player) : null;
 
     if (document.fullscreenElement) {
-      await document.exitFullscreen();
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Ignore browser fullscreen exit rejections (e.g. concurrent transition).
+      }
       this.focus();
       return;
     }

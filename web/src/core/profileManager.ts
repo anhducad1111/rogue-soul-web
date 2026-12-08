@@ -407,10 +407,10 @@ function createBundleReadStorage(
       return keys.length;
     },
     key(index: number): string | null {
-      return keys[index] ?? null;
+      return keys[index];
     },
     getItem(key: string): string | null {
-      return map.get(key) ?? null;
+      return map.get(key) as string | null;
     },
   };
 }
@@ -671,10 +671,6 @@ export class PlayerProfileManager {
       }
     }
 
-    if (candidates.length === 0) {
-      return null;
-    }
-
     const seenIds = new Set<string>();
     const profiles: PlayerProfileRecord[] = [];
     let activeProfileId = '';
@@ -718,7 +714,7 @@ export class PlayerProfileManager {
 
     return {
       schemaVersion: 2,
-      activeProfileId: activeProfileId || profiles[0].id,
+      activeProfileId,
       profiles,
       rollingBackups: [],
     };

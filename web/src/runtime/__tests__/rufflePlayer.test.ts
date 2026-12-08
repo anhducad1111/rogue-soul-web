@@ -656,4 +656,21 @@ describe('RogueSoulRuntime', () => {
     await runtime.toggleFullscreen();
     expect(player.exitFullscreen).toHaveBeenCalledTimes(1);
   });
+
+  it('resolves cleanly and restores focus when document.exitFullscreen() rejects', async () => {
+    const container = new MockHTMLElement() as unknown as HTMLElement;
+    const runtime = new RogueSoulRuntime(container, './game/rogue-soul-2-game.swf');
+    await runtime.mount();
+    const player = createdPlayers[0];
+    const focusBefore = player.focusCalls;
+
+    mockDoc.fullscreenElement = container;
+    mockDoc.exitFullscreen = vi.fn(async () => {
+      throw new Error('Fullscreen transition cancelled');
+    });
+
+    await expect(runtime.toggleFullscreen()).resolves.toBeUndefined();
+    expect(mockDoc.exitFullscreen).toHaveBeenCalledTimes(1);
+    expect(player.focusCalls).toBeGreaterThan(focusBefore);
+  });
 });

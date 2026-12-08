@@ -173,10 +173,10 @@ class BinaryReader {
   private readonly amf3TraitsRefs: Amf3Traits[] = [];
   private readonly amf0ObjectRefs: SolValue[] = [];
 
-  constructor(bytes: Uint8Array, endOffset?: number) {
+  constructor(bytes: Uint8Array, endOffset: number) {
     this.bytes = bytes;
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    this.endOffset = endOffset !== undefined ? Math.min(endOffset, bytes.byteLength) : bytes.byteLength;
+    this.endOffset = Math.min(endOffset, bytes.byteLength);
   }
 
   get remaining(): number {

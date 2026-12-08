@@ -452,4 +452,79 @@ describe('SpeedrunTimer lifecycle, PB/Gold tracking, and persistence', () => {
     expect(timer.importJson(JSON.stringify({ format: 'rogue-soul-speedrun', schemaVersion: 99 }))).toBe(false);
     expect(timer.getSnapshot().personalBestMs).toBe(6_000);
   });
+
+  it('computes live ahead/behind totalDeltaMs when current split elapsed exceeds PB split time', () => {
+    let clock = 0;
+    const timer = new SpeedrunTimer({ initialGame: 'rs1', now: () => clock });
+    timer.start();
+    for (let i = 0; i < 6; i += 1) {
+      clock += 2_000;
+      timer.split();
+    }
+    expect(timer.getSnapshot().personalBestMs).toBe(12_000);
+
+    // Start second run and fall behind PB on split 0 (PB split 0 = 2_000ms)
+    timer.reset();
+    timer.start();
+    clock += 3_500;
+    const liveSnap = timer.getSnapshot();
+    expect(liveSnap.totalDeltaMs).toBe(1_500);
+    expect(liveSnap.splits[0].isCurrent).toBe(true);
+  });
+
+  it('computes sumOfBestMs from best segments across multiple partial-gold runs', () => {
+    let clock = 0;
+    const timer = new SpeedrunTimer({ initialGame: 'rs1', now: () => clock });
+    timer.start();
+    for (let i = 0; i < 6; i += 1) {
+      clock += 3_000;
+      timer.split();
+    }
+    expect(timer.getSnapshot().sumOfBestMs).toBe(18_000);
+
+    // Second run gets gold on split 0 (1_500ms) but slower overall
+    timer.reset();
+    timer.start();
+    clock += 1_500;
+    timer.split();
+    for (let i = 1; i < 6; i += 1) {
+      clock += 4_000;
+      timer.split();
+    }
+    const snap = timer.getSnapshot();
+    expect(snap.splits[0].isGold).toBe(true);
+    expect(snap.sumOfBestMs).toBe(16_500);
+    expect(snap.personalBestMs).toBe(18_000);
+  });
+
+  it('ignores split(), pause(), and resume() when called in invalid timer states', () => {
+    let clock = 100;
+    const timer = new SpeedrunTimer({ initialGame: 'rs2', now: () => clock });
+    expect(timer.split()).toBe(false);
+    timer.pause();
+    expect(timer.getSnapshot().status).toBe('idle');
+    timer.resume();
+    expect(timer.getSnapshot().status).toBe('idle');
+
+    timer.start();
+    timer.pause();
+    expect(timer.split()).toBe(false);
+  });
+
+  it('round-trips exportJson() and importJson() preserving both RS1 and RS2 histories and PBs', () => {
+    let clock = 1_000;
+    const src = new SpeedrunTimer({ initialGame: 'rs1', now: () => clock });
+    src.start();
+    for (let i = 0; i < 6; i += 1) {
+      clock += 1_200;
+      src.split();
+    }
+    const exported = src.exportJson();
+
+    const dest = new SpeedrunTimer({ initialGame: 'rs2', now: () => clock });
+    expect(dest.importJson(exported)).toBe(true);
+    dest.setGame('rs1');
+    expect(dest.getSnapshot().personalBestMs).toBe(7_200);
+    expect(dest.getSnapshot().history).toHaveLength(1);
+  });
 });

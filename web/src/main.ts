@@ -1306,7 +1306,7 @@ function bootstrap(): void {
     }
 
     void ensureShortcutSheetLoaded().then((sheet) => {
-      if (!sheet || tornDown) {
+      if (!sheet || tornDown || sheet.isOpen()) {
         return;
       }
       closeTrophyPreview?.();
@@ -1412,7 +1412,7 @@ function bootstrap(): void {
     },
     onToggleFullscreen: () => {
       uiSfx.playClick();
-      void runtime.toggleFullscreen(appShell.getFullscreenTarget());
+      void runtime.toggleFullscreen(appShell.getFullscreenTarget()).catch(() => undefined);
     },
     onToggleTouch: () => {
       const nextVisible = touchOverlay?.isVisible() !== true;
@@ -1685,7 +1685,7 @@ function bootstrap(): void {
         break;
       }
       case 'toggleFullscreen': {
-        void runtime.toggleFullscreen(appShell.getFullscreenTarget());
+        void runtime.toggleFullscreen(appShell.getFullscreenTarget()).catch(() => undefined);
         break;
       }
       case 'quickSave': {

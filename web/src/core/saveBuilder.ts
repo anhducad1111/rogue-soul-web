@@ -309,9 +309,6 @@ const ARENA_COUNT = 5; // Arenas 1..5
 const TOTAL_SKIN_STARS = RS2_STARS_MAX; // 108
 
 function clampInt(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) {
-    return min;
-  }
   return Math.max(min, Math.min(max, Math.floor(value)));
 }
 
@@ -513,7 +510,7 @@ function serializeStateToBundle(
   for (const spec of UPGRADE_SPECS) {
     upgradesEntries[spec.id] = [
       spec.title,
-      clampInt(state.upgradeLevels[spec.id] ?? 0, 0, spec.maxLevel),
+      clampInt(state.upgradeLevels[spec.id], 0, spec.maxLevel),
       spec.maxLevel,
       spec.baseCost,
     ];
@@ -557,16 +554,16 @@ function serializeStateToBundle(
 
   const wikiEnemyEntries: Record<string, SolValue> = {};
   for (const key of WIKI_ENEMY_KEYS) {
-    wikiEnemyEntries[key] = clampInt(state.wikiEnemies[key] ?? 0, 0, 2);
+    wikiEnemyEntries[key] = clampInt(state.wikiEnemies[key], 0, 2);
   }
   const wikiLootEntries: Record<string, SolValue> = {};
   for (const key of WIKI_LOOT_KEYS) {
-    wikiLootEntries[key] = clampInt(state.wikiLoot[key] ?? 0, 0, 2);
+    wikiLootEntries[key] = clampInt(state.wikiLoot[key], 0, 2);
   }
 
   const controlsEntries: Record<string, SolValue> = {};
   for (const key of CONTROL_KEYS) {
-    controlsEntries[key] = state.controlsTab[key] ?? 0;
+    controlsEntries[key] = state.controlsTab[key];
   }
 
   const clickedExtEntries: Record<string, SolValue> = {};
@@ -577,14 +574,14 @@ function serializeStateToBundle(
   const challengesStatusEntries: Record<number, SolValue> = {};
   const challengesStarsEntries: Record<number, SolValue> = {};
   for (let c = 1; c <= CHALLENGE_COUNT; c += 1) {
-    challengesStatusEntries[c] = clampInt(state.challengesStatus[c] ?? 1, 1, 4);
-    const stars = state.challengesStars[c] ?? [false, false, false];
+    challengesStatusEntries[c] = clampInt(state.challengesStatus[c], 1, 4);
+    const stars = state.challengesStars[c];
     challengesStarsEntries[c] = [Boolean(stars[0]), Boolean(stars[1]), Boolean(stars[2])];
   }
 
   const arenaStatusEntries: Record<number, SolValue> = {};
   for (let a = 1; a <= ARENA_COUNT; a += 1) {
-    arenaStatusEntries[a] = clampInt(state.arenaStatus[a] ?? 1, 1, 4);
+    arenaStatusEntries[a] = clampInt(state.arenaStatus[a], 1, 4);
   }
 
   const entries: Record<string, string> = {

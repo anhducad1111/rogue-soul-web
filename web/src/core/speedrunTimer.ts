@@ -388,13 +388,9 @@ export class SpeedrunTimer {
     }
 
     const presets = SPEEDRUN_SPLIT_PRESETS[this.game];
-    if (this.currentSplitIndex >= presets.length) {
-      return false;
-    }
-
     const elapsed = this.computeElapsedMs(this.now());
     const idx = this.currentSplitIndex;
-    const prevSplit = idx > 0 ? (this.runSplitsMs[idx - 1] ?? 0) : 0;
+    const prevSplit = idx > 0 ? (this.runSplitsMs[idx - 1] as number) : 0;
     const segmentMs = Math.max(0, elapsed - prevSplit);
 
     this.runSplitsMs[idx] = elapsed;
@@ -511,9 +507,9 @@ export class SpeedrunTimer {
     });
 
     let sumOfBestMs: number | null = null;
-    if (record.bestSegmentsMs.every((seg) => seg !== null)) {
+    if (record.bestSegmentsMs.every((seg): seg is number => seg !== null)) {
       sumOfBestMs = record.bestSegmentsMs.reduce<number>(
-        (sum, seg) => sum + (seg ?? 0),
+        (sum, seg) => sum + (seg as number),
         0,
       );
     }

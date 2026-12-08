@@ -363,4 +363,40 @@ describe('SaveSlotManager', () => {
       settingsOnly.entries['#settings/gameSettings'],
     );
   });
+
+  it('handles switching to the already-active slot as an idempotent live sync', () => {
+    const storage = new MemoryStorage();
+    const manager = new SaveSlotManager(storage, SWF_MATCH, PREFIX);
+    manager.applyBundleToActiveSlot(buildPresetSaveBundle('bossRush'));
+
+    manager.switchSlot(1);
+    const active = manager.listSlots().find((s) => s.id === 1)!;
+    expect(active.id).toBe(1);
+    expect(active.hasData).toBe(true);
+    expect(active.soulons).toBe(50_000);
+  });
+
+  it('trims and clamps overly long custom slot labels while preserving slot isolation', () => {
+    const storage = new MemoryStorage();
+    const manager = new SaveSlotManager(storage, SWF_MATCH, PREFIX);
+    const longLabel = '   ' + 'A'.repeat(80) + '   ';
+    manager.renameSlot(2, longLabel);
+
+    const slot2 = manager.listSlots().find((s) => s.id === 2)!;
+    expect(slot2.label).toHaveLength(48);
+    expect(slot2.label.startsWith('AAAA')).toBe(true);
+  });
+
+  it('clears an inactive slot cleanly without altering active slot live Ruffle saves', () => {
+    const storage = new MemoryStorage();
+    const manager = new SaveSlotManager(storage, SWF_MATCH, PREFIX);
+    manager.applyBundleToActiveSlot(buildPresetSaveBundle('bossRush'));
+    manager.switchSlot(2);
+    manager.applyBundleToActiveSlot(buildPresetSaveBundle('allSkills'));
+    manager.switchSlot(1);
+
+    manager.clearSlot(2);
+    expect(manager.listSlots().find((s) => s.id === 2)?.hasData).toBe(false);
+    expect(manager.listSlots().find((s) => s.id === 1)?.soulons).toBe(50_000);
+  });
 });

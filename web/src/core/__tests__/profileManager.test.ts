@@ -1268,4 +1268,56 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     expect(mgr.deleteRollingBackup('nonexistent-backup-id')).toBe(false);
     expect(mgr.listRollingBackups(firstId, 'rs2').some((b) => b.id === snap.id)).toBe(false);
   });
+
+  it('persists and clamps gamepadDeadzone and uiSfx across profile updates and switches', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const firstId = mgr.getActiveProfileId();
+    mgr.updateActivePreferences({ gamepadDeadzone: 0.99, uiSfx: true });
+    expect(mgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.5);
+    expect(mgr.getActiveProfile().preferences.uiSfx).toBe(true);
+
+    const second = mgr.createProfile('Silent Pad', 'knight');
+    mgr.switchProfile(second.id);
+    mgr.updateActivePreferences({ gamepadDeadzone: 0.01, uiSfx: false });
+    expect(mgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.1);
+    expect(mgr.getActiveProfile().preferences.uiSfx).toBe(false);
+
+    mgr.switchProfile(firstId);
+    expect(mgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.5);
+    expect(mgr.getActiveProfile().preferences.uiSfx).toBe(true);
+  });
+
+  it('prevents deleting the sole remaining profile and switches active profile when deleting current active', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const initialId = mgr.getActiveProfileId();
+    expect(mgr.deleteProfile(initialId)).toBe(false);
+
+    const second = mgr.createProfile('Backup Hero', 'gold');
+    mgr.switchProfile(second.id);
+    expect(mgr.deleteProfile(second.id)).toBe(true);
+    expect(mgr.getActiveProfileId()).toBe(initialId);
+    expect(mgr.listProfiles()).toHaveLength(1);
+  });
+
+  it('assigns unique profile IDs when importing duplicate profile exports repeatedly', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const envelope = mgr.exportProfile(mgr.getActiveProfileId());
+
+    const copy1 = mgr.importProfile(envelope);
+    const copy2 = mgr.importProfile(envelope);
+    expect(copy1.id).not.toBe(mgr.getActiveProfileId());
+    expect(copy2.id).not.toBe(copy1.id);
+    expect(mgr.listProfiles()).toHaveLength(3);
+  });
+
+  it('throws cleanly when requesting or renaming a non-existent profile ID', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    expect(() => mgr.switchProfile('missing-id')).toThrow(/not found/i);
+    expect(() => mgr.renameProfile('missing-id', 'Ghost')).toThrow(/not found/i);
+    expect(() => mgr.exportProfile('missing-id')).toThrow(/not found/i);
+  });
 });

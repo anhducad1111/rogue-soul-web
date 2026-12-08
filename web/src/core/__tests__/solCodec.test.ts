@@ -4,7 +4,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   base64ToBytes,
   bytesToBase64,
@@ -1185,5 +1185,64 @@ describe('Rogue Soul 1 SharedObject key filtering, export, validation, and clear
         data: { list: oversizedArray },
       }),
     ).toThrow(/AMF3 array length exceeds U29 capacity/);
+  });
+
+  it('rejects AMF3 strings whose UTF-8 byte length exceeds U29 maximum capacity', () => {
+    const fakeOversized = new Uint8Array(0);
+    Object.defineProperty(fakeOversized, 'length', { value: 0x10000000 });
+    const realEncode = TextEncoder.prototype.encode;
+    const spy = vi
+      .spyOn(TextEncoder.prototype, 'encode')
+      .mockImplementation(function (this: TextEncoder, input?: string) {
+        if (input === 'trigger-utf8-length-guard') {
+          return fakeOversized;
+        }
+        return realEncode.call(this, input);
+      });
+    try {
+      expect(() =>
+        encodeSol({
+          name: 'sgrg2/test',
+          amfVersion: 3,
+          data: { huge: 'trigger-utf8-length-guard' },
+        }),
+      ).toThrow(/AMF3 string exceeds maximum byte length/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('round-trips negative zero as AMF3 double and preserves distinct signed int29 boundaries', () => {
+    const bytes = encodeSol({
+      name: 'sgrg2/numeric-edges',
+      amfVersion: 3,
+      data: {
+        negZero: -0,
+        minInt29: -268_435_456,
+        maxInt29: 268_435_455,
+        aboveInt29: 268_435_456,
+        belowInt29: -268_435_457,
+      },
+    });
+    const decoded = decodeSol(bytes);
+    expect(Object.is(decoded.data.negZero, -0)).toBe(true);
+    expect(decoded.data.minInt29).toBe(-268_435_456);
+    expect(decoded.data.maxInt29).toBe(268_435_455);
+    expect(decoded.data.aboveInt29).toBe(268_435_456);
+    expect(decoded.data.belowInt29).toBe(-268_435_457);
+  });
+
+  it('classifies RS1 and RS2 logical keys strictly without cross-contamination', () => {
+    expect(isRogueSoul1LogicalKey('#rogueSoulBetaStats')).toBe(true);
+    expect(isRogueSoul1LogicalKey('#awardDove')).toBe(true);
+    expect(isRogueSoul1LogicalKey('#gameSettings')).toBe(true);
+    expect(isRogueSoul1LogicalKey('#sgrg2/ressource')).toBe(false);
+
+    expect(isRogueSoul2LogicalKey('#sgrg2/zone')).toBe(true);
+    expect(isRogueSoul2LogicalKey('#interface/buttonGroupscostumes')).toBe(true);
+    expect(isRogueSoul2LogicalKey('#settings/gameSettings')).toBe(true);
+    expect(isRogueSoul2LogicalKey('#rogueSoulBetaStats')).toBe(false);
+    expect(isSolAssocArray(solAssoc({ a: 1 }))).toBe(true);
+    expect(isSolAssocArray({ a: 1 })).toBe(false);
   });
 });

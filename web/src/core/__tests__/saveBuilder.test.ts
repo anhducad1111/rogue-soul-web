@@ -585,4 +585,44 @@ describe('saveBuilder applySavePatchToBundle', () => {
       expect(percents[i]).toBeGreaterThanOrEqual(percents[i - 1]);
     }
   });
+
+  it('preserves existing buttonGroup selections when patching unrelated currencies', () => {
+    const maxed = buildPresetSaveBundle('maxed100');
+    const patched = applySavePatchToBundle(maxed, { soulons: 12_345 });
+    expect(decodeEntry(patched, '#interface/buttonGroupscostumes').data.buttonIndex).toBe(
+      decodeEntry(maxed, '#interface/buttonGroupscostumes').data.buttonIndex,
+    );
+    expect(decodeEntry(patched, '#interface/buttonGroupsweapons').data.buttonIndex).toBe(
+      decodeEntry(maxed, '#interface/buttonGroupsweapons').data.buttonIndex,
+    );
+    expect(inspectBundle(patched).soulons).toBe(12_345);
+  });
+
+  it('applies individual unlock flags independently without leaking other unlocks', () => {
+    const fresh = buildPresetSaveBundle('fresh');
+    const onlySurvival = applySavePatchToBundle(fresh, { unlockSurvival: true });
+    const summary = inspectBundle(onlySurvival);
+    expect(summary.survivalUnlocked).toBe(true);
+    expect(summary.skillsUnlocked).toEqual([]);
+    expect(summary.skinsOwnedCount).toBe(4);
+    expect(summary.shopItemsBought).not.toContain('Arena');
+  });
+
+  it('keeps total skin star spend synchronized at 108 when unlockAllSkins is applied to a fresh save', () => {
+    const fresh = buildPresetSaveBundle('fresh');
+    const allSkins = applySavePatchToBundle(fresh, { unlockAllSkins: true, starsAvailable: 15 });
+    const summary = inspectBundle(allSkins);
+    expect(summary.skinsOwnedCount).toBe(41);
+    expect(summary.starsSpent).toBe(108);
+    expect(summary.starsAvailable).toBe(15);
+  });
+
+  it('sets arena shop item and unlocks all 5 arenas cleanly when unlockArena is patched', () => {
+    const fresh = buildPresetSaveBundle('fresh');
+    const arenaReady = applySavePatchToBundle(fresh, { unlockArena: true });
+    const summary = inspectBundle(arenaReady);
+    expect(summary.shopItemsBought).toContain('Arena');
+    const zoneData = decodeEntry(arenaReady, '#sgrg2/zone').data;
+    expect(zoneData.arenaStatus).toEqual([undefined, 2, 2, 2, 2, 2]);
+  });
 });
