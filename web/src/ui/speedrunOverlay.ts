@@ -28,6 +28,39 @@ export interface SpeedrunOverlayDeps {
 }
 
 const SPEEDRUN_COLLAPSED_STORAGE_KEY = 'rs2_web_speedrun_collapsed_v1';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createTimerIconSvg(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'speedrun-title-icon');
+
+  const topLine = document.createElementNS(SVG_NS, 'line');
+  topLine.setAttribute('x1', '10');
+  topLine.setAttribute('y1', '2');
+  topLine.setAttribute('x2', '14');
+  topLine.setAttribute('y2', '2');
+
+  const hand = document.createElementNS(SVG_NS, 'line');
+  hand.setAttribute('x1', '12');
+  hand.setAttribute('y1', '14');
+  hand.setAttribute('x2', '15');
+  hand.setAttribute('y2', '11');
+
+  const ring = document.createElementNS(SVG_NS, 'circle');
+  ring.setAttribute('cx', '12');
+  ring.setAttribute('cy', '14');
+  ring.setAttribute('r', '8');
+
+  svg.append(topLine, hand, ring);
+  return svg;
+}
 
 function readPersistedCollapsed(): boolean {
   try {
@@ -246,7 +279,7 @@ export class SpeedrunOverlay {
     this.gameBadgeEl = createEl('span', 'speedrun-game-badge', 'RS2');
     const titleEl = createEl('span', 'speedrun-title', 'SPEEDRUN');
     this.statusPillEl = createEl('span', 'speedrun-status-pill', 'IDLE');
-    titleGroup.append(this.gameBadgeEl, titleEl, this.statusPillEl);
+    titleGroup.append(createTimerIconSvg(), this.gameBadgeEl, titleEl, this.statusPillEl);
 
     const headerActions = createEl('div', 'speedrun-header-actions');
     this.collapseBtn = createEl('button', 'speedrun-icon-btn', '−');

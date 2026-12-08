@@ -12,7 +12,11 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import type { ProfileAvatar, VisualFilterPreset } from '../core/profileManager';
+import type {
+  AmbientVfxIntensity,
+  ProfileAvatar,
+  VisualFilterPreset,
+} from '../core/profileManager';
 import type { GameId } from '../core/solCodec';
 import {
   TRAINER_DEFAULT_FPS,
@@ -62,6 +66,8 @@ export interface AppShellCallbacks {
   onStageClick: () => void;
   onVisualFilterChange?: (preset: VisualFilterPreset) => void;
   onAmbientVfxChange?: (enabled: boolean) => void;
+  onAmbientVfxIntensityChange?: (intensity: AmbientVfxIntensity) => void;
+  onHighContrastChange?: (enabled: boolean) => void;
   onCaptureSnapshot?: () => void;
   onToggleSpeedrun?: () => void;
 }
@@ -94,6 +100,15 @@ const VISUAL_FILTER_OPTIONS: readonly VisualFilterOption[] = [
   { id: 'torchlight', label: 'Torchlight', description: 'Warm amber torchlight glow & vignette' },
   { id: 'retro', label: 'Crisp Retro', description: 'High-contrast arcade grade & bezel' },
   { id: 'night', label: 'Night', description: 'Moonlit indigo stealth atmosphere' },
+];
+
+const AMBIENT_INTENSITY_OPTIONS: ReadonlyArray<{
+  readonly id: AmbientVfxIntensity;
+  readonly label: string;
+}> = [
+  { id: 'off', label: 'Off' },
+  { id: 'subtle', label: 'Subtle' },
+  { id: 'vivid', label: 'Vivid' },
 ];
 
 const QUALITY_OPTIONS: readonly QualityOption[] = [
@@ -179,16 +194,6 @@ const SHAPES_RELOAD: readonly SvgShapeSpec[] = [
   { tag: 'path', attrs: { d: 'M20.49 15a9 9 0 1 1-2.12-9.36L23 10' } },
 ];
 
-const SHAPES_EMBER: readonly SvgShapeSpec[] = [
-  {
-    tag: 'path',
-    attrs: {
-      d: 'M12 2c.8 3.6-2 5.7-2 9a4 4 0 0 0 8 0c0-2.6-1.5-4.7-3.4-6.4-.2 1.8-1.2 2.9-2.6 3.4.3-2 .7-3.9 0-6Z',
-    },
-  },
-  { tag: 'path', attrs: { d: 'M8.5 14.5A5.5 5.5 0 1 0 17.5 14' } },
-];
-
 const SHAPES_CURTAIN_CREST: readonly SvgShapeSpec[] = [
   { tag: 'polygon', attrs: { points: '12 2 20 7 20 15 12 22 4 15 4 7 12 2' } },
   { tag: 'line', attrs: { x1: '12', y1: '6', x2: '12', y2: '17' } },
@@ -209,6 +214,22 @@ const SHAPES_TIMER: readonly SvgShapeSpec[] = [
   { tag: 'line', attrs: { x1: '10', y1: '2', x2: '14', y2: '2' } },
   { tag: 'line', attrs: { x1: '12', y1: '14', x2: '15', y2: '11' } },
   { tag: 'path', attrs: { d: 'M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z' } },
+];
+
+const SHAPES_CONTRAST: readonly SvgShapeSpec[] = [
+  { tag: 'path', attrs: { d: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z' } },
+  { tag: 'path', attrs: { d: 'M12 2a10 10 0 0 1 0 20Z' } },
+];
+
+const SHAPES_CHEVRON_RIGHT: readonly SvgShapeSpec[] = [
+  { tag: 'polyline', attrs: { points: '9 18 15 12 9 6' } },
+];
+
+const SHAPES_BOOT_CREST: readonly SvgShapeSpec[] = [
+  { tag: 'path', attrs: { d: 'M12 2 20 5.5V12c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V5.5L12 2Z' } },
+  { tag: 'line', attrs: { x1: '8.5', y1: '8.5', x2: '15.5', y2: '15.5' } },
+  { tag: 'line', attrs: { x1: '15.5', y1: '8.5', x2: '8.5', y2: '15.5' } },
+  { tag: 'polyline', attrs: { points: '10 12 12 9.5 14 12' } },
 ];
 
 function createEl<K extends keyof HTMLElementTagNameMap>(
@@ -308,8 +329,9 @@ export class AppShell {
   private readonly classicBtn: HTMLButtonElement;
   private readonly viewportResBadgeEl: HTMLSpanElement;
   private readonly visualFilterBtns = new Map<VisualFilterPreset, HTMLButtonElement>();
-  private readonly ambientVfxToggleBtn: HTMLButtonElement;
-  private readonly ambientVfxStateEl: HTMLSpanElement;
+  private readonly ambientIntensityBtns = new Map<AmbientVfxIntensity, HTMLButtonElement>();
+  private readonly highContrastToggleBtn: HTMLButtonElement;
+  private readonly highContrastStateEl: HTMLSpanElement;
   private readonly muteBtn: HTMLButtonElement;
   private readonly volumeSlider: HTMLInputElement;
   private readonly volumeReadout: HTMLSpanElement;
@@ -331,11 +353,14 @@ export class AppShell {
 
   private readonly toastTimers = new Map<HTMLElement, number>();
   private readonly transitionTimers = new Set<number>();
+  private loadingFadeTimer: number | null = null;
+  private loadingToken = 0;
   private hubOpen = false;
   private activeHubTab: HubTabId = 'play';
   private activeGame: GameId = 'rs2';
   private visualFilter: VisualFilterPreset = 'off';
-  private ambientVfxEnabled = true;
+  private ambientVfxIntensity: AmbientVfxIntensity = 'subtle';
+  private highContrast = false;
   private trainerPillCollapsed = false;
   private trainerPillState: TrainerPillState = {
     visible: false,
@@ -618,8 +643,9 @@ export class AppShell {
 
     telemetryBody.append(telemetryTop, this.playTelemetryStatsEl, telemetryTrack);
 
-    const telemetryCta = createEl('span', 'play-telemetry-cta', 'Profiles →');
+    const telemetryCta = createEl('span', 'play-telemetry-cta');
     telemetryCta.setAttribute('aria-hidden', 'true');
+    telemetryCta.append(createEl('span', undefined, 'Profiles'), createSvgIcon(SHAPES_CHEVRON_RIGHT));
 
     this.playTelemetryBtn.append(this.playTelemetryAvatarEl, telemetryBody, telemetryCta);
 
@@ -700,16 +726,46 @@ export class AppShell {
       createEl('span', 'atmosphere-toggle-sub', 'Edge-framed medieval torch motes'),
     );
 
-    this.ambientVfxToggleBtn = createEl('button', 'cmd-btn atmosphere-toggle-btn is-active');
-    this.ambientVfxToggleBtn.type = 'button';
-    this.ambientVfxToggleBtn.dataset.testid = 'toggle-ambient-vfx';
-    this.ambientVfxToggleBtn.title = 'Toggle ambient medieval ember particles';
-    this.ambientVfxToggleBtn.setAttribute('aria-pressed', 'true');
-    this.ambientVfxStateEl = createEl('span', undefined, 'On');
-    this.ambientVfxToggleBtn.append(createSvgIcon(SHAPES_EMBER), this.ambientVfxStateEl);
+    const intensityGroup = createEl('div', 'ambient-intensity-group');
+    intensityGroup.setAttribute('role', 'group');
+    intensityGroup.setAttribute('aria-label', 'Ambient ember intensity');
 
-    ambientRow.append(ambientMeta, this.ambientVfxToggleBtn);
-    atmosphereSection.append(filterGroup, ambientRow);
+    for (const opt of AMBIENT_INTENSITY_OPTIONS) {
+      const btn = createEl('button', 'ambient-intensity-btn', opt.label);
+      btn.type = 'button';
+      btn.dataset.testid = `ambient-vfx-${opt.id}`;
+      const isSelected = opt.id === this.ambientVfxIntensity;
+      btn.classList.toggle('is-active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.addEventListener('click', () => {
+        btn.blur();
+        this.setAmbientVfxIntensityDisplay(opt.id);
+        this.callbacks.onAmbientVfxIntensityChange?.(opt.id);
+        this.callbacks.onAmbientVfxChange?.(opt.id !== 'off');
+      });
+      this.ambientIntensityBtns.set(opt.id, btn);
+      intensityGroup.appendChild(btn);
+    }
+
+    ambientRow.append(ambientMeta, intensityGroup);
+
+    const contrastRow = createEl('div', 'play-control-row');
+    const contrastMeta = createEl('div', 'atmosphere-toggle-meta');
+    contrastMeta.append(
+      createEl('span', 'atmosphere-toggle-title', 'High Contrast UI'),
+      createEl('span', 'atmosphere-toggle-sub', 'WCAG AAA borders & text clarity'),
+    );
+
+    this.highContrastToggleBtn = createEl('button', 'cmd-btn atmosphere-toggle-btn');
+    this.highContrastToggleBtn.type = 'button';
+    this.highContrastToggleBtn.dataset.testid = 'toggle-high-contrast';
+    this.highContrastToggleBtn.title = 'Toggle WCAG AAA high-contrast UI mode';
+    this.highContrastToggleBtn.setAttribute('aria-pressed', 'false');
+    this.highContrastStateEl = createEl('span', undefined, 'Off');
+    this.highContrastToggleBtn.append(createSvgIcon(SHAPES_CONTRAST), this.highContrastStateEl);
+
+    contrastRow.append(contrastMeta, this.highContrastToggleBtn);
+    atmosphereSection.append(filterGroup, ambientRow, contrastRow);
 
     // Play Panel -> Audio Section
     const audioSection = createEl('section', 'play-section');
@@ -1119,10 +1175,30 @@ export class AppShell {
   }
 
   public setAmbientVfxDisplay(enabled: boolean): void {
-    this.ambientVfxEnabled = enabled;
-    this.ambientVfxToggleBtn.classList.toggle('is-active', enabled);
-    this.ambientVfxToggleBtn.setAttribute('aria-pressed', String(enabled));
-    this.ambientVfxStateEl.textContent = enabled ? 'On' : 'Off';
+    this.setAmbientVfxIntensityDisplay(
+      enabled ? (this.ambientVfxIntensity === 'off' ? 'subtle' : this.ambientVfxIntensity) : 'off',
+    );
+  }
+
+  public setAmbientVfxIntensityDisplay(intensity: AmbientVfxIntensity): void {
+    this.ambientVfxIntensity = intensity;
+    for (const [id, btn] of this.ambientIntensityBtns.entries()) {
+      const active = id === intensity;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  public setHighContrast(enabled: boolean): void {
+    this.highContrast = enabled;
+    if (enabled) {
+      this.shellEl.dataset.contrast = 'high';
+    } else {
+      delete this.shellEl.dataset.contrast;
+    }
+    this.highContrastToggleBtn.classList.toggle('is-active', enabled);
+    this.highContrastToggleBtn.setAttribute('aria-pressed', String(enabled));
+    this.highContrastStateEl.textContent = enabled ? 'On' : 'Off';
   }
 
   public attachAmbientVfx(canvas: HTMLElement): void {
@@ -1253,22 +1329,65 @@ export class AppShell {
   }
 
   public setLoading(loading: boolean, message = 'Loading Rogue Soul 2...'): void {
+    const token = ++this.loadingToken;
+    if (this.loadingFadeTimer !== null) {
+      window.clearTimeout(this.loadingFadeTimer);
+      this.loadingFadeTimer = null;
+    }
+
     if (!loading) {
-      this.stageOverlayEl.hidden = true;
-      this.stageOverlayEl.replaceChildren();
+      if (this.stageOverlayEl.hidden) {
+        return;
+      }
+      const reducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reducedMotion) {
+        this.stageOverlayEl.classList.remove('is-fading-out');
+        this.stageOverlayEl.hidden = true;
+        this.stageOverlayEl.replaceChildren();
+        return;
+      }
+      this.stageOverlayEl.classList.add('is-fading-out');
+      this.loadingFadeTimer = window.setTimeout(() => {
+        this.loadingFadeTimer = null;
+        if (!this.destroyed && token === this.loadingToken) {
+          this.stageOverlayEl.classList.remove('is-fading-out');
+          this.stageOverlayEl.hidden = true;
+          this.stageOverlayEl.replaceChildren();
+        }
+      }, 220);
       return;
     }
 
-    const spinner = createEl('div', 'stage-spinner');
-    spinner.setAttribute('aria-hidden', 'true');
+    this.stageOverlayEl.classList.remove('is-fading-out');
+    const bootCard = createEl('div', 'stage-boot-card');
+    bootCard.dataset.testid = 'stage-boot-card';
 
+    const crestWrap = createEl('div', 'stage-boot-crest');
+    crestWrap.setAttribute('aria-hidden', 'true');
+    crestWrap.appendChild(createSvgIcon(SHAPES_BOOT_CREST));
+
+    const gameHeading = message.includes('Rogue Soul 1') ? 'Rogue Soul 1' : 'Rogue Soul 2';
+    const titleEl = createEl('div', 'stage-boot-title', gameHeading);
     const statusText = createEl('div', 'stage-status-text', message);
 
-    this.stageOverlayEl.replaceChildren(spinner, statusText);
+    const barTrack = createEl('div', 'stage-boot-bar');
+    barTrack.setAttribute('aria-hidden', 'true');
+    barTrack.appendChild(createEl('div', 'stage-boot-bar-fill'));
+
+    bootCard.append(crestWrap, titleEl, statusText, barTrack);
+    this.stageOverlayEl.replaceChildren(bootCard);
     this.stageOverlayEl.hidden = false;
   }
 
   public setError(message: string): void {
+    this.loadingToken += 1;
+    if (this.loadingFadeTimer !== null) {
+      window.clearTimeout(this.loadingFadeTimer);
+      this.loadingFadeTimer = null;
+    }
+    this.stageOverlayEl.classList.remove('is-fading-out');
     const card = createEl('div', 'stage-error-card');
     card.dataset.testid = 'stage-error-card';
 
@@ -1343,6 +1462,11 @@ export class AppShell {
       window.clearTimeout(timerId);
     }
     this.transitionTimers.clear();
+
+    if (this.loadingFadeTimer !== null) {
+      window.clearTimeout(this.loadingFadeTimer);
+      this.loadingFadeTimer = null;
+    }
 
     this.confirmDialog.destroy();
 
@@ -1429,11 +1553,12 @@ export class AppShell {
       this.callbacks.onWidescreenChange(false);
     });
 
-    this.ambientVfxToggleBtn.addEventListener('click', () => {
-      this.ambientVfxToggleBtn.blur();
-      const next = !this.ambientVfxEnabled;
-      this.setAmbientVfxDisplay(next);
-      this.callbacks.onAmbientVfxChange?.(next);
+    this.highContrastToggleBtn.addEventListener('click', () => {
+      this.highContrastToggleBtn.blur();
+      const next = !this.highContrast;
+      this.setHighContrast(next);
+      this.callbacks.onHighContrastChange?.(next);
+      this.announce(`High contrast mode ${next ? 'enabled' : 'disabled'}.`);
     });
 
     this.muteBtn.addEventListener('click', () => {

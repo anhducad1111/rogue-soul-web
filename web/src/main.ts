@@ -33,6 +33,7 @@ import {
 import {
   clampGamepadDeadzone,
   PlayerProfileManager,
+  type AmbientVfxIntensity,
   type PlayerProfileRecord,
   type VisualFilterPreset,
 } from './core/profileManager';
@@ -115,6 +116,12 @@ const VISUAL_FILTER_LABELS: Readonly<Record<VisualFilterPreset, string>> = {
   torchlight: 'Torchlight',
   retro: 'Crisp Retro',
   night: 'Night',
+};
+
+const AMBIENT_VFX_INTENSITY_LABELS: Readonly<Record<AmbientVfxIntensity, string>> = {
+  off: 'Off',
+  subtle: 'Subtle',
+  vivid: 'Vivid',
 };
 
 const GAME_THEME_COLORS: Readonly<Record<GameId, string>> = {
@@ -241,7 +248,8 @@ function bootstrap(): void {
   let activeGame: GameId = initialProfile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
   let widescreenEnabled: boolean = resolveProfileWidescreen(initialProfile);
   let visualFilter: VisualFilterPreset = initialProfile.preferences.visualFilter;
-  let ambientVfxEnabled: boolean = initialProfile.preferences.ambientVfx;
+  let ambientVfxIntensity: AmbientVfxIntensity = initialProfile.preferences.ambientVfxIntensity;
+  let highContrastEnabled: boolean = initialProfile.preferences.highContrast;
   let gamepadDeadzone: number = clampGamepadDeadzone(initialProfile.preferences.gamepadDeadzone);
   let trainerState: TrainerState = createDefaultTrainerState(activeGame, widescreenEnabled);
   const speedrunTimer = new SpeedrunTimer({
@@ -744,11 +752,13 @@ function bootstrap(): void {
             appShell.setWidescreenDisplay(widescreenEnabled);
 
             visualFilter = profile.preferences.visualFilter;
-            ambientVfxEnabled = profile.preferences.ambientVfx;
+            ambientVfxIntensity = profile.preferences.ambientVfxIntensity;
+            highContrastEnabled = profile.preferences.highContrast;
             gamepadDeadzone = clampGamepadDeadzone(profile.preferences.gamepadDeadzone);
             appShell.setVisualFilter(visualFilter);
-            appShell.setAmbientVfxDisplay(ambientVfxEnabled);
-            ambientVfx.setEnabled(ambientVfxEnabled);
+            appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
+            appShell.setHighContrast(highContrastEnabled);
+            ambientVfx.setIntensity(ambientVfxIntensity);
             controlsModal?.setDeadzone(gamepadDeadzone);
 
             const targetGame: GameId = profile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
@@ -1292,17 +1302,30 @@ function bootstrap(): void {
       appShell.setVisualFilter(preset);
       appShell.showToast(`Visual filter: ${VISUAL_FILTER_LABELS[preset]}`, 'info');
     },
-    onAmbientVfxChange: (enabled: boolean) => {
-      ambientVfxEnabled = enabled;
+    onAmbientVfxIntensityChange: (intensity: AmbientVfxIntensity) => {
+      ambientVfxIntensity = intensity;
       try {
-        profileManager.updateActivePreferences({ ambientVfx: enabled });
+        profileManager.updateActivePreferences({ ambientVfxIntensity: intensity });
       } catch {
         // Ignore storage persistence errors.
       }
-      ambientVfx.setEnabled(enabled);
-      appShell.setAmbientVfxDisplay(enabled);
+      ambientVfx.setIntensity(intensity);
+      appShell.setAmbientVfxIntensityDisplay(intensity);
       appShell.showToast(
-        enabled ? 'Ambient embers enabled' : 'Ambient embers disabled',
+        `Ambient embers: ${AMBIENT_VFX_INTENSITY_LABELS[intensity]}`,
+        'info',
+      );
+    },
+    onHighContrastChange: (enabled: boolean) => {
+      highContrastEnabled = enabled;
+      try {
+        profileManager.updateActivePreferences({ highContrast: enabled });
+      } catch {
+        // Ignore storage persistence errors.
+      }
+      appShell.setHighContrast(enabled);
+      appShell.showToast(
+        enabled ? 'High Contrast UI enabled' : 'High Contrast UI disabled',
         'info',
       );
     },
@@ -1369,7 +1392,7 @@ function bootstrap(): void {
   });
 
   ambientVfx = new AmbientVfxLayer({
-    enabled: ambientVfxEnabled,
+    intensity: ambientVfxIntensity,
     theme: activeGame,
   });
 
@@ -1415,7 +1438,8 @@ function bootstrap(): void {
   appShell.setActiveProfileDisplay(initialProfile.name);
   appShell.setWidescreenDisplay(widescreenEnabled);
   appShell.setVisualFilter(visualFilter);
-  appShell.setAmbientVfxDisplay(ambientVfxEnabled);
+  appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
+  appShell.setHighContrast(highContrastEnabled);
   appShell.setSpeedrunButtonActive(speedrunOverlay.isVisible());
   appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
   appShell.setQualityDisplay(runtime.getQuality());
@@ -1693,12 +1717,14 @@ function bootstrap(): void {
     const latestProfile = profileManager.getActiveProfile();
     appShell.setActiveProfileDisplay(latestProfile.name);
     visualFilter = latestProfile.preferences.visualFilter;
-    ambientVfxEnabled = latestProfile.preferences.ambientVfx;
+    ambientVfxIntensity = latestProfile.preferences.ambientVfxIntensity;
+    highContrastEnabled = latestProfile.preferences.highContrast;
     gamepadDeadzone = clampGamepadDeadzone(latestProfile.preferences.gamepadDeadzone);
     syncActiveGameTheme(activeGame);
     appShell.setVisualFilter(visualFilter);
-    appShell.setAmbientVfxDisplay(ambientVfxEnabled);
-    ambientVfx.setEnabled(ambientVfxEnabled);
+    appShell.setAmbientVfxIntensityDisplay(ambientVfxIntensity);
+    appShell.setHighContrast(highContrastEnabled);
+    ambientVfx.setIntensity(ambientVfxIntensity);
     controlsModal?.setDeadzone(gamepadDeadzone);
     profilesPanel?.refresh();
     refreshSaveSummary();

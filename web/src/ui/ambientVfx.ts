@@ -11,10 +11,13 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import type { AmbientVfxIntensity } from '../core/profileManager';
+
 export type AmbientVfxTheme = 'rs1' | 'rs2';
 
 export interface AmbientVfxOptions {
   enabled?: boolean;
+  intensity?: AmbientVfxIntensity;
   theme?: AmbientVfxTheme;
 }
 
@@ -37,14 +40,28 @@ interface EmberParticle {
 interface ThemePalette {
   readonly colors: readonly string[];
   readonly glowColors: readonly string[];
-  readonly cornerWash: string;
+  readonly cornerWashRgb: string;
+  readonly cornerWashAlpha: number;
   readonly speedScale: number;
 }
 
-const MAX_PARTICLES = 42;
+interface IntensityProfile {
+  readonly countScale: number;
+  readonly alphaScale: number;
+  readonly speedScale: number;
+  readonly washScale: number;
+}
+
+const MAX_PARTICLES = 68;
 const MIN_PARTICLES = 18;
 const MAX_DPR = 2;
 const MAX_FRAME_DT_SEC = 0.05;
+
+const INTENSITY_PROFILES: Readonly<Record<AmbientVfxIntensity, IntensityProfile>> = {
+  off: { countScale: 0, alphaScale: 0, speedScale: 1, washScale: 0 },
+  subtle: { countScale: 1.0, alphaScale: 1.0, speedScale: 1.0, washScale: 1.0 },
+  vivid: { countScale: 1.6, alphaScale: 1.42, speedScale: 1.24, washScale: 1.55 },
+};
 
 const THEME_PALETTES: Readonly<Record<AmbientVfxTheme, ThemePalette>> = {
   rs2: {
@@ -55,7 +72,8 @@ const THEME_PALETTES: Readonly<Record<AmbientVfxTheme, ThemePalette>> = {
       'rgba(239, 68, 68, 0.28)',
       'rgba(220, 38, 38, 0.25)',
     ],
-    cornerWash: 'rgba(220, 38, 38, 0.08)',
+    cornerWashRgb: '220, 38, 38',
+    cornerWashAlpha: 0.08,
     speedScale: 1.0,
   },
   rs1: {
@@ -66,7 +84,8 @@ const THEME_PALETTES: Readonly<Record<AmbientVfxTheme, ThemePalette>> = {
       'rgba(96, 165, 250, 0.26)',
       'rgba(129, 140, 248, 0.24)',
     ],
-    cornerWash: 'rgba(79, 70, 229, 0.09)',
+    cornerWashRgb: '79, 70, 229',
+    cornerWashAlpha: 0.09,
     speedScale: 0.78,
   },
 };
@@ -105,6 +124,7 @@ export class AmbientVfxLayer {
   private readonly particles: EmberParticle[];
 
   private enabled: boolean;
+  private intensity: AmbientVfxIntensity;
   private theme: AmbientVfxTheme;
   private paused = false;
   private destroyed = false;
@@ -158,13 +178,20 @@ export class AmbientVfxLayer {
   };
 
   public constructor(opts: AmbientVfxOptions = {}) {
-    this.enabled = opts.enabled ?? true;
+    this.intensity =
+      opts.intensity !== undefined
+        ? opts.intensity
+        : opts.enabled === false
+          ? 'off'
+          : 'subtle';
+    this.enabled = this.intensity !== 'off';
     this.theme = opts.theme ?? 'rs2';
 
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'ambient-vfx-canvas';
     this.canvas.dataset.testid = 'ambient-vfx-canvas';
     this.canvas.dataset.theme = this.theme;
+    this.canvas.dataset.intensity = this.intensity;
     this.canvas.setAttribute('aria-hidden', 'true');
 
     this.ctx = this.canvas.getContext('2d', { alpha: true });
@@ -216,19 +243,31 @@ export class AmbientVfxLayer {
   }
 
   public setEnabled(enabled: boolean): void {
-    if (this.destroyed || this.enabled === enabled) {
+    this.setIntensity(enabled ? (this.intensity === 'off' ? 'subtle' : this.intensity) : 'off');
+  }
+
+  public isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  public setIntensity(intensity: AmbientVfxIntensity): void {
+    if (this.destroyed || this.intensity === intensity) {
       return;
     }
-    this.enabled = enabled;
-    if (!enabled) {
+    this.intensity = intensity;
+    this.enabled = intensity !== 'off';
+    this.canvas.dataset.intensity = intensity;
+    this.recomputeActiveCount();
+    this.rebuildCornerGradients();
+    if (!this.enabled) {
       this.clearCanvas();
     }
     this.syncVisibilityClass();
     this.syncAnimationLoop();
   }
 
-  public isEnabled(): boolean {
-    return this.enabled;
+  public getIntensity(): AmbientVfxIntensity {
+    return this.intensity;
   }
 
   public setTheme(theme: AmbientVfxTheme): void {
@@ -334,10 +373,7 @@ export class AmbientVfxLayer {
     if (nextW > 0 && nextH > 0) {
       this.canvas.width = Math.round(nextW * nextDpr);
       this.canvas.height = Math.round(nextH * nextDpr);
-      this.activeCount = Math.max(
-        MIN_PARTICLES,
-        Math.min(MAX_PARTICLES, Math.floor((nextW * nextH) / 28000)),
-      );
+      this.recomputeActiveCount();
       this.rebuildCornerGradients();
 
       if (hadZeroSize) {
@@ -354,9 +390,19 @@ export class AmbientVfxLayer {
     this.syncAnimationLoop();
   }
 
+  private recomputeActiveCount(): void {
+    if (this.width <= 0 || this.height <= 0) {
+      return;
+    }
+    const base = Math.max(MIN_PARTICLES, Math.min(42, Math.floor((this.width * this.height) / 28000)));
+    const scaled = Math.round(base * INTENSITY_PROFILES[this.intensity].countScale);
+    this.activeCount = Math.max(0, Math.min(MAX_PARTICLES, scaled));
+  }
+
   private rebuildCornerGradients(): void {
     const ctx = this.ctx;
-    if (ctx === null || this.width <= 0 || this.height <= 0) {
+    const profile = INTENSITY_PROFILES[this.intensity];
+    if (ctx === null || this.width <= 0 || this.height <= 0 || profile.washScale <= 0) {
       this.cornerRadius = 0;
       this.leftCornerGrad = null;
       this.rightCornerGrad = null;
@@ -372,8 +418,10 @@ export class AmbientVfxLayer {
     }
 
     const palette = THEME_PALETTES[this.theme];
+    const washAlpha = Math.min(0.24, palette.cornerWashAlpha * profile.washScale);
+    const washColor = `rgba(${palette.cornerWashRgb}, ${washAlpha.toFixed(3)})`;
     const leftGrad = ctx.createRadialGradient(0, this.height, 0, 0, this.height, radius);
-    leftGrad.addColorStop(0, palette.cornerWash);
+    leftGrad.addColorStop(0, washColor);
     leftGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
     const rightGrad = ctx.createRadialGradient(
@@ -384,7 +432,7 @@ export class AmbientVfxLayer {
       this.height,
       radius,
     );
-    rightGrad.addColorStop(0, palette.cornerWash);
+    rightGrad.addColorStop(0, washColor);
     rightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
     this.cornerRadius = radius;
@@ -440,7 +488,8 @@ export class AmbientVfxLayer {
     }
 
     const palette = THEME_PALETTES[this.theme];
-    const speedScale = palette.speedScale;
+    const profile = INTENSITY_PROFILES[this.intensity];
+    const speedScale = palette.speedScale * profile.speedScale;
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
@@ -474,7 +523,10 @@ export class AmbientVfxLayer {
       const fadeOut = 1 - smoothstep(0.68, 1, progress);
       const flicker = 0.78 + 0.22 * Math.sin(elapsedSec * 5.2 + p.phase * 2.1);
       const edgeMask = computeEdgeMask(p.x / this.width, p.y / this.height);
-      const alpha = p.peakAlpha * fadeIn * fadeOut * flicker * edgeMask;
+      const alpha = Math.min(
+        1,
+        p.peakAlpha * fadeIn * fadeOut * flicker * edgeMask * profile.alphaScale,
+      );
 
       if (alpha < 0.015) {
         continue;

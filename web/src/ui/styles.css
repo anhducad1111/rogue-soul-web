@@ -5013,3 +5013,199 @@ kbd {
     max-height: 36vh;
   }
 }
+
+/* ============================================================================
+ * Round 10: Cold-Boot Medieval Curtain, VFX Intensity & WCAG AAA High Contrast
+ * ============================================================================ */
+
+.stage-overlay {
+  opacity: 1;
+  transition: opacity 220ms var(--ease-standard);
+}
+
+.stage-overlay.is-fading-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-boot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  width: min(320px, calc(100vw - 40px));
+  padding: 22px 24px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(226, 179, 104, 0.34);
+  background: linear-gradient(180deg, rgba(22, 26, 38, 0.94) 0%, rgba(10, 12, 18, 0.98) 100%);
+  box-shadow:
+    0 20px 56px rgba(0, 0, 0, 0.72),
+    0 0 36px var(--game-accent-soft);
+}
+
+.stage-boot-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(226, 179, 104, 0.56);
+  background: radial-gradient(circle at 30% 30%, var(--game-accent-soft), rgba(11, 13, 18, 0.94));
+  color: var(--accent-gold-bright);
+  box-shadow: 0 0 26px var(--game-accent-glow);
+}
+
+.stage-boot-crest svg {
+  width: 26px;
+  height: 26px;
+}
+
+.stage-boot-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-gold-bright);
+}
+
+.stage-boot-bar {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(226, 179, 104, 0.16);
+  overflow: hidden;
+}
+
+.stage-boot-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--game-accent) 0%, var(--accent-gold-bright) 60%, #fef0c7 100%);
+  animation: rs2-boot-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes rs2-boot-shimmer {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+.ambient-intensity-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+}
+
+.ambient-intensity-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ambient-intensity-btn:hover {
+  color: var(--text-primary);
+  background: rgba(27, 33, 48, 0.72);
+}
+
+.ambient-intensity-btn:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.ambient-intensity-btn.is-active,
+.ambient-intensity-btn[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--game-accent-soft) 0%, rgba(18, 22, 34, 0.88) 100%);
+  border-color: var(--border-strong);
+  color: var(--accent-gold-bright);
+}
+
+.play-telemetry-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.play-telemetry-cta svg {
+  width: 13px;
+  height: 13px;
+}
+
+.speedrun-title-icon {
+  width: 12px;
+  height: 12px;
+  color: var(--accent-gold);
+  flex-shrink: 0;
+}
+
+/* WCAG AAA High-Contrast Accessible Mode (compatible with RS1 & RS2 themes) */
+.app-shell[data-contrast='high'] {
+  --bg-obsidian: #000000;
+  --bg-panel: #07090e;
+  --bg-elevated: #0f131d;
+  --bg-hover: #1b2233;
+  --bg-input: #000000;
+  --text-primary: #ffffff;
+  --text-secondary: #e5e7eb;
+  --text-muted: #d1d5db;
+  --accent-gold: #fde047;
+  --accent-gold-bright: #fef08a;
+  --border-subtle: rgba(253, 224, 71, 0.45);
+  --border-medium: rgba(253, 224, 71, 0.72);
+  --border-strong: #fde047;
+}
+
+.app-shell[data-contrast='high'] .hub-drawer,
+.app-shell[data-contrast='high'] .confirm-dialog,
+.app-shell[data-contrast='high'] .speedrun-card,
+.app-shell[data-contrast='high'] .menu-fab,
+.app-shell[data-contrast='high'] .trainer-status-pill,
+.app-shell[data-contrast='high'] .toast {
+  background: #05070c;
+  border-width: 1.5px;
+  border-color: #fde047;
+  opacity: 1;
+}
+
+.app-shell[data-contrast='high'] .play-section,
+.app-shell[data-contrast='high'] .codex-card,
+.app-shell[data-contrast='high'] .profile-card,
+.app-shell[data-contrast='high'] .trainer-toggle-card,
+.app-shell[data-contrast='high'] .trainer-slider-card,
+.app-shell[data-contrast='high'] .gamepad-tester-card,
+.app-shell[data-contrast='high'] .play-telemetry-card {
+  background: #0a0d15;
+  border-color: rgba(253, 224, 71, 0.62);
+}
+
+.app-shell[data-contrast='high'] :focus-visible {
+  outline: 2.5px solid #fde047 !important;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-boot-bar-fill {
+    animation: none;
+    width: 100%;
+    transform: none;
+    opacity: 0.7;
+  }
+}

@@ -15,8 +15,10 @@ import {
   MIN_GAMEPAD_DEADZONE,
   PlayerProfileManager,
   PROFILES_STORAGE_KEY,
+  VALID_AMBIENT_VFX_INTENSITIES,
   VALID_PROFILE_AVATARS,
   VALID_VISUAL_FILTERS,
+  type AmbientVfxIntensity,
   type ProfileAvatar,
   type ProfileExportEnvelope,
   type VisualFilterPreset,
@@ -132,9 +134,12 @@ describe('PlayerProfileManager bootstrap & legacy migration', () => {
       keybindsJson: null,
       visualFilter: 'off',
       ambientVfx: true,
+      ambientVfxIntensity: 'subtle',
+      highContrast: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
     expect(VALID_VISUAL_FILTERS).toEqual(['off', 'torchlight', 'retro', 'night']);
+    expect(VALID_AMBIENT_VFX_INTENSITIES).toEqual(['off', 'subtle', 'vivid']);
     expect(emptyMgr.getActiveProfileId()).toBe(active.id);
 
     // Pre-existing live RS1 + RS2 saves + keybinds get snapshotted automatically on first boot
@@ -335,12 +340,15 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       keybindsJson: null,
       visualFilter: 'off',
       ambientVfx: true,
+      ambientVfxIntensity: 'subtle',
+      highContrast: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
     mgr.updateActivePreferences({
       keybindsJson: '{"preset":"wasd"}',
       visualFilter: 'torchlight',
       ambientVfx: false,
+      highContrast: true,
       gamepadDeadzone: 0.22,
     });
     expect(mgr.getActiveProfile().preferences).toEqual({
@@ -349,6 +357,8 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       keybindsJson: '{"preset":"wasd"}',
       visualFilter: 'torchlight',
       ambientVfx: false,
+      ambientVfxIntensity: 'off',
+      highContrast: true,
       gamepadDeadzone: 0.22,
     });
 
@@ -452,6 +462,8 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       keybindsJson: '{"v":1}',
       visualFilter: 'retro',
       ambientVfx: false,
+      ambientVfxIntensity: 'off',
+      highContrast: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
 
@@ -697,6 +709,8 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       keybindsJson: null,
       visualFilter: 'off',
       ambientVfx: true,
+      ambientVfxIntensity: 'subtle',
+      highContrast: false,
       gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
 
@@ -736,7 +750,89 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     const reloadedMgr = new PlayerProfileManager(storage, PATHS);
     expect(reloadedMgr.getActiveProfile().preferences.visualFilter).toBe('night');
     expect(reloadedMgr.getActiveProfile().preferences.ambientVfx).toBe(false);
+    expect(reloadedMgr.getActiveProfile().preferences.ambientVfxIntensity).toBe('off');
+    expect(reloadedMgr.getActiveProfile().preferences.highContrast).toBe(false);
     expect(reloadedMgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.25);
+
+    // Cycle ambientVfxIntensity & highContrast, verify legacy ambientVfx boolean stays synced
+    for (const intensity of VALID_AMBIENT_VFX_INTENSITIES) {
+      reloadedMgr.updateActivePreferences({ ambientVfxIntensity: intensity });
+      expect(reloadedMgr.getActiveProfile().preferences.ambientVfxIntensity).toBe(intensity);
+      expect(reloadedMgr.getActiveProfile().preferences.ambientVfx).toBe(intensity !== 'off');
+    }
+    // Invalid intensity ignored; boolean ambientVfx: true preserves 'vivid', false drops to 'off', true from 'off' restores 'subtle'
+    reloadedMgr.updateActivePreferences({
+      ambientVfxIntensity: 'nuclear' as AmbientVfxIntensity,
+      highContrast: true,
+    });
+    expect(reloadedMgr.getActiveProfile().preferences.ambientVfxIntensity).toBe('vivid');
+    expect(reloadedMgr.getActiveProfile().preferences.highContrast).toBe(true);
+
+    reloadedMgr.updateActivePreferences({ ambientVfx: true });
+    expect(reloadedMgr.getActiveProfile().preferences.ambientVfxIntensity).toBe('vivid');
+    reloadedMgr.updateActivePreferences({ ambientVfx: false });
+    expect(reloadedMgr.getActiveProfile().preferences.ambientVfxIntensity).toBe('off');
+    expect(reloadedMgr.getActiveProfile().preferences.ambientVfx).toBe(false);
+    reloadedMgr.updateActivePreferences({ ambientVfx: true });
+    expect(reloadedMgr.getActiveProfile().preferences.ambientVfxIntensity).toBe('subtle');
+    expect(reloadedMgr.getActiveProfile().preferences.ambientVfx).toBe(true);
+
+    // Legacy migration: ambientVfx: false without ambientVfxIntensity -> 'off'; ambientVfx: true -> 'subtle'; invalid highContrast -> false
+    const migrationStorage = new MemoryStorage();
+    migrationStorage.setItem(
+      PROFILES_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 2,
+        activeProfileId: 'legacy-off',
+        profiles: [
+          {
+            id: 'legacy-off',
+            name: 'Legacy Off',
+            avatar: 'rogue',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            rs1Bundle: null,
+            rs2Bundle: null,
+            preferences: {
+              lastGame: 'rs2',
+              widescreen: true,
+              keybindsJson: null,
+              visualFilter: 'off',
+              ambientVfx: false,
+              highContrast: 'yes',
+            },
+          },
+          {
+            id: 'legacy-on',
+            name: 'Legacy On',
+            avatar: 'gold',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            rs1Bundle: null,
+            rs2Bundle: null,
+            preferences: {
+              lastGame: 'rs1',
+              widescreen: true,
+              keybindsJson: null,
+              visualFilter: 'torchlight',
+              ambientVfx: true,
+              ambientVfxIntensity: 'invalid-level',
+              highContrast: true,
+            },
+          },
+        ],
+      }),
+    );
+
+    const migrated = new PlayerProfileManager(migrationStorage, PATHS);
+    expect(migrated.getActiveProfile().preferences.ambientVfxIntensity).toBe('off');
+    expect(migrated.getActiveProfile().preferences.ambientVfx).toBe(false);
+    expect(migrated.getActiveProfile().preferences.highContrast).toBe(false);
+
+    const legacyOn = migrated.listProfiles().find((p) => p.id === 'legacy-on')!;
+    expect(legacyOn.preferences.ambientVfxIntensity).toBe('subtle');
+    expect(legacyOn.preferences.ambientVfx).toBe(true);
+    expect(legacyOn.preferences.highContrast).toBe(true);
   });
 
   it('maintains rolling save backups (max 3 per game per profile), auto-captures before overwrite/clear, and restores cleanly', () => {

@@ -42,6 +42,14 @@ export const VALID_VISUAL_FILTERS: readonly VisualFilterPreset[] = [
   'night',
 ] as const;
 
+export type AmbientVfxIntensity = 'off' | 'subtle' | 'vivid';
+
+export const VALID_AMBIENT_VFX_INTENSITIES = [
+  'off',
+  'subtle',
+  'vivid',
+] as const;
+
 export const MIN_GAMEPAD_DEADZONE = 0.1;
 export const MAX_GAMEPAD_DEADZONE = 0.5;
 export const DEFAULT_GAMEPAD_DEADZONE = 0.35;
@@ -67,6 +75,8 @@ export interface ProfilePreferences {
   keybindsJson: string | null;
   visualFilter: VisualFilterPreset;
   ambientVfx: boolean;
+  ambientVfxIntensity: AmbientVfxIntensity;
+  highContrast: boolean;
   gamepadDeadzone: number;
 }
 
@@ -178,6 +188,10 @@ function isValidVisualFilter(value: unknown): value is VisualFilterPreset {
   );
 }
 
+function isValidAmbientVfxIntensity(value: unknown): value is AmbientVfxIntensity {
+  return value === 'off' || value === 'subtle' || value === 'vivid';
+}
+
 function createDefaultPreferences(keybindsJson: string | null = null): ProfilePreferences {
   return {
     lastGame: 'rs2',
@@ -185,6 +199,8 @@ function createDefaultPreferences(keybindsJson: string | null = null): ProfilePr
     keybindsJson,
     visualFilter: 'off',
     ambientVfx: true,
+    ambientVfxIntensity: 'subtle',
+    highContrast: false,
     gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
   };
 }
@@ -194,12 +210,23 @@ function sanitizePreferences(raw: unknown): ProfilePreferences {
     return createDefaultPreferences();
   }
   const rec = raw as Record<string, unknown>;
+  const ambientVfxIntensity: AmbientVfxIntensity = isValidAmbientVfxIntensity(
+    rec.ambientVfxIntensity,
+  )
+    ? rec.ambientVfxIntensity
+    : typeof rec.ambientVfx === 'boolean'
+      ? rec.ambientVfx
+        ? 'subtle'
+        : 'off'
+      : 'subtle';
   return {
     lastGame: isValidGameId(rec.lastGame) ? rec.lastGame : 'rs2',
     widescreen: typeof rec.widescreen === 'boolean' ? rec.widescreen : true,
     keybindsJson: typeof rec.keybindsJson === 'string' ? rec.keybindsJson : null,
     visualFilter: isValidVisualFilter(rec.visualFilter) ? rec.visualFilter : 'off',
-    ambientVfx: typeof rec.ambientVfx === 'boolean' ? rec.ambientVfx : true,
+    ambientVfx: ambientVfxIntensity !== 'off',
+    ambientVfxIntensity,
+    highContrast: typeof rec.highContrast === 'boolean' ? rec.highContrast : false,
     gamepadDeadzone:
       typeof rec.gamepadDeadzone === 'number' && Number.isFinite(rec.gamepadDeadzone)
         ? clampGamepadDeadzone(rec.gamepadDeadzone)
@@ -972,8 +999,22 @@ export class PlayerProfileManager {
     if (patch.visualFilter !== undefined && isValidVisualFilter(patch.visualFilter)) {
       active.preferences.visualFilter = patch.visualFilter;
     }
-    if (typeof patch.ambientVfx === 'boolean') {
+    if (
+      patch.ambientVfxIntensity !== undefined &&
+      isValidAmbientVfxIntensity(patch.ambientVfxIntensity)
+    ) {
+      active.preferences.ambientVfxIntensity = patch.ambientVfxIntensity;
+      active.preferences.ambientVfx = patch.ambientVfxIntensity !== 'off';
+    } else if (typeof patch.ambientVfx === 'boolean') {
       active.preferences.ambientVfx = patch.ambientVfx;
+      active.preferences.ambientVfxIntensity = patch.ambientVfx
+        ? active.preferences.ambientVfxIntensity === 'off'
+          ? 'subtle'
+          : active.preferences.ambientVfxIntensity
+        : 'off';
+    }
+    if (typeof patch.highContrast === 'boolean') {
+      active.preferences.highContrast = patch.highContrast;
     }
     if (typeof patch.gamepadDeadzone === 'number' && Number.isFinite(patch.gamepadDeadzone)) {
       active.preferences.gamepadDeadzone = clampGamepadDeadzone(patch.gamepadDeadzone);
