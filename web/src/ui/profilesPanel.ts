@@ -191,6 +191,29 @@ function findPresetDescriptor(id: string | undefined): PresetDescriptor | null {
   return RS2_SAVE_PRESETS.find((preset) => preset.id === id) ?? null;
 }
 
+function buildBundleReadStorage(
+  entries: Readonly<Record<string, string>>,
+  prefix: string,
+): Pick<Storage, 'length' | 'key' | 'getItem'> {
+  const keys = Object.keys(entries);
+  const fullMap = new Map<string, string>();
+  for (const key of keys) {
+    fullMap.set(`${prefix}${key}`, entries[key]);
+  }
+  const fullKeys = Array.from(fullMap.keys());
+  return {
+    get length(): number {
+      return fullKeys.length;
+    },
+    key(index: number): string | null {
+      return fullKeys[index] ?? null;
+    },
+    getItem(k: string): string | null {
+      return fullMap.get(k) ?? null;
+    },
+  };
+}
+
 function formatBackupTimestamp(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
@@ -1889,12 +1912,67 @@ export class ProfilesPanel {
     }
   };
 
+  private buildRestoreDiffPreview(snapshot: RollingBackupSnapshot | undefined): string {
+    const activeGame = this.deps.getActiveGame();
+    const baseLine = snapshot
+      ? `Restore "${snapshot.reason}" snapshot? Your current live ${getGameTitle(activeGame)} save will be replaced and reloaded.`
+      : `Restoring this snapshot will replace your current live ${getGameTitle(activeGame)} save and reload the runtime.`;
+
+    if (!snapshot) {
+      return baseLine;
+    }
+
+    try {
+      const swfPath = activeGame === 'rs1' ? this.deps.rs1SwfPath : this.deps.rs2SwfPath;
+      const prefix = deriveDefaultStoragePrefix(window.location.hostname, swfPath);
+      const backupStorage = buildBundleReadStorage(snapshot.bundle.entries, prefix);
+
+      if (activeGame === 'rs2') {
+        const cur = this.inspectLiveRs2();
+        const bak = inspectRuffleSaves(backupStorage, {
+          swfPathMatch: swfPath,
+          fallbackPrefix: prefix,
+        });
+        return (
+          `${baseLine}\n` +
+          `Completion: ${cur.overallProgressPercent}% → ${bak.overallProgressPercent}% · ` +
+          `Soulons: ${formatNumber(cur.soulons)} → ${formatNumber(bak.soulons)} · ` +
+          `Zones: ${cur.zonesCompleted}/10 → ${bak.zonesCompleted}/10`
+        );
+      }
+
+      const cur = this.inspectLiveRs1();
+      const bak = inspectRs1Saves(backupStorage, {
+        swfPathMatch: swfPath,
+        fallbackPrefix: prefix,
+      });
+      return (
+        `${baseLine}\n` +
+        `Completion: ${cur.completionPercent}% → ${bak.completionPercent}% · ` +
+        `Best Score: ${formatNumber(cur.bestScore)} → ${formatNumber(bak.bestScore)} · ` +
+        `Distance: ${formatNumber(cur.bestDistance)}m → ${formatNumber(bak.bestDistance)}m`
+      );
+    } catch {
+      return baseLine;
+    }
+  }
+
   private async executeRestoreBackup(snapshotId: string): Promise<void> {
     const activeGame = this.deps.getActiveGame();
     if (this.deps.requestConfirm) {
+      let targetSnap: RollingBackupSnapshot | undefined;
+      try {
+        const activeId = this.deps.profileManager.getActiveProfileId();
+        targetSnap = this.deps.profileManager
+          .listRollingBackups(activeId, activeGame)
+          .find((snap) => snap.id === snapshotId);
+      } catch {
+        targetSnap = undefined;
+      }
+
       const approved = await this.deps.requestConfirm({
         title: `Restore ${getGameTitle(activeGame)} Backup?`,
-        message: `Restoring this snapshot will replace your current live ${getGameTitle(activeGame)} save and reload the runtime.`,
+        message: this.buildRestoreDiffPreview(targetSnap),
         confirmLabel: 'Restore Snapshot',
         cancelLabel: 'Cancel',
         variant: 'primary',

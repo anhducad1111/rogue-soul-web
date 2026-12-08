@@ -31,10 +31,12 @@ import {
   type RemappedKeyTarget,
 } from './core/keyRemapper';
 import {
+  clampGamepadDeadzone,
   PlayerProfileManager,
   type PlayerProfileRecord,
   type VisualFilterPreset,
 } from './core/profileManager';
+import { inspectRs1Saves } from './core/rs1SaveInspector';
 import { buildPresetSaveBundle } from './core/saveBuilder';
 import {
   deriveDefaultStoragePrefix,
@@ -59,7 +61,12 @@ import {
   type RuffleQuality,
 } from './runtime/rufflePlayer';
 import { AmbientVfxLayer } from './ui/ambientVfx';
-import { AppShell, type HubTabId, type ToastVariant } from './ui/appShell';
+import {
+  AppShell,
+  type HubTabId,
+  type PlayTelemetryInfo,
+  type ToastVariant,
+} from './ui/appShell';
 import type { CodexDrawer } from './ui/codexDrawer';
 import { ControlsModal } from './ui/controlsModal';
 import { ProfilesPanel } from './ui/profilesPanel';
@@ -234,6 +241,7 @@ function bootstrap(): void {
   let widescreenEnabled: boolean = resolveProfileWidescreen(initialProfile);
   let visualFilter: VisualFilterPreset = initialProfile.preferences.visualFilter;
   let ambientVfxEnabled: boolean = initialProfile.preferences.ambientVfx;
+  let gamepadDeadzone: number = clampGamepadDeadzone(initialProfile.preferences.gamepadDeadzone);
   let trainerState: TrainerState = createDefaultTrainerState(activeGame, widescreenEnabled);
   const speedrunTimer = new SpeedrunTimer({
     initialGame: activeGame,
@@ -319,6 +327,11 @@ function bootstrap(): void {
     touchOverlay.releaseAll();
   };
 
+  const isGamepadTesterActive = (): boolean =>
+    appShell.isHubOpen() &&
+    appShell.getActiveHubTab() === 'controls' &&
+    !appShell.isConfirmOpen();
+
   const stopGamepadPolling = (): void => {
     if (gamepadRafId !== null) {
       window.cancelAnimationFrame(gamepadRafId);
@@ -332,10 +345,12 @@ function bootstrap(): void {
       gamepadRafId !== null ||
       document.hidden ||
       connectedGamepadId === null ||
-      appShell.isHubOpen() ||
-      appShell.isConfirmOpen() ||
-      controlsModal.isOpen()
+      appShell.isConfirmOpen()
     ) {
+      return;
+    }
+    const testerActive = isGamepadTesterActive();
+    if (!testerActive && (appShell.isHubOpen() || controlsModal.isOpen())) {
       return;
     }
     gamepadRafId = window.requestAnimationFrame(pollGamepadFrame);
@@ -355,6 +370,7 @@ function bootstrap(): void {
 
       if (!isConnected) {
         releaseAllGamepadActions();
+        controlsModal.updateGamepadTelemetry(null);
         stopGamepadPolling();
       }
 
@@ -377,6 +393,7 @@ function bootstrap(): void {
 
     if (tornDown || document.hidden) {
       releaseAllGamepadActions();
+      controlsModal.updateGamepadTelemetry(null);
       return;
     }
 
@@ -390,24 +407,36 @@ function bootstrap(): void {
       syncGamepadConnection(pad, true);
     }
 
+    const buttonCount = pad.buttons.length;
+    gamepadButtonsBuffer.length = buttonCount;
+    for (let i = 0; i < buttonCount; i += 1) {
+      const button = pad.buttons[i];
+      gamepadButtonsBuffer[i] = button.pressed || button.value > 0.5;
+    }
+
+    if (isGamepadTesterActive()) {
+      releaseAllGamepadActions();
+      controlsModal.updateGamepadTelemetry({
+        buttons: gamepadButtonsBuffer,
+        axes: pad.axes,
+        deadzone: gamepadDeadzone,
+      });
+      startGamepadPolling();
+      return;
+    }
+
     if (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal.isOpen()) {
       releaseAllGamepadActions();
+      controlsModal.updateGamepadTelemetry(null);
       return;
     }
 
     if (runtime.isMounted()) {
-      const buttonCount = pad.buttons.length;
-      gamepadButtonsBuffer.length = buttonCount;
-      for (let i = 0; i < buttonCount; i += 1) {
-        const button = pad.buttons[i];
-        gamepadButtonsBuffer[i] = button.pressed || button.value > 0.5;
-      }
-
       const snapshot: GamepadSnapshot = {
         buttons: gamepadButtonsBuffer,
         axes: pad.axes,
       };
-      const delta = pollGamepadDelta(gamepadState, snapshot);
+      const delta = pollGamepadDelta(gamepadState, snapshot, gamepadDeadzone);
       gamepadState = delta.next;
 
       for (const action of delta.pressed) {
@@ -542,6 +571,45 @@ function bootstrap(): void {
     appShell.setTouchButtonActive(visible);
   };
 
+  const refreshPlayTelemetry = (rs2Summary?: RogueSoul2SaveSummary): void => {
+    const liveStorage = getSafeLocalStorage() ?? EMPTY_STORAGE;
+    const profile = profileManager.getActiveProfile();
+
+    if (activeGame === 'rs1') {
+      const rs1 = inspectRs1Saves(liveStorage, {
+        swfPathMatch: RS1_SWF_PATHNAME,
+        fallbackPrefix: rs1Prefix,
+      });
+      const info: PlayTelemetryInfo = {
+        profileName: profile.name,
+        avatar: profile.avatar,
+        game: 'rs1',
+        progressPercent: rs1.completionPercent,
+        primaryStat: rs1.hasSaveData ? `${rs1.bestScore.toLocaleString()} Best` : 'New Run',
+        secondaryStat: `${rs1.awardsUnlocked}/${rs1.awardsTotal} Awards · ${rs1.medalsTotal} Medals`,
+      };
+      appShell.setPlayTelemetry(info);
+      return;
+    }
+
+    const rs2 =
+      rs2Summary ??
+      latestSaveSummary ??
+      inspectRuffleSaves(liveStorage, {
+        swfPathMatch: RS2_SWF_PATHNAME,
+        fallbackPrefix: rs2Prefix,
+      });
+    const info: PlayTelemetryInfo = {
+      profileName: profile.name,
+      avatar: profile.avatar,
+      game: 'rs2',
+      progressPercent: rs2.overallProgressPercent,
+      primaryStat: `${rs2.soulons.toLocaleString()} Soulons`,
+      secondaryStat: `Zones ${rs2.zonesCompleted}/10 · ${rs2.overallProgressPoints}/174 pts`,
+    };
+    appShell.setPlayTelemetry(info);
+  };
+
   const refreshSaveSummary = (): RogueSoul2SaveSummary => {
     const liveStorage = getSafeLocalStorage() ?? EMPTY_STORAGE;
     try {
@@ -555,6 +623,7 @@ function bootstrap(): void {
     });
     latestSaveSummary = summary;
     codexDrawer?.updateSaveSummary(summary);
+    refreshPlayTelemetry(summary);
     return summary;
   };
 
@@ -656,7 +725,16 @@ function bootstrap(): void {
 
     if (hubOpen) {
       releaseAllSyntheticInputs();
-      stopGamepadPolling();
+      if (isGamepadTesterActive()) {
+        startGamepadPolling();
+      } else {
+        stopGamepadPolling();
+        controlsModal.updateGamepadTelemetry(null);
+      }
+
+      if (tab === 'play') {
+        refreshPlayTelemetry();
+      }
       if (tab === 'trainer') {
         probeTrainerBridgeIfDisconnected();
       }
@@ -680,6 +758,7 @@ function bootstrap(): void {
       }
     } else {
       codexDrawer?.setOpen(false);
+      controlsModal.updateGamepadTelemetry(null);
       stopCodexSaveHeartbeat();
       startGamepadPolling();
       runtime.focus();
@@ -759,6 +838,7 @@ function bootstrap(): void {
     speedrunOverlay.setGame(targetGame);
     applyTrainerState(createDefaultTrainerState(targetGame, widescreenEnabled));
     profilesPanel.refresh();
+    refreshPlayTelemetry();
 
     const title = getGameTitle(targetGame);
     try {
@@ -1012,6 +1092,7 @@ function bootstrap(): void {
     onRenameProfile: (profileId: string, newName: string) => {
       if (profileId === profileManager.getActiveProfileId()) {
         appShell.setActiveProfileDisplay(newName);
+        refreshPlayTelemetry();
       }
     },
     requestConfirm: (opts) => appShell.confirm(opts),
@@ -1040,9 +1121,11 @@ function bootstrap(): void {
 
       visualFilter = profile.preferences.visualFilter;
       ambientVfxEnabled = profile.preferences.ambientVfx;
+      gamepadDeadzone = clampGamepadDeadzone(profile.preferences.gamepadDeadzone);
       appShell.setVisualFilter(visualFilter);
       appShell.setAmbientVfxDisplay(ambientVfxEnabled);
       ambientVfx.setEnabled(ambientVfxEnabled);
+      controlsModal.setDeadzone(gamepadDeadzone);
 
       const targetGame: GameId = profile.preferences.lastGame === 'rs1' ? 'rs1' : 'rs2';
       if (targetGame !== activeGame) {
@@ -1082,6 +1165,14 @@ function bootstrap(): void {
         // Ignore profile preference write errors.
       }
     },
+    onDeadzoneChange: (deadzone: number) => {
+      gamepadDeadzone = clampGamepadDeadzone(deadzone);
+      try {
+        profileManager.updateActivePreferences({ gamepadDeadzone });
+      } catch {
+        // Ignore storage persistence errors.
+      }
+    },
     onToast: handleToast,
   });
 
@@ -1114,6 +1205,7 @@ function bootstrap(): void {
       appShell.setSpeedrunButtonActive(visible);
     },
     onToast: handleToast,
+    requestConfirm: (opts) => appShell.confirm(opts),
   });
 
   appShell.attachAmbientVfx(ambientVfx.getElement());
@@ -1153,6 +1245,7 @@ function bootstrap(): void {
   appShell.setVisualFilter(visualFilter);
   appShell.setAmbientVfxDisplay(ambientVfxEnabled);
   appShell.setSpeedrunButtonActive(speedrunOverlay.isVisible());
+  controlsModal.setDeadzone(gamepadDeadzone);
   appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
   appShell.setQualityDisplay(runtime.getQuality());
   applyTrainerState(trainerState);
@@ -1409,6 +1502,7 @@ function bootstrap(): void {
   const handleVisibilityChange = (): void => {
     if (document.hidden) {
       releaseAllSyntheticInputs();
+      controlsModal.updateGamepadTelemetry(null);
       stopGamepadPolling();
       refreshSaveSummary();
     } else {
@@ -1419,6 +1513,7 @@ function bootstrap(): void {
 
   const handlePageHide = (): void => {
     releaseAllSyntheticInputs();
+    controlsModal.updateGamepadTelemetry(null);
     stopGamepadPolling();
     refreshSaveSummary();
   };
@@ -1428,10 +1523,12 @@ function bootstrap(): void {
     appShell.setActiveProfileDisplay(latestProfile.name);
     visualFilter = latestProfile.preferences.visualFilter;
     ambientVfxEnabled = latestProfile.preferences.ambientVfx;
+    gamepadDeadzone = clampGamepadDeadzone(latestProfile.preferences.gamepadDeadzone);
     syncActiveGameTheme(activeGame);
     appShell.setVisualFilter(visualFilter);
     appShell.setAmbientVfxDisplay(ambientVfxEnabled);
     ambientVfx.setEnabled(ambientVfxEnabled);
+    controlsModal.setDeadzone(gamepadDeadzone);
     profilesPanel.refresh();
     refreshSaveSummary();
   };

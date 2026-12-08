@@ -18,11 +18,31 @@ import {
   type SpeedrunSnapshot,
   type SpeedrunTimer,
 } from '../core/speedrunTimer';
+import type { ConfirmDialogOptions } from './confirmDialog';
 
 export interface SpeedrunOverlayDeps {
   timer: SpeedrunTimer;
   onVisibilityChange?: (visible: boolean) => void;
   onToast?: (message: string, variant?: 'info' | 'success' | 'warning' | 'error') => void;
+  requestConfirm?: (opts: ConfirmDialogOptions) => Promise<boolean>;
+}
+
+const SPEEDRUN_COLLAPSED_STORAGE_KEY = 'rs2_web_speedrun_collapsed_v1';
+
+function readPersistedCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SPEEDRUN_COLLAPSED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writePersistedCollapsed(collapsed: boolean): void {
+  try {
+    window.localStorage.setItem(SPEEDRUN_COLLAPSED_STORAGE_KEY, collapsed ? '1' : '0');
+  } catch {
+    // Ignore storage write errors in private or restricted environments.
+  }
 }
 
 function createEl<K extends keyof HTMLElementTagNameMap>(
@@ -54,6 +74,10 @@ export class SpeedrunOverlay {
   private readonly splitsListEl: HTMLDivElement;
   private readonly pbValueEl: HTMLSpanElement;
   private readonly sobValueEl: HTMLSpanElement;
+  private readonly exportPbBtn: HTMLButtonElement;
+  private readonly importPbBtn: HTMLButtonElement;
+  private readonly importPbInput: HTMLInputElement;
+  private readonly clearPbBtn: HTMLButtonElement;
   private readonly splitBtn: HTMLButtonElement;
   private readonly pauseBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
@@ -87,6 +111,7 @@ export class SpeedrunOverlay {
   private readonly handleCollapseClick = (): void => {
     this.collapseBtn.blur();
     this.collapsed = !this.collapsed;
+    writePersistedCollapsed(this.collapsed);
     this.syncCollapseUi();
   };
 
@@ -116,6 +141,87 @@ export class SpeedrunOverlay {
     this.resetBtn.blur();
     this.triggerReset();
   };
+
+  private readonly handleExportPbClick = (): void => {
+    this.exportPbBtn.blur();
+    try {
+      const json = this.deps.timer.exportJson();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'rogue-soul-speedrun-pb.json';
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        window.setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 1000);
+      }
+      this.deps.onToast?.('Exported speedrun PB records to JSON.', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to export PB JSON';
+      this.deps.onToast?.(`Export PB failed: ${msg}`, 'error');
+    }
+  };
+
+  private readonly handleImportPbClick = (): void => {
+    this.importPbBtn.blur();
+    this.importPbInput.value = '';
+    this.importPbInput.click();
+  };
+
+  private readonly handleImportPbChange = (): void => {
+    const file = this.importPbInput.files?.[0];
+    if (!file || this.destroyed) {
+      return;
+    }
+    void file
+      .text()
+      .then((raw) => {
+        if (this.destroyed) {
+          return;
+        }
+        this.deps.timer.importJson(raw);
+        this.renderSnapshot();
+        this.deps.onToast?.('Imported speedrun PB & gold segment records.', 'success');
+      })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : 'Invalid speedrun PB JSON';
+        this.deps.onToast?.(`Import PB failed: ${msg}`, 'error');
+      })
+      .finally(() => {
+        this.importPbInput.value = '';
+      });
+  };
+
+  private readonly handleClearPbClick = (): void => {
+    this.clearPbBtn.blur();
+    void this.executeClearPb();
+  };
+
+  private async executeClearPb(): Promise<void> {
+    const snap = this.deps.timer.getSnapshot();
+    const gameTitle = snap.game === 'rs1' ? 'Rogue Soul 1' : 'Rogue Soul 2';
+    if (this.deps.requestConfirm) {
+      const approved = await this.deps.requestConfirm({
+        title: `Clear ${gameTitle} Personal Best?`,
+        message: `This will permanently erase your saved Personal Best and Gold segment records for ${gameTitle}.`,
+        confirmLabel: 'Clear PB',
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (!approved || this.destroyed) {
+        return;
+      }
+    }
+    this.deps.timer.clearPersonalBest();
+    this.renderSnapshot();
+    this.deps.onToast?.(`Cleared ${gameTitle} speedrun PB records.`, 'info');
+  }
 
   public constructor(deps: SpeedrunOverlayDeps) {
     this.deps = deps;
@@ -181,7 +287,33 @@ export class SpeedrunOverlay {
     sobPair.appendChild(this.sobValueEl);
 
     summaryEl.append(pbPair, sobPair);
-    this.bodyEl.append(this.splitsListEl, summaryEl);
+
+    // Inline PB QoL Toolbar (Export / Import / Clear PB)
+    const pbToolbar = createEl('div', 'speedrun-pb-toolbar');
+    pbToolbar.dataset.testid = 'speedrun-pb-toolbar';
+
+    this.exportPbBtn = createEl('button', 'speedrun-pb-btn', 'Export PB');
+    this.exportPbBtn.type = 'button';
+    this.exportPbBtn.dataset.testid = 'speedrun-export-pb';
+    this.exportPbBtn.title = 'Export speedrun PB & gold segments (.json)';
+
+    this.importPbBtn = createEl('button', 'speedrun-pb-btn', 'Import PB');
+    this.importPbBtn.type = 'button';
+    this.importPbBtn.dataset.testid = 'speedrun-import-pb';
+    this.importPbBtn.title = 'Import speedrun PB records (.json)';
+
+    this.importPbInput = createEl('input', 'save-file-input');
+    this.importPbInput.type = 'file';
+    this.importPbInput.accept = '.json,application/json';
+    this.importPbInput.dataset.testid = 'speedrun-import-input';
+
+    this.clearPbBtn = createEl('button', 'speedrun-pb-btn speedrun-pb-btn--danger', 'Clear PB');
+    this.clearPbBtn.type = 'button';
+    this.clearPbBtn.dataset.testid = 'speedrun-clear-pb';
+    this.clearPbBtn.title = 'Clear Personal Best for active game';
+
+    pbToolbar.append(this.exportPbBtn, this.importPbBtn, this.importPbInput, this.clearPbBtn);
+    this.bodyEl.append(this.splitsListEl, summaryEl, pbToolbar);
 
     // Controls Row
     const controlsRow = createEl('div', 'speedrun-controls');
@@ -210,8 +342,14 @@ export class SpeedrunOverlay {
     this.splitBtn.addEventListener('click', this.handleSplitClick);
     this.pauseBtn.addEventListener('click', this.handlePauseClick);
     this.resetBtn.addEventListener('click', this.handleResetClick);
+    this.exportPbBtn.addEventListener('click', this.handleExportPbClick);
+    this.importPbBtn.addEventListener('click', this.handleImportPbClick);
+    this.importPbInput.addEventListener('change', this.handleImportPbChange);
+    this.clearPbBtn.addEventListener('click', this.handleClearPbClick);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
+    this.collapsed = readPersistedCollapsed();
+    this.syncCollapseUi();
     this.renderSnapshot();
   }
 
@@ -317,6 +455,10 @@ export class SpeedrunOverlay {
     this.splitBtn.removeEventListener('click', this.handleSplitClick);
     this.pauseBtn.removeEventListener('click', this.handlePauseClick);
     this.resetBtn.removeEventListener('click', this.handleResetClick);
+    this.exportPbBtn.removeEventListener('click', this.handleExportPbClick);
+    this.importPbBtn.removeEventListener('click', this.handleImportPbClick);
+    this.importPbInput.removeEventListener('change', this.handleImportPbChange);
+    this.clearPbBtn.removeEventListener('click', this.handleClearPbClick);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.root.remove();
   }
@@ -454,6 +596,7 @@ export class SpeedrunOverlay {
 
     this.pbValueEl.textContent = formatSpeedrunTime(snap.personalBestMs);
     this.sobValueEl.textContent = formatSpeedrunTime(snap.sumOfBestMs);
+    this.clearPbBtn.disabled = snap.personalBestMs === null && snap.sumOfBestMs === null;
 
     // Buttons state
     if (snap.status === 'idle') {

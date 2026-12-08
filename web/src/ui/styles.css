@@ -3638,6 +3638,7 @@ kbd {
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-secondary);
+  white-space: pre-line;
 }
 
 .confirm-dialog-footer {
@@ -4590,5 +4591,299 @@ kbd {
   .speedrun-card.is-pb-celebration::after {
     animation: none;
     display: none;
+  }
+}
+
+/* ============================================================================
+ * Round 7: Active-Profile Telemetry Card, Live Gamepad Tester & Speedrun PB QoL
+ * ============================================================================ */
+
+.play-telemetry-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: linear-gradient(
+    140deg,
+    var(--game-accent-soft) 0%,
+    rgba(20, 24, 34, 0.92) 55%,
+    rgba(226, 179, 104, 0.1) 100%
+  );
+  text-align: left;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.play-telemetry-card:hover {
+  border-color: var(--accent-gold);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.play-telemetry-card:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.play-telemetry-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(220, 38, 38, 0.58);
+  background: radial-gradient(circle at 30% 30%, rgba(220, 38, 38, 0.36), rgba(15, 17, 24, 0.94));
+  color: #fecaca;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.play-telemetry-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.play-telemetry-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.play-telemetry-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.play-telemetry-pct {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-gold-bright);
+  flex-shrink: 0;
+}
+
+.play-telemetry-stats {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.play-telemetry-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(8, 10, 15, 0.9);
+  border: 1px solid rgba(226, 179, 104, 0.16);
+  overflow: hidden;
+}
+
+.play-telemetry-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--game-accent) 0%, var(--accent-gold-bright) 100%);
+  transition: width 260ms var(--ease-standard);
+}
+
+.play-telemetry-cta {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-gold);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Live Controller Tester & Deadzone */
+.gamepad-tester-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(11, 14, 21, 0.72);
+}
+
+.gamepad-tester-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gamepad-tester-header .section-heading {
+  margin-bottom: 0;
+}
+
+.gamepad-tester-grid {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.gamepad-stick-scope {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.gamepad-stick-svg {
+  width: 92px;
+  height: 92px;
+  display: block;
+}
+
+.stick-ring-outer {
+  fill: rgba(8, 10, 16, 0.85);
+  stroke: rgba(226, 179, 104, 0.32);
+  stroke-width: 1.5;
+}
+
+.stick-crosshair {
+  stroke: rgba(148, 163, 184, 0.22);
+  stroke-width: 1;
+}
+
+.stick-ring-deadzone {
+  fill: rgba(226, 179, 104, 0.08);
+  stroke: rgba(226, 179, 104, 0.6);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 2;
+}
+
+.stick-cursor {
+  fill: #94a3b8;
+  stroke: #0b0d12;
+  stroke-width: 1.5;
+}
+
+.stick-cursor.is-active {
+  fill: var(--accent-gold-bright);
+}
+
+.gamepad-axis-readout {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #939eb0;
+  white-space: nowrap;
+}
+
+.gamepad-tester-right {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.gamepad-lamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gamepad-lamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(16, 20, 30, 0.86);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #939eb0;
+  transition: background 80ms ease, border-color 80ms ease, color 80ms ease;
+}
+
+.gamepad-lamp.is-active {
+  border-color: var(--accent-gold-bright);
+  background: rgba(226, 179, 104, 0.28);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(226, 179, 104, 0.35);
+}
+
+.gamepad-deadzone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gamepad-deadzone-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Speedrun PB Export / Import / Clear Toolbar */
+.speedrun-pb-toolbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.speedrun-pb-btn {
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(226, 179, 104, 0.22);
+  background: rgba(20, 25, 36, 0.78);
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.speedrun-pb-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-pb-btn:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.speedrun-pb-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.speedrun-pb-btn--danger:hover:not(:disabled) {
+  border-color: var(--border-crimson);
+  color: #fecaca;
+}
+
+@media (max-width: 480px) {
+  .gamepad-tester-grid {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .gamepad-tester-right {
+    width: 100%;
   }
 }

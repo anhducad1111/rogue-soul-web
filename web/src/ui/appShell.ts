@@ -12,7 +12,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import type { VisualFilterPreset } from '../core/profileManager';
+import type { ProfileAvatar, VisualFilterPreset } from '../core/profileManager';
 import type { GameId } from '../core/solCodec';
 import {
   TRAINER_DEFAULT_FPS,
@@ -36,6 +36,15 @@ export interface TrainerPillState {
   infiniteStamina: boolean;
   scrollTempo: number;
   fps: number;
+}
+
+export interface PlayTelemetryInfo {
+  profileName: string;
+  avatar: ProfileAvatar;
+  game: GameId;
+  progressPercent: number;
+  primaryStat: string;
+  secondaryStat: string;
 }
 
 export interface AppShellCallbacks {
@@ -105,6 +114,41 @@ const HUB_TABS: readonly HubTabDef[] = [
 const TOAST_DURATION_MS = 3400;
 const TOAST_EXIT_MS = 240;
 const MAX_VISIBLE_TOASTS = 3;
+
+const AVATAR_MEDALLION_STYLES: Readonly<
+  Record<ProfileAvatar, { readonly letter: string; readonly bg: string; readonly border: string; readonly color: string }>
+> = {
+  rogue: {
+    letter: 'R',
+    bg: 'radial-gradient(circle at 30% 30%, rgba(220, 38, 38, 0.36), rgba(15, 17, 24, 0.94))',
+    border: 'rgba(220, 38, 38, 0.58)',
+    color: '#fecaca',
+  },
+  assassin: {
+    letter: 'A',
+    bg: 'radial-gradient(circle at 30% 30%, rgba(34, 197, 94, 0.32), rgba(13, 20, 18, 0.94))',
+    border: 'rgba(34, 197, 94, 0.55)',
+    color: '#bbf7d0',
+  },
+  knight: {
+    letter: 'K',
+    bg: 'radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.32), rgba(13, 19, 28, 0.94))',
+    border: 'rgba(56, 189, 248, 0.55)',
+    color: '#bae6fd',
+  },
+  mage: {
+    letter: 'M',
+    bg: 'radial-gradient(circle at 30% 30%, rgba(168, 85, 247, 0.34), rgba(20, 14, 28, 0.94))',
+    border: 'rgba(168, 85, 247, 0.58)',
+    color: '#e9d5ff',
+  },
+  gold: {
+    letter: 'G',
+    bg: 'radial-gradient(circle at 30% 30%, rgba(226, 179, 104, 0.38), rgba(24, 19, 11, 0.94))',
+    border: 'rgba(226, 179, 104, 0.72)',
+    color: '#fde68a',
+  },
+};
 
 const SHAPES_VOLUME_ON: readonly SvgShapeSpec[] = [
   { tag: 'polygon', attrs: { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' } },
@@ -253,6 +297,13 @@ export class AppShell {
   private readonly gamepadDotEl: HTMLSpanElement;
 
   // Play Tab Controls
+  private readonly playTelemetryBtn: HTMLButtonElement;
+  private readonly playTelemetryAvatarEl: HTMLSpanElement;
+  private readonly playTelemetryNameEl: HTMLSpanElement;
+  private readonly playTelemetryGameEl: HTMLSpanElement;
+  private readonly playTelemetryPctEl: HTMLSpanElement;
+  private readonly playTelemetryStatsEl: HTMLSpanElement;
+  private readonly playTelemetryFillEl: HTMLDivElement;
   private readonly widescreenBtn: HTMLButtonElement;
   private readonly classicBtn: HTMLButtonElement;
   private readonly viewportResBadgeEl: HTMLSpanElement;
@@ -534,6 +585,44 @@ export class AppShell {
     playPanel.setAttribute('role', 'tabpanel');
     playPanel.setAttribute('aria-labelledby', 'hub-tab-play');
 
+    // Play Panel -> Active Profile Telemetry Card
+    this.playTelemetryBtn = createEl('button', 'play-telemetry-card');
+    this.playTelemetryBtn.type = 'button';
+    this.playTelemetryBtn.dataset.testid = 'play-telemetry-card';
+    this.playTelemetryBtn.title = 'Open Player Profiles & Save Inspector';
+
+    this.playTelemetryAvatarEl = createEl('span', 'play-telemetry-avatar', 'R');
+    this.playTelemetryAvatarEl.setAttribute('aria-hidden', 'true');
+
+    const telemetryBody = createEl('div', 'play-telemetry-body');
+    const telemetryTop = createEl('div', 'play-telemetry-top');
+    this.playTelemetryNameEl = createEl('span', 'play-telemetry-name', 'Duke');
+    this.playTelemetryGameEl = createEl('span', 'stat-pill stat-pill--gold', 'RS2');
+    this.playTelemetryPctEl = createEl('span', 'play-telemetry-pct', '0%');
+    telemetryTop.append(
+      this.playTelemetryNameEl,
+      this.playTelemetryGameEl,
+      this.playTelemetryPctEl,
+    );
+
+    this.playTelemetryStatsEl = createEl(
+      'span',
+      'play-telemetry-stats',
+      'Active profile ready · Click to manage saves & backups',
+    );
+
+    const telemetryTrack = createEl('div', 'play-telemetry-track');
+    this.playTelemetryFillEl = createEl('div', 'play-telemetry-fill');
+    this.playTelemetryFillEl.style.width = '0%';
+    telemetryTrack.appendChild(this.playTelemetryFillEl);
+
+    telemetryBody.append(telemetryTop, this.playTelemetryStatsEl, telemetryTrack);
+
+    const telemetryCta = createEl('span', 'play-telemetry-cta', 'Profiles →');
+    telemetryCta.setAttribute('aria-hidden', 'true');
+
+    this.playTelemetryBtn.append(this.playTelemetryAvatarEl, telemetryBody, telemetryCta);
+
     // Play Panel -> Viewport Mode Section
     const viewportSection = createEl('section', 'play-section');
     viewportSection.appendChild(createEl('h3', 'section-heading', 'Viewport Mode'));
@@ -730,7 +819,13 @@ export class AppShell {
     );
     displaySection.append(qualityRow, actionsGrid);
 
-    playPanel.append(viewportSection, atmosphereSection, audioSection, displaySection);
+    playPanel.append(
+      this.playTelemetryBtn,
+      viewportSection,
+      atmosphereSection,
+      audioSection,
+      displaySection,
+    );
 
     // Mountable slot panels for Trainer, Profiles, Controls, Codex
     const trainerPanelSlot = createEl('div', 'hub-panel');
@@ -929,6 +1024,26 @@ export class AppShell {
     const trimmed = name.trim();
     this.fabProfileEl.textContent = trimmed;
     this.fabProfileEl.title = trimmed.length > 0 ? `Active profile: ${trimmed}` : '';
+  }
+
+  public setPlayTelemetry(info: PlayTelemetryInfo): void {
+    const clampedPct = Math.max(0, Math.min(100, Math.round(info.progressPercent)));
+    const spec = AVATAR_MEDALLION_STYLES[info.avatar] ?? AVATAR_MEDALLION_STYLES.rogue;
+    const isRs1 = info.game === 'rs1';
+
+    this.playTelemetryAvatarEl.textContent = spec.letter;
+    this.playTelemetryAvatarEl.style.background = spec.bg;
+    this.playTelemetryAvatarEl.style.borderColor = spec.border;
+    this.playTelemetryAvatarEl.style.color = spec.color;
+
+    this.playTelemetryNameEl.textContent = info.profileName;
+    this.playTelemetryGameEl.textContent = isRs1 ? 'RS1' : 'RS2';
+    this.playTelemetryGameEl.className = isRs1
+      ? 'stat-pill stat-pill--crimson'
+      : 'stat-pill stat-pill--gold';
+    this.playTelemetryPctEl.textContent = `${clampedPct}%`;
+    this.playTelemetryStatsEl.textContent = `${info.primaryStat} · ${info.secondaryStat}`;
+    this.playTelemetryFillEl.style.width = `${clampedPct}%`;
   }
 
   public setCheatIndicator(active: boolean): void {
@@ -1301,6 +1416,12 @@ export class AppShell {
     this.widescreenBtn.addEventListener('click', () => {
       this.widescreenBtn.blur();
       this.callbacks.onWidescreenChange(true);
+    });
+
+    this.playTelemetryBtn.addEventListener('click', () => {
+      this.playTelemetryBtn.blur();
+      this.setActiveHubTab('profiles');
+      this.callbacks.onOpenHubTab?.('profiles');
     });
 
     this.classicBtn.addEventListener('click', () => {

@@ -79,12 +79,12 @@ export const SPEEDRUN_SPLIT_PRESETS: Readonly<Record<GameId, readonly SpeedrunSp
       { id: 'z10', label: 'Zone 10 — Dark Zoul' },
     ]),
     rs1: Object.freeze([
-      { id: 'd500', label: '500m — Outskirts' },
-      { id: 'd1000', label: '1,000m — Bronze' },
-      { id: 'd1500', label: '1,500m — Town' },
-      { id: 'd2000', label: '2,000m — Silver' },
-      { id: 'd3000', label: '3,000m — Gold' },
-      { id: 'd4000', label: '4,000m — Platinum' },
+      { id: 'd500', label: '500m — Bronze' },
+      { id: 'd1000', label: '1,000m — Silver' },
+      { id: 'd1500', label: '1,500m — Zone 4' },
+      { id: 'd2000', label: '2,000m — Gold' },
+      { id: 'd3000', label: '3,000m — Platinum' },
+      { id: 'd4000', label: '4,000m — Legend' },
     ]),
   });
 

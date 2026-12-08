@@ -63,7 +63,14 @@ describe('SpeedrunTimer lifecycle, PB/Gold tracking, and persistence', () => {
     });
 
     expect(timer.getGame()).toBe('rs1');
-    expect(SPEEDRUN_SPLIT_PRESETS.rs1).toHaveLength(6);
+    expect(SPEEDRUN_SPLIT_PRESETS.rs1.map((s) => s.label)).toEqual([
+      '500m — Bronze',
+      '1,000m — Silver',
+      '1,500m — Zone 4',
+      '2,000m — Gold',
+      '3,000m — Platinum',
+      '4,000m — Legend',
+    ]);
     expect(SPEEDRUN_SPLIT_PRESETS.rs2).toHaveLength(10);
 
     // Split while idle is a safe no-op

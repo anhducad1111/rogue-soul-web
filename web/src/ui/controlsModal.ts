@@ -15,11 +15,24 @@ import {
   type ControlPresetName,
   type GameAction,
 } from '../core/keyRemapper';
+import {
+  clampGamepadDeadzone,
+  DEFAULT_GAMEPAD_DEADZONE,
+  MAX_GAMEPAD_DEADZONE,
+  MIN_GAMEPAD_DEADZONE,
+} from '../core/profileManager';
+
+export interface GamepadTelemetrySnapshot {
+  readonly buttons: readonly boolean[];
+  readonly axes: readonly number[];
+  readonly deadzone: number;
+}
 
 export interface ControlsModalDeps {
   remapper: KeyRemapper;
   onBindingsChanged: () => void;
   onToast: (message: string, variant?: 'info' | 'success' | 'warning' | 'error') => void;
+  onDeadzoneChange?: (deadzone: number) => void;
 }
 
 interface ActionMeta {
@@ -141,6 +154,32 @@ function formatKeyCode(code: string): string {
   return code;
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const STICK_SCOPE_CENTER = 46;
+const STICK_SCOPE_RADIUS = 36;
+
+interface GamepadLampDef {
+  readonly index: number;
+  readonly label: string;
+}
+
+const GAMEPAD_LAMP_DEFS: readonly GamepadLampDef[] = [
+  { index: 0, label: 'A' },
+  { index: 1, label: 'B' },
+  { index: 2, label: 'X' },
+  { index: 3, label: 'Y' },
+  { index: 4, label: 'LB' },
+  { index: 5, label: 'RB' },
+  { index: 6, label: 'LT' },
+  { index: 7, label: 'RT' },
+  { index: 8, label: 'Sel' },
+  { index: 9, label: 'Start' },
+  { index: 12, label: '↑' },
+  { index: 13, label: '↓' },
+  { index: 14, label: '←' },
+  { index: 15, label: '→' },
+];
+
 function createEl<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -173,9 +212,16 @@ export class ControlsModal {
   private readonly gamepadDotEl: HTMLSpanElement;
   private readonly gamepadLabelEl: HTMLSpanElement;
   private readonly gamepadNameEl: HTMLSpanElement;
+  private readonly stickDeadzoneCircle: SVGCircleElement;
+  private readonly stickCursorDot: SVGCircleElement;
+  private readonly stickAxisReadoutEl: HTMLSpanElement;
+  private readonly deadzoneSliderEl: HTMLInputElement;
+  private readonly deadzoneReadoutEl: HTMLSpanElement;
+  private readonly gamepadLampEls = new Map<number, HTMLSpanElement>();
   private readonly keycapButtons = new Map<GameAction, HTMLButtonElement>();
   private readonly keycapHandlers = new Map<GameAction, () => void>();
 
+  private deadzoneValue = DEFAULT_GAMEPAD_DEADZONE;
   private openState = false;
   private embeddedActive = false;
   private keyListenerAttached = false;
@@ -262,6 +308,103 @@ export class ControlsModal {
     );
     gamepadBanner.append(this.gamepadStatusEl, this.gamepadNameEl);
     this.bodyEl.appendChild(gamepadBanner);
+
+    // Live Gamepad Tester & Deadzone Card
+    const testerCard = createEl('section', 'gamepad-tester-card');
+    testerCard.dataset.testid = 'gamepad-tester-card';
+    testerCard.setAttribute('aria-label', 'Live Controller Tester and Deadzone');
+
+    const testerHeader = createEl('div', 'gamepad-tester-header');
+    testerHeader.appendChild(createEl('h3', 'section-heading', 'Live Controller Tester & Deadzone'));
+    this.deadzoneReadoutEl = createEl(
+      'span',
+      'stat-pill stat-pill--gold',
+      `Deadzone ${Math.round(this.deadzoneValue * 100)}%`,
+    );
+    this.deadzoneReadoutEl.dataset.testid = 'gamepad-deadzone-readout';
+    testerHeader.appendChild(this.deadzoneReadoutEl);
+    testerCard.appendChild(testerHeader);
+
+    const testerGrid = createEl('div', 'gamepad-tester-grid');
+
+    // Left: SVG Analog Stick Scope
+    const scopeWrap = createEl('div', 'gamepad-stick-scope');
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 92 92');
+    svg.setAttribute('class', 'gamepad-stick-svg');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const outerCircle = document.createElementNS(SVG_NS, 'circle');
+    outerCircle.setAttribute('cx', String(STICK_SCOPE_CENTER));
+    outerCircle.setAttribute('cy', String(STICK_SCOPE_CENTER));
+    outerCircle.setAttribute('r', String(STICK_SCOPE_RADIUS));
+    outerCircle.setAttribute('class', 'stick-ring-outer');
+
+    const crossH = document.createElementNS(SVG_NS, 'line');
+    crossH.setAttribute('x1', String(STICK_SCOPE_CENTER - STICK_SCOPE_RADIUS));
+    crossH.setAttribute('y1', String(STICK_SCOPE_CENTER));
+    crossH.setAttribute('x2', String(STICK_SCOPE_CENTER + STICK_SCOPE_RADIUS));
+    crossH.setAttribute('y2', String(STICK_SCOPE_CENTER));
+    crossH.setAttribute('class', 'stick-crosshair');
+
+    const crossV = document.createElementNS(SVG_NS, 'line');
+    crossV.setAttribute('x1', String(STICK_SCOPE_CENTER));
+    crossV.setAttribute('y1', String(STICK_SCOPE_CENTER - STICK_SCOPE_RADIUS));
+    crossV.setAttribute('x2', String(STICK_SCOPE_CENTER));
+    crossV.setAttribute('y2', String(STICK_SCOPE_CENTER + STICK_SCOPE_RADIUS));
+    crossV.setAttribute('class', 'stick-crosshair');
+
+    this.stickDeadzoneCircle = document.createElementNS(SVG_NS, 'circle');
+    this.stickDeadzoneCircle.setAttribute('cx', String(STICK_SCOPE_CENTER));
+    this.stickDeadzoneCircle.setAttribute('cy', String(STICK_SCOPE_CENTER));
+    this.stickDeadzoneCircle.setAttribute(
+      'r',
+      (this.deadzoneValue * STICK_SCOPE_RADIUS).toFixed(1),
+    );
+    this.stickDeadzoneCircle.setAttribute('class', 'stick-ring-deadzone');
+
+    this.stickCursorDot = document.createElementNS(SVG_NS, 'circle');
+    this.stickCursorDot.setAttribute('cx', String(STICK_SCOPE_CENTER));
+    this.stickCursorDot.setAttribute('cy', String(STICK_SCOPE_CENTER));
+    this.stickCursorDot.setAttribute('r', '5.5');
+    this.stickCursorDot.setAttribute('class', 'stick-cursor');
+
+    svg.append(outerCircle, crossH, crossV, this.stickDeadzoneCircle, this.stickCursorDot);
+
+    this.stickAxisReadoutEl = createEl('span', 'gamepad-axis-readout', 'X 0.00 · Y 0.00');
+    this.stickAxisReadoutEl.dataset.testid = 'gamepad-axis-readout';
+    scopeWrap.append(svg, this.stickAxisReadoutEl);
+
+    // Right: Button Lamps + Deadzone Slider
+    const testerRight = createEl('div', 'gamepad-tester-right');
+    const lampsGrid = createEl('div', 'gamepad-lamps');
+    lampsGrid.dataset.testid = 'gamepad-lamps';
+    for (const def of GAMEPAD_LAMP_DEFS) {
+      const lamp = createEl('span', 'gamepad-lamp', def.label);
+      lamp.dataset.buttonIndex = String(def.index);
+      this.gamepadLampEls.set(def.index, lamp);
+      lampsGrid.appendChild(lamp);
+    }
+
+    const deadzoneRow = createEl('div', 'gamepad-deadzone-row');
+    const dzLabel = createEl('label', 'gamepad-deadzone-label', 'Stick Deadzone');
+    dzLabel.htmlFor = 'gamepad-deadzone-slider';
+
+    this.deadzoneSliderEl = createEl('input', 'jukebox-scrubber');
+    this.deadzoneSliderEl.id = 'gamepad-deadzone-slider';
+    this.deadzoneSliderEl.type = 'range';
+    this.deadzoneSliderEl.min = MIN_GAMEPAD_DEADZONE.toFixed(2);
+    this.deadzoneSliderEl.max = MAX_GAMEPAD_DEADZONE.toFixed(2);
+    this.deadzoneSliderEl.step = '0.01';
+    this.deadzoneSliderEl.value = this.deadzoneValue.toFixed(2);
+    this.deadzoneSliderEl.dataset.testid = 'gamepad-deadzone-slider';
+    this.deadzoneSliderEl.setAttribute('aria-label', 'Controller analog stick deadzone');
+
+    deadzoneRow.append(dzLabel, this.deadzoneSliderEl);
+    testerRight.append(lampsGrid, deadzoneRow);
+    testerGrid.append(scopeWrap, testerRight);
+    testerCard.appendChild(testerGrid);
+    this.bodyEl.appendChild(testerCard);
 
     // Bindings list
     const bindingsSection = createEl('section');
@@ -352,6 +495,7 @@ export class ControlsModal {
     this.arrowsBtn.addEventListener('click', this.handleArrowsPresetClick);
     this.wasdBtn.addEventListener('click', this.handleWasdPresetClick);
     this.resetBtn.addEventListener('click', this.handleResetClick);
+    this.deadzoneSliderEl.addEventListener('input', this.handleDeadzoneInput);
 
     this.syncBindingsUi();
   }
@@ -446,6 +590,61 @@ export class ControlsModal {
       this.gamepadLabelEl.textContent = 'No Gamepad Connected';
       this.gamepadNameEl.textContent = 'Connect a controller and press any button';
       this.gamepadNameEl.title = '';
+      this.updateGamepadTelemetry(null);
+    }
+  }
+
+  setDeadzone(value: number): void {
+    const clamped = clampGamepadDeadzone(value);
+    this.deadzoneValue = clamped;
+    this.deadzoneSliderEl.value = clamped.toFixed(2);
+    const pct = Math.round(clamped * 100);
+    this.deadzoneReadoutEl.textContent = `Deadzone ${pct}%`;
+    this.deadzoneSliderEl.setAttribute('aria-valuetext', `${pct}% deadzone`);
+    this.stickDeadzoneCircle.setAttribute('r', (clamped * STICK_SCOPE_RADIUS).toFixed(1));
+  }
+
+  updateGamepadTelemetry(snapshot: GamepadTelemetrySnapshot | null): void {
+    if (this.destroyed) {
+      return;
+    }
+    if (snapshot === null) {
+      this.stickCursorDot.setAttribute('cx', String(STICK_SCOPE_CENTER));
+      this.stickCursorDot.setAttribute('cy', String(STICK_SCOPE_CENTER));
+      this.stickCursorDot.classList.remove('is-active');
+      this.stickAxisReadoutEl.textContent = 'X 0.00 · Y 0.00';
+      for (const lamp of this.gamepadLampEls.values()) {
+        lamp.classList.remove('is-active');
+      }
+      return;
+    }
+
+    const rawX = Number.isFinite(snapshot.axes[0]) ? snapshot.axes[0] : 0;
+    const rawY = Number.isFinite(snapshot.axes[1]) ? snapshot.axes[1] : 0;
+    const clampedX = Math.max(-1, Math.min(1, rawX));
+    const clampedY = Math.max(-1, Math.min(1, rawY));
+    const mag = Math.hypot(clampedX, clampedY);
+    const normX = mag > 1 ? clampedX / mag : clampedX;
+    const normY = mag > 1 ? clampedY / mag : clampedY;
+
+    const dz = clampGamepadDeadzone(snapshot.deadzone);
+    this.stickDeadzoneCircle.setAttribute('r', (dz * STICK_SCOPE_RADIUS).toFixed(1));
+    this.stickCursorDot.setAttribute(
+      'cx',
+      (STICK_SCOPE_CENTER + normX * STICK_SCOPE_RADIUS).toFixed(1),
+    );
+    this.stickCursorDot.setAttribute(
+      'cy',
+      (STICK_SCOPE_CENTER + normY * STICK_SCOPE_RADIUS).toFixed(1),
+    );
+    this.stickCursorDot.classList.toggle(
+      'is-active',
+      Math.abs(clampedX) >= dz || Math.abs(clampedY) >= dz,
+    );
+    this.stickAxisReadoutEl.textContent = `X ${clampedX.toFixed(2)} · Y ${clampedY.toFixed(2)}`;
+
+    for (const [btnIdx, lamp] of this.gamepadLampEls.entries()) {
+      lamp.classList.toggle('is-active', snapshot.buttons[btnIdx] === true);
     }
   }
 
@@ -463,6 +662,7 @@ export class ControlsModal {
     this.arrowsBtn.removeEventListener('click', this.handleArrowsPresetClick);
     this.wasdBtn.removeEventListener('click', this.handleWasdPresetClick);
     this.resetBtn.removeEventListener('click', this.handleResetClick);
+    this.deadzoneSliderEl.removeEventListener('input', this.handleDeadzoneInput);
     for (const [action, btn] of this.keycapButtons.entries()) {
       const handler = this.keycapHandlers.get(action);
       if (handler !== undefined) {
@@ -510,6 +710,15 @@ export class ControlsModal {
     this.syncBindingsUi();
     this.deps.onBindingsChanged();
     this.deps.onToast('Controls reset to default Arrows + Z/X bindings.', 'info');
+  };
+
+  private readonly handleDeadzoneInput = (): void => {
+    if (this.destroyed) {
+      return;
+    }
+    const next = clampGamepadDeadzone(Number(this.deadzoneSliderEl.value));
+    this.setDeadzone(next);
+    this.deps.onDeadzoneChange?.(next);
   };
 
   private readonly handleWindowKeyDown = (event: KeyboardEvent): void => {

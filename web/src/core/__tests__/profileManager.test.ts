@@ -7,7 +7,11 @@
 import { describe, expect, it } from 'vitest';
 import { WEB_KEYBINDS_STORAGE_KEY } from '../keyRemapper';
 import {
+  clampGamepadDeadzone,
+  DEFAULT_GAMEPAD_DEADZONE,
+  MAX_GAMEPAD_DEADZONE,
   MAX_ROLLING_BACKUPS_PER_GAME,
+  MIN_GAMEPAD_DEADZONE,
   PlayerProfileManager,
   PROFILES_STORAGE_KEY,
   VALID_PROFILE_AVATARS,
@@ -127,6 +131,7 @@ describe('PlayerProfileManager bootstrap & legacy migration', () => {
       keybindsJson: null,
       visualFilter: 'off',
       ambientVfx: true,
+      gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
     expect(VALID_VISUAL_FILTERS).toEqual(['off', 'torchlight', 'retro', 'night']);
     expect(emptyMgr.getActiveProfileId()).toBe(active.id);
@@ -329,11 +334,13 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       keybindsJson: null,
       visualFilter: 'off',
       ambientVfx: true,
+      gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
     mgr.updateActivePreferences({
       keybindsJson: '{"preset":"wasd"}',
       visualFilter: 'torchlight',
       ambientVfx: false,
+      gamepadDeadzone: 0.22,
     });
     expect(mgr.getActiveProfile().preferences).toEqual({
       lastGame: 'rs1',
@@ -341,6 +348,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       keybindsJson: '{"preset":"wasd"}',
       visualFilter: 'torchlight',
       ambientVfx: false,
+      gamepadDeadzone: 0.22,
     });
 
     // Apply both games, clear only RS1 -> RS2 stays intact
@@ -443,6 +451,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       keybindsJson: '{"v":1}',
       visualFilter: 'retro',
       ambientVfx: false,
+      gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
 
     // Importing a minimal envelope without avatar, id, or timestamps fills clean defaults
@@ -687,7 +696,24 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
       keybindsJson: null,
       visualFilter: 'off',
       ambientVfx: true,
+      gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
     });
+
+    expect(MIN_GAMEPAD_DEADZONE).toBe(0.1);
+    expect(MAX_GAMEPAD_DEADZONE).toBe(0.5);
+    expect(clampGamepadDeadzone(0.02)).toBe(0.1);
+    expect(clampGamepadDeadzone(0.95)).toBe(0.5);
+    expect(clampGamepadDeadzone(0.276)).toBe(0.28);
+    expect(clampGamepadDeadzone(Number.NaN)).toBe(DEFAULT_GAMEPAD_DEADZONE);
+
+    mgr.updateActivePreferences({ gamepadDeadzone: 0.01 });
+    expect(mgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.1);
+    mgr.updateActivePreferences({ gamepadDeadzone: 0.85 });
+    expect(mgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.5);
+    mgr.updateActivePreferences({ gamepadDeadzone: Number.NaN });
+    expect(mgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.5);
+    mgr.updateActivePreferences({ gamepadDeadzone: 0.25 });
+    expect(mgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.25);
 
     const invalidHeroSummary = mgr.listProfiles().find((p) => p.id === 'invalid-prefs-hero')!;
     expect(invalidHeroSummary.preferences.visualFilter).toBe('off');
@@ -709,6 +735,7 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     const reloadedMgr = new PlayerProfileManager(storage, PATHS);
     expect(reloadedMgr.getActiveProfile().preferences.visualFilter).toBe('night');
     expect(reloadedMgr.getActiveProfile().preferences.ambientVfx).toBe(false);
+    expect(reloadedMgr.getActiveProfile().preferences.gamepadDeadzone).toBe(0.25);
   });
 
   it('maintains rolling save backups (max 3 per game per profile), auto-captures before overwrite/clear, and restores cleanly', () => {

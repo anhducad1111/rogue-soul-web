@@ -42,6 +42,18 @@ export const VALID_VISUAL_FILTERS: readonly VisualFilterPreset[] = [
   'night',
 ] as const;
 
+export const MIN_GAMEPAD_DEADZONE = 0.1;
+export const MAX_GAMEPAD_DEADZONE = 0.5;
+export const DEFAULT_GAMEPAD_DEADZONE = 0.35;
+
+export function clampGamepadDeadzone(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_GAMEPAD_DEADZONE;
+  }
+  const clamped = Math.min(MAX_GAMEPAD_DEADZONE, Math.max(MIN_GAMEPAD_DEADZONE, value));
+  return Math.round(clamped * 100) / 100;
+}
+
 export interface ProfilePaths {
   rs1SwfPath: string;
   rs1Prefix: string;
@@ -55,6 +67,7 @@ export interface ProfilePreferences {
   keybindsJson: string | null;
   visualFilter: VisualFilterPreset;
   ambientVfx: boolean;
+  gamepadDeadzone: number;
 }
 
 export interface PlayerProfileRecord {
@@ -144,6 +157,7 @@ function createDefaultPreferences(keybindsJson: string | null = null): ProfilePr
     keybindsJson,
     visualFilter: 'off',
     ambientVfx: true,
+    gamepadDeadzone: DEFAULT_GAMEPAD_DEADZONE,
   };
 }
 
@@ -158,6 +172,10 @@ function sanitizePreferences(raw: unknown): ProfilePreferences {
     keybindsJson: typeof rec.keybindsJson === 'string' ? rec.keybindsJson : null,
     visualFilter: isValidVisualFilter(rec.visualFilter) ? rec.visualFilter : 'off',
     ambientVfx: typeof rec.ambientVfx === 'boolean' ? rec.ambientVfx : true,
+    gamepadDeadzone:
+      typeof rec.gamepadDeadzone === 'number' && Number.isFinite(rec.gamepadDeadzone)
+        ? clampGamepadDeadzone(rec.gamepadDeadzone)
+        : DEFAULT_GAMEPAD_DEADZONE,
   };
 }
 
@@ -914,6 +932,9 @@ export class PlayerProfileManager {
     }
     if (typeof patch.ambientVfx === 'boolean') {
       active.preferences.ambientVfx = patch.ambientVfx;
+    }
+    if (typeof patch.gamepadDeadzone === 'number' && Number.isFinite(patch.gamepadDeadzone)) {
+      active.preferences.gamepadDeadzone = clampGamepadDeadzone(patch.gamepadDeadzone);
     }
 
     active.updatedAt = new Date().toISOString();
