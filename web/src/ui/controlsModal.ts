@@ -77,10 +77,12 @@ interface ShortcutEntry {
 
 const SHORTCUTS_REFERENCE: readonly ShortcutEntry[] = [
   { label: 'Command Hub', keys: ['F2'] },
-  { label: 'Pause Menu', keys: ['P', 'Esc'] },
-  { label: 'Web Mute', keys: ['M'] },
+  { label: 'Mute / Unmute Audio', keys: ['F3', 'M'] },
+  { label: 'Toggle Fullscreen', keys: ['F4', 'F11'] },
+  { label: 'Quick-Save Profile Sync', keys: ['F6'] },
+  { label: 'Quick God Mode Toggle', keys: ['F8'] },
+  { label: 'Dismiss Overlay / Pause', keys: ['Esc', 'P'] },
   { label: 'In-Game Debug HUD (FPS/MEM/Speed)', keys: ['Numpad +', 'Numpad -'] },
-  { label: 'Fullscreen', keys: ['F11'] },
 ];
 
 const KEY_CODE_LABELS: Readonly<Record<string, string>> = {
@@ -292,9 +294,10 @@ export class ControlsModal {
     bindingsSection.appendChild(bindingsList);
     this.bodyEl.appendChild(bindingsSection);
 
-    // Fixed Shortcuts Reference
+    // Global Hotkeys & Fixed Shortcuts Reference
     const shortcutsSection = createEl('section');
-    shortcutsSection.appendChild(createEl('h3', 'section-heading', 'Fixed Shortcuts'));
+    shortcutsSection.dataset.testid = 'global-hotkeys-card';
+    shortcutsSection.appendChild(createEl('h3', 'section-heading', 'Global Hotkeys & Shortcuts'));
     const shortcutsGrid = createEl('div', 'shortcuts-reference');
 
     for (const entry of SHORTCUTS_REFERENCE) {

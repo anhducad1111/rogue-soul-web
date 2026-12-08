@@ -72,6 +72,7 @@
   --z-hub-backdrop: 80;
   --z-hub-drawer: 85;
   --z-modal: 90;
+  --z-confirm: 95;
   --z-toast: 100;
 }
 
@@ -427,14 +428,130 @@ button {
 }
 
 /* ============================================================================
- * Floating Corner Menu Trigger (.menu-fab)
+ * Floating Corner Dock (Trainer Status Pill + Menu FAB)
  * ============================================================================ */
 
-.menu-fab {
+.floating-corner-dock {
   position: fixed;
   bottom: 12px;
   right: 14px;
   z-index: var(--z-fab);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  max-width: calc(100vw - 24px);
+}
+
+.trainer-status-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 9px;
+  border-radius: 999px;
+  background: rgba(14, 17, 24, 0.82);
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.48),
+    0 0 14px rgba(220, 38, 38, 0.16);
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1;
+  user-select: none;
+  opacity: 0.78;
+  transition:
+    opacity 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.trainer-status-pill:hover,
+.trainer-status-pill:focus-within {
+  opacity: 1;
+  border-color: rgba(226, 179, 104, 0.65);
+  background: rgba(16, 20, 29, 0.94);
+}
+
+.trainer-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 3px 2px 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+
+.trainer-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+  flex-shrink: 0;
+}
+
+.trainer-pill-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.trainer-pill-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(226, 179, 104, 0.15);
+  border: 1px solid rgba(226, 179, 104, 0.34);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent-gold-bright);
+  white-space: nowrap;
+}
+
+.trainer-pill-chip--crimson {
+  background: rgba(220, 38, 38, 0.24);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+}
+
+.trainer-pill-chip--summary {
+  background: rgba(226, 179, 104, 0.14);
+  border-color: rgba(226, 179, 104, 0.36);
+  color: var(--accent-gold-bright);
+}
+
+.trainer-pill-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(226, 179, 104, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.trainer-pill-toggle:hover {
+  background: rgba(226, 179, 104, 0.18);
+  color: var(--accent-gold-bright);
+}
+
+.menu-fab {
+  pointer-events: auto;
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -2691,12 +2808,21 @@ kbd {
 }
 
 @media (max-width: 560px) {
-  .menu-fab {
+  .floating-corner-dock {
     top: 8px;
     right: 8px;
     bottom: auto;
+    gap: 6px;
+  }
+
+  .menu-fab {
     padding: 5px 9px;
     gap: 6px;
+  }
+
+  .trainer-status-pill {
+    max-width: calc(100vw - 140px);
+    overflow: hidden;
   }
 
   .menu-fab-profile,
@@ -2808,9 +2934,12 @@ kbd {
 
 .touch-cluster--right {
   right: max(14px, env(safe-area-inset-right));
+  bottom: max(54px, calc(env(safe-area-inset-bottom) + 48px));
 }
 
 .touch-btn {
+  position: relative;
+  overflow: hidden;
   pointer-events: auto;
   display: inline-flex;
   flex-direction: column;
@@ -2861,6 +2990,39 @@ kbd {
 .touch-btn-icon svg {
   width: 100%;
   height: 100%;
+}
+
+.touch-btn-ripple {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  margin-top: -8px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    rgba(254, 240, 199, 0.72) 0%,
+    rgba(226, 179, 104, 0.36) 45%,
+    transparent 72%
+  );
+  transform: scale(0.4);
+}
+
+.touch-btn-ripple.is-rippling {
+  animation: rs2-touch-ripple 360ms var(--ease-standard) forwards;
+}
+
+@keyframes rs2-touch-ripple {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(8.5);
+  }
 }
 
 .touch-btn-label {
@@ -2948,6 +3110,7 @@ kbd {
 
   .touch-cluster--right {
     right: max(10px, env(safe-area-inset-right));
+    bottom: max(52px, calc(env(safe-area-inset-bottom) + 44px));
   }
 
   .touch-btn {
@@ -2969,6 +3132,12 @@ kbd {
 
   .touch-btn-label {
     font-size: 9.5px;
+  }
+}
+
+@media (max-width: 560px) {
+  .touch-cluster--right {
+    bottom: max(10px, env(safe-area-inset-bottom));
   }
 }
 
@@ -3347,4 +3516,255 @@ kbd {
 
 .hub-footer-link:hover {
   text-decoration: underline;
+}
+
+/* ============================================================================
+ * Round 3: Confirm Dialog, Profile Mastery Bars/Rename/Dropzone & OST Extras
+ * ============================================================================ */
+
+.confirm-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-confirm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 7, 11, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.confirm-dialog-backdrop.is-open {
+  opacity: 1;
+}
+
+.confirm-dialog {
+  width: min(420px, 100%);
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-medium);
+  background: linear-gradient(180deg, #1a2030 0%, #11151f 100%);
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.confirm-dialog[data-variant='danger'] {
+  border-color: var(--border-crimson);
+}
+
+.confirm-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.confirm-dialog-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent-crimson-soft);
+  border: 1px solid var(--border-crimson);
+  color: #fca5a5;
+}
+
+.confirm-dialog[data-variant='primary'] .confirm-dialog-icon {
+  background: var(--accent-gold-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-gold-bright);
+}
+
+.confirm-dialog-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.confirm-dialog-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+
+.confirm-dialog-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.confirm-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Profile Dual Mastery Bars, Inline Rename & JSON Dropzone */
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.profile-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.profile-rename-input {
+  flex: 1;
+  min-width: 120px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.profile-progress-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  width: 100%;
+}
+
+.profile-progress-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 7px;
+}
+
+.profile-progress-label,
+.profile-progress-pct {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.profile-progress-pct {
+  text-align: right;
+  color: var(--text-secondary);
+}
+
+.profile-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(8, 10, 15, 0.9);
+  border: 1px solid rgba(226, 179, 104, 0.14);
+  overflow: hidden;
+}
+
+.profile-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 260ms var(--ease-standard);
+}
+
+.profile-progress-fill--rs1 {
+  background: linear-gradient(90deg, #0d9488 0%, #34d399 100%);
+}
+
+.profile-progress-fill--rs2 {
+  background: linear-gradient(90deg, var(--accent-crimson) 0%, var(--accent-gold) 100%);
+}
+
+.profile-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed rgba(226, 179, 104, 0.34);
+  background: rgba(11, 13, 18, 0.56);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.profile-dropzone:hover,
+.profile-dropzone:focus-visible {
+  border-color: var(--accent-gold);
+  background: rgba(226, 179, 104, 0.08);
+}
+
+.profile-dropzone.is-dragover {
+  border-color: var(--accent-gold-bright);
+  background: rgba(226, 179, 104, 0.16);
+  box-shadow: 0 0 0 3px rgba(226, 179, 104, 0.16);
+}
+
+.profile-dropzone.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.profile-dropzone-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-gold-bright);
+}
+
+.profile-dropzone-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Jukebox Repeat & Independent Volume Row */
+.jukebox-repeat-btn {
+  min-width: 64px;
+}
+
+.jukebox-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jukebox-volume-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  color: var(--accent-gold);
+  flex-shrink: 0;
+}
+
+.jukebox-volume-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.jukebox-volume-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }

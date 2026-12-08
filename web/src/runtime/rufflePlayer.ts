@@ -92,6 +92,8 @@ declare global {
 
 export const SYNTHETIC_KEY_MARKER = '__rs2Synthetic' as const;
 
+export const RUNTIME_AUDIO_STORAGE_KEY = 'rs2_web_runtime_audio_v1' as const;
+
 /**
  * Default player volume (0.85) prevents clipping caused by AS3 `Settings.volumeMax = 1.5`.
  */
@@ -125,7 +127,7 @@ export function isSyntheticKeyEvent(event: Event): boolean {
 }
 
 function clampUnit(value: number): number {
-  if (Number.isNaN(value)) {
+  if (!Number.isFinite(value)) {
     return DEFAULT_RUNTIME_VOLUME;
   }
   if (value <= 0) {
@@ -170,6 +172,7 @@ export class RogueSoulRuntime {
     this.swfUrl = swfUrl;
     this.callbacks = callbacks;
 
+    this.loadPersistedAudioState();
     this.applyGlobalConfig();
   }
 
@@ -200,6 +203,7 @@ export class RogueSoulRuntime {
 
     this.container.appendChild(player);
     this.player = player;
+    this.applyPlayerVolume();
 
     const loadOptions: RuffleLoadOptions = {
       ...config,
@@ -312,11 +316,12 @@ export class RogueSoulRuntime {
       this.muted = false;
     }
 
+    this.persistAudioState();
     this.applyPlayerVolume();
     this.callbacks.onVolumeChange?.(this.getVolume(), this.isMuted());
   }
 
-  public toggleMute(): boolean {
+  public toggleMute(persist = true): boolean {
     if (this.muted) {
       this.muted = false;
       this.volume = this.preMuteVolume > 0 ? this.preMuteVolume : DEFAULT_RUNTIME_VOLUME;
@@ -327,6 +332,9 @@ export class RogueSoulRuntime {
       this.muted = true;
     }
 
+    if (persist) {
+      this.persistAudioState();
+    }
     this.applyPlayerVolume();
     this.callbacks.onVolumeChange?.(this.getVolume(), this.isMuted());
     return this.muted;
@@ -531,18 +539,75 @@ export class RogueSoulRuntime {
     return null;
   }
 
+  private loadPersistedAudioState(): void {
+    try {
+      const raw = window.localStorage.getItem(RUNTIME_AUDIO_STORAGE_KEY);
+      if (!raw) {
+        return;
+      }
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return;
+      }
+      const rec = parsed as Record<string, unknown>;
+      if (typeof rec.preMuteVolume === 'number' && Number.isFinite(rec.preMuteVolume)) {
+        const clampedPre = clampUnit(rec.preMuteVolume);
+        if (clampedPre > 0) {
+          this.preMuteVolume = clampedPre;
+        }
+      }
+      if (typeof rec.volume === 'number' && Number.isFinite(rec.volume)) {
+        this.volume = clampUnit(rec.volume);
+        if (this.volume > 0) {
+          this.preMuteVolume = this.volume;
+        }
+      }
+      if (typeof rec.muted === 'boolean') {
+        this.muted = rec.muted;
+      }
+      if (this.volume === 0) {
+        this.muted = true;
+      }
+    } catch {
+      // Ignore storage access or malformed JSON errors.
+    }
+  }
+
+  private persistAudioState(): void {
+    try {
+      window.localStorage.setItem(
+        RUNTIME_AUDIO_STORAGE_KEY,
+        JSON.stringify({
+          volume: this.volume,
+          preMuteVolume: this.preMuteVolume,
+          muted: this.muted,
+        }),
+      );
+    } catch {
+      // Ignore storage quota or restricted-mode errors.
+    }
+  }
+
   private applyPlayerVolume(): void {
     if (!this.player) {
       return;
     }
 
     const effectiveVolume = this.getVolume();
-    const api = this.getPlayerApi(this.player);
-    if (api && 'volume' in api) {
-      api.volume = effectiveVolume;
+    try {
+      const api = this.getPlayerApi(this.player);
+      if (api && 'volume' in api) {
+        api.volume = effectiveVolume;
+      }
+    } catch {
+      // Ignore transient API volume errors prior to WASM initialization.
     }
-    if (this.player.volume !== effectiveVolume) {
-      this.player.volume = effectiveVolume;
+    try {
+      if (this.player.volume !== effectiveVolume) {
+        this.player.volume = effectiveVolume;
+      }
+    } catch {
+      // Ignore transient element volume errors prior to WASM initialization.
     }
   }
 

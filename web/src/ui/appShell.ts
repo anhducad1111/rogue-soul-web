@@ -15,14 +15,28 @@
 import type { VisualFilterPreset } from '../core/profileManager';
 import type { GameId } from '../core/solCodec';
 import {
+  TRAINER_DEFAULT_FPS,
+  TRAINER_DEFAULT_SCROLL_TEMPO,
   TRAINER_STANDARD_VIEW_WIDTH,
   TRAINER_WIDESCREEN_VIEW_WIDTH,
 } from '../core/trainerState';
 import type { RuffleQuality } from '../runtime/rufflePlayer';
+import { ConfirmDialog, type ConfirmDialogOptions } from './confirmDialog';
+
+export type { ConfirmDialogOptions };
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 
 export type HubTabId = 'play' | 'trainer' | 'profiles' | 'controls' | 'codex';
+
+export interface TrainerPillState {
+  visible: boolean;
+  godMode: boolean;
+  infiniteAmmo: boolean;
+  infiniteStamina: boolean;
+  scrollTempo: number;
+  fps: number;
+}
 
 export interface AppShellCallbacks {
   onSwitchGame: (game: GameId) => void;
@@ -35,6 +49,7 @@ export interface AppShellCallbacks {
   onReloadGame: () => void;
   onHubOpenChange: (open: boolean) => void;
   onHubTabChange: (tab: HubTabId) => void;
+  onOpenHubTab?: (tab: HubTabId) => void;
   onStageClick: () => void;
   onVisualFilterChange?: (preset: VisualFilterPreset) => void;
   onAmbientVfxChange?: (enabled: boolean) => void;
@@ -194,11 +209,17 @@ export class AppShell {
   private readonly transitionLabelEl: HTMLDivElement;
   private readonly toastContainerEl: HTMLDivElement;
 
-  // Floating Menu FAB
+  // Floating Corner Dock (Trainer Status Pill + Menu FAB)
+  private readonly floatingDockEl: HTMLDivElement;
+  private readonly trainerPillEl: HTMLDivElement;
+  private readonly trainerPillOpenBtn: HTMLButtonElement;
+  private readonly trainerPillBadgesEl: HTMLSpanElement;
+  private readonly trainerPillCollapseBtn: HTMLButtonElement;
   private readonly menuFabEl: HTMLButtonElement;
   private readonly fabGameEl: HTMLSpanElement;
   private readonly fabProfileEl: HTMLSpanElement;
   private readonly fabCheatDotEl: HTMLSpanElement;
+  private readonly confirmDialog: ConfirmDialog;
 
   // Unified Hub Overlay
   private readonly hubBackdropEl: HTMLDivElement;
@@ -241,6 +262,15 @@ export class AppShell {
   private activeGame: GameId = 'rs2';
   private visualFilter: VisualFilterPreset = 'off';
   private ambientVfxEnabled = true;
+  private trainerPillCollapsed = false;
+  private trainerPillState: TrainerPillState = {
+    visible: false,
+    godMode: false,
+    infiniteAmmo: false,
+    infiniteStamina: false,
+    scrollTempo: TRAINER_DEFAULT_SCROLL_TEMPO,
+    fps: TRAINER_DEFAULT_FPS,
+  };
   private transitionToken = 0;
   private destroyed = false;
 
@@ -292,7 +322,36 @@ export class AppShell {
     this.stageFrameEl.append(this.ruffleMountEl, this.stageVignetteEl, this.stageOverlayEl);
     this.stageViewportEl.append(this.stageFrameEl, this.transitionCurtainEl);
 
-    // 2. Floating Corner Menu FAB
+    // 2. Floating Corner Dock (Active Trainer Status Pill + Menu FAB)
+    this.floatingDockEl = createEl('div', 'floating-corner-dock');
+    this.floatingDockEl.dataset.testid = 'floating-corner-dock';
+
+    this.trainerPillEl = createEl('div', 'trainer-status-pill');
+    this.trainerPillEl.dataset.testid = 'trainer-status-pill';
+    this.trainerPillEl.setAttribute('role', 'status');
+    this.trainerPillEl.setAttribute('aria-live', 'polite');
+    this.trainerPillEl.hidden = true;
+
+    this.trainerPillOpenBtn = createEl('button', 'trainer-pill-main');
+    this.trainerPillOpenBtn.type = 'button';
+    this.trainerPillOpenBtn.dataset.testid = 'trainer-pill-open';
+    this.trainerPillOpenBtn.title = 'Open Live Trainer controls';
+    this.trainerPillOpenBtn.setAttribute('aria-label', 'Open Trainer tab');
+
+    const pillDot = createEl('span', 'trainer-pill-dot');
+    pillDot.setAttribute('aria-hidden', 'true');
+    this.trainerPillBadgesEl = createEl('span', 'trainer-pill-badges');
+    this.trainerPillOpenBtn.append(pillDot, this.trainerPillBadgesEl);
+
+    this.trainerPillCollapseBtn = createEl('button', 'trainer-pill-toggle', '−');
+    this.trainerPillCollapseBtn.type = 'button';
+    this.trainerPillCollapseBtn.dataset.testid = 'trainer-pill-collapse';
+    this.trainerPillCollapseBtn.title = 'Collapse trainer status chip';
+    this.trainerPillCollapseBtn.setAttribute('aria-label', 'Collapse trainer status chip');
+    this.trainerPillCollapseBtn.setAttribute('aria-expanded', 'true');
+
+    this.trainerPillEl.append(this.trainerPillOpenBtn, this.trainerPillCollapseBtn);
+
     this.menuFabEl = createEl('button', 'menu-fab');
     this.menuFabEl.type = 'button';
     this.menuFabEl.dataset.testid = 'btn-menu-fab';
@@ -325,6 +384,8 @@ export class AppShell {
       fabLabel,
       fabHint,
     );
+
+    this.floatingDockEl.append(this.trainerPillEl, this.menuFabEl);
 
     // 3. Unified Command Hub Overlay
     this.hubBackdropEl = createEl('div', 'hub-backdrop');
@@ -634,7 +695,9 @@ export class AppShell {
 
     this.hubDrawerEl.append(hubHeader, hubTabsBar, this.hubBodyEl, hubFooter);
 
-    // 4. Toast Container
+    // 4. Confirm Dialog & Toast Container
+    this.confirmDialog = new ConfirmDialog();
+
     this.toastContainerEl = createEl('div', 'toast-container');
     this.toastContainerEl.dataset.testid = 'toast-container';
     this.toastContainerEl.setAttribute('aria-live', 'polite');
@@ -642,9 +705,10 @@ export class AppShell {
 
     this.shellEl.append(
       this.stageViewportEl,
-      this.menuFabEl,
+      this.floatingDockEl,
       this.hubBackdropEl,
       this.hubDrawerEl,
+      this.confirmDialog.getElement(),
       this.toastContainerEl,
     );
     this.root.replaceChildren(this.shellEl);
@@ -733,6 +797,23 @@ export class AppShell {
   public setCheatIndicator(active: boolean): void {
     this.fabCheatDotEl.classList.toggle('is-hidden', !active);
     this.fabCheatDotEl.title = active ? 'Trainer cheats active' : '';
+  }
+
+  public setTrainerPillState(state: TrainerPillState): void {
+    this.trainerPillState = { ...state };
+    this.renderTrainerPill();
+  }
+
+  public confirm(opts: ConfirmDialogOptions): Promise<boolean> {
+    return this.confirmDialog.confirm(opts);
+  }
+
+  public isConfirmOpen(): boolean {
+    return this.confirmDialog.isOpen();
+  }
+
+  public dismissConfirm(): void {
+    this.confirmDialog.cancel();
   }
 
   public setWidescreenDisplay(enabled: boolean, viewWidth?: number): void {
@@ -991,6 +1072,8 @@ export class AppShell {
     }
     this.transitionTimers.clear();
 
+    this.confirmDialog.destroy();
+
     this.ambientVfxEl?.remove();
     this.ambientVfxEl = null;
 
@@ -1016,6 +1099,20 @@ export class AppShell {
     this.menuFabEl.addEventListener('click', () => {
       this.menuFabEl.blur();
       this.setHubOpen(!this.hubOpen);
+    });
+
+    this.trainerPillOpenBtn.addEventListener('click', () => {
+      this.trainerPillOpenBtn.blur();
+      this.setActiveHubTab('trainer');
+      this.setHubOpen(true);
+      this.callbacks.onOpenHubTab?.('trainer');
+    });
+
+    this.trainerPillCollapseBtn.addEventListener('click', (event: MouseEvent) => {
+      event.stopPropagation();
+      this.trainerPillCollapseBtn.blur();
+      this.trainerPillCollapsed = !this.trainerPillCollapsed;
+      this.renderTrainerPill();
     });
 
     this.hubBackdropEl.addEventListener('click', () => {
@@ -1114,6 +1211,56 @@ export class AppShell {
     });
 
     document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+  }
+
+  private renderTrainerPill(): void {
+    const s = this.trainerPillState;
+    const chips: string[] = [];
+    if (s.godMode) {
+      chips.push('GOD');
+    }
+    if (s.infiniteAmmo) {
+      chips.push('AMMO');
+    }
+    if (s.infiniteStamina) {
+      chips.push('GLIDE');
+    }
+    if (Math.abs(s.scrollTempo - TRAINER_DEFAULT_SCROLL_TEMPO) >= 0.025) {
+      chips.push(`${s.scrollTempo.toFixed(2).replace(/0$/, '')}×`);
+    }
+    if (s.fps !== TRAINER_DEFAULT_FPS) {
+      chips.push(`${s.fps} FPS`);
+    }
+
+    const shouldShow = s.visible && chips.length > 0;
+    this.trainerPillEl.hidden = !shouldShow;
+    if (!shouldShow) {
+      return;
+    }
+
+    this.trainerPillEl.classList.toggle('is-collapsed', this.trainerPillCollapsed);
+    this.trainerPillCollapseBtn.textContent = this.trainerPillCollapsed ? '+' : '−';
+    this.trainerPillCollapseBtn.title = this.trainerPillCollapsed
+      ? 'Expand active trainer mods'
+      : 'Collapse trainer status chip';
+    this.trainerPillCollapseBtn.setAttribute(
+      'aria-label',
+      this.trainerPillCollapsed ? 'Expand trainer status chip' : 'Collapse trainer status chip',
+    );
+    this.trainerPillCollapseBtn.setAttribute('aria-expanded', String(!this.trainerPillCollapsed));
+
+    this.trainerPillBadgesEl.replaceChildren();
+    if (this.trainerPillCollapsed) {
+      this.trainerPillBadgesEl.appendChild(
+        createEl('span', 'trainer-pill-chip trainer-pill-chip--summary', `${chips.length} Mod${chips.length === 1 ? '' : 's'}`),
+      );
+    } else {
+      for (const chip of chips) {
+        const cls =
+          chip === 'GOD' ? 'trainer-pill-chip trainer-pill-chip--crimson' : 'trainer-pill-chip';
+        this.trainerPillBadgesEl.appendChild(createEl('span', cls, chip));
+      }
+    }
   }
 
   private sleepTransition(ms: number): Promise<void> {

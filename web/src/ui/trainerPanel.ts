@@ -24,9 +24,12 @@ import {
   type TrainerState,
 } from '../core/trainerState';
 
+import type { ConfirmDialogOptions } from './confirmDialog';
+
 export interface TrainerPanelDeps {
   onCommand: (action: string, arg?: string | number | boolean) => void;
   onUnlockAll: () => Promise<void>;
+  requestConfirm?: (opts: ConfirmDialogOptions) => Promise<boolean>;
 }
 
 interface TempoPreset {
@@ -669,6 +672,22 @@ export class TrainerPanel {
   }
 
   private async executeUnlockAll(): Promise<void> {
+    if (this.deps.requestConfirm) {
+      const isRs1 = this.state.game === 'rs1';
+      const approved = await this.deps.requestConfirm({
+        title: `Unlock All 100% (${isRs1 ? 'Rogue Soul 1' : 'Rogue Soul 2'})?`,
+        message: isRs1
+          ? 'This will overwrite the active profile Rogue Soul 1 save with all 44 awards, 7 Platinum medals, and every skin/weapon unlocked, then reload.'
+          : 'This will overwrite the active profile Rogue Soul 2 save with a 100% maxed sandbox (174/174 pts, all skins & upgrades), then reload.',
+        confirmLabel: 'Unlock 100%',
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (!approved || this.destroyed) {
+        return;
+      }
+    }
+
     this.unlockBusy = true;
     this.unlockAllBtn.disabled = true;
     this.unlockAllBtn.textContent = 'Unlocking...';

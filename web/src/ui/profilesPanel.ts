@@ -38,6 +38,7 @@ import {
   type RogueSoul2SaveSummary,
 } from '../core/saveInspector';
 import { exportRuffleSaveBundle, type GameId } from '../core/solCodec';
+import type { ConfirmDialogOptions } from './confirmDialog';
 
 export interface ProfilesPanelDeps {
   profileManager: PlayerProfileManager;
@@ -48,6 +49,8 @@ export interface ProfilesPanelDeps {
   onGameReloadRequired: () => Promise<void>;
   onSaveUpdated: () => void;
   onToast: (message: string, variant?: 'info' | 'success' | 'warning' | 'error') => void;
+  onRenameProfile?: (profileId: string, newName: string) => void;
+  requestConfirm?: (opts: ConfirmDialogOptions) => Promise<boolean>;
 }
 
 interface AvatarStyleSpec {
@@ -235,11 +238,14 @@ export class ProfilesPanel {
   private readonly createBtn: HTMLButtonElement;
   private readonly importProfileBtn: HTMLButtonElement;
   private readonly importFileInput: HTMLInputElement;
+  private readonly dropzoneEl: HTMLDivElement;
   private readonly avatarOptions: AvatarOptionEntry[] = [];
   private profileActionButtons: ProfileButtonEntry[] = [];
   private cachedProfiles: PlayerProfileSummary[] = [];
   private selectedAvatar: ProfileAvatar = 'rogue';
   private pendingDeleteProfileId: string | null = null;
+  private editingProfileId: string | null = null;
+  private dropzoneDragDepth = 0;
 
   // Section 2: Active Game Save Inspector & Tools
   private readonly inspectorHeadingEl: HTMLHeadingElement;
@@ -380,7 +386,18 @@ export class ProfilesPanel {
     this.importFileInput.dataset.testid = 'profile-import-input';
 
     createActionsRow.append(this.createBtn, this.importProfileBtn, this.importFileInput);
-    this.createFormEl.append(this.newNameInput, avatarRow, createActionsRow);
+
+    this.dropzoneEl = createEl('div', 'profile-dropzone');
+    this.dropzoneEl.dataset.testid = 'profile-dropzone';
+    this.dropzoneEl.setAttribute('role', 'button');
+    this.dropzoneEl.tabIndex = 0;
+    this.dropzoneEl.setAttribute('aria-label', 'Drop a profile JSON file here or click to import');
+    this.dropzoneEl.append(
+      createEl('span', 'profile-dropzone-title', 'Drop profile .json here to import'),
+      createEl('span', 'profile-dropzone-sub', 'or click to browse exported player backups'),
+    );
+
+    this.createFormEl.append(this.newNameInput, avatarRow, createActionsRow, this.dropzoneEl);
     profilesSection.appendChild(this.createFormEl);
     this.root.appendChild(profilesSection);
 
@@ -581,6 +598,12 @@ export class ProfilesPanel {
     this.createFormEl.addEventListener('submit', this.handleCreateFormSubmit);
     this.importProfileBtn.addEventListener('click', this.handleImportBtnClick);
     this.importFileInput.addEventListener('change', this.handleImportFileChange);
+    this.dropzoneEl.addEventListener('click', this.handleImportBtnClick);
+    this.dropzoneEl.addEventListener('keydown', this.handleDropzoneKeyDown);
+    this.dropzoneEl.addEventListener('dragenter', this.handleDropzoneDragEnter);
+    this.dropzoneEl.addEventListener('dragover', this.handleDropzoneDragOver);
+    this.dropzoneEl.addEventListener('dragleave', this.handleDropzoneDragLeave);
+    this.dropzoneEl.addEventListener('drop', this.handleDropzoneDrop);
     this.refreshBtn.addEventListener('click', this.handleRefreshClick);
     this.presetGridEl.addEventListener('click', this.handlePresetGridClick);
     this.sandboxApplyBtn.addEventListener('click', this.handleSandboxApplyClick);
@@ -623,6 +646,12 @@ export class ProfilesPanel {
     this.createFormEl.removeEventListener('submit', this.handleCreateFormSubmit);
     this.importProfileBtn.removeEventListener('click', this.handleImportBtnClick);
     this.importFileInput.removeEventListener('change', this.handleImportFileChange);
+    this.dropzoneEl.removeEventListener('click', this.handleImportBtnClick);
+    this.dropzoneEl.removeEventListener('keydown', this.handleDropzoneKeyDown);
+    this.dropzoneEl.removeEventListener('dragenter', this.handleDropzoneDragEnter);
+    this.dropzoneEl.removeEventListener('dragover', this.handleDropzoneDragOver);
+    this.dropzoneEl.removeEventListener('dragleave', this.handleDropzoneDragLeave);
+    this.dropzoneEl.removeEventListener('drop', this.handleDropzoneDrop);
     this.refreshBtn.removeEventListener('click', this.handleRefreshClick);
     this.presetGridEl.removeEventListener('click', this.handlePresetGridClick);
     this.sandboxApplyBtn.removeEventListener('click', this.handleSandboxApplyClick);
@@ -669,6 +698,8 @@ export class ProfilesPanel {
     this.newNameInput.disabled = nextBusy;
     this.createBtn.disabled = nextBusy;
     this.importProfileBtn.disabled = nextBusy;
+    this.dropzoneEl.classList.toggle('is-disabled', nextBusy);
+    this.dropzoneEl.setAttribute('aria-disabled', String(nextBusy));
     this.deleteConfirmCancelBtn.disabled = nextBusy;
     this.deleteConfirmBtn.disabled = nextBusy;
     this.refreshBtn.disabled = nextBusy;
@@ -749,20 +780,69 @@ export class ProfilesPanel {
       const infoEl = createEl('div', 'profile-info');
       infoEl.style.minWidth = '175px';
 
-      const nameRow = createEl('div');
-      nameRow.style.display = 'flex';
-      nameRow.style.alignItems = 'center';
-      nameRow.style.gap = '6px';
-      nameRow.style.minWidth = '0';
+      const isEditing = this.editingProfileId === profile.id;
+      const nameRow = createEl('div', 'profile-name-row');
 
-      const nameEl = createEl('span', 'profile-name', profile.name);
-      nameRow.appendChild(nameEl);
+      if (isEditing) {
+        const renameRow = createEl('div', 'profile-rename-row');
+        const renameInput = createEl('input', 'profile-rename-input');
+        renameInput.type = 'text';
+        renameInput.value = profile.name;
+        renameInput.maxLength = 48;
+        renameInput.autocomplete = 'off';
+        renameInput.dataset.testid = 'profile-rename-input';
+        renameInput.setAttribute('aria-label', `Rename profile ${profile.name}`);
 
-      if (profile.isActive) {
-        const activePill = createEl('span', 'stat-pill stat-pill--gold', 'ACTIVE');
-        activePill.style.fontSize = '10px';
-        activePill.style.fontWeight = '700';
-        nameRow.appendChild(activePill);
+        const saveRenameBtn = createEl('button', 'btn btn-sm btn-primary', 'Save');
+        saveRenameBtn.type = 'button';
+        saveRenameBtn.dataset.testid = 'profile-rename-save';
+
+        const cancelRenameBtn = createEl('button', 'btn btn-sm btn-ghost', 'Cancel');
+        cancelRenameBtn.type = 'button';
+        cancelRenameBtn.dataset.testid = 'profile-rename-cancel';
+
+        const commitRename = (): void => {
+          this.commitInlineRename(profile.id, renameInput.value);
+        };
+        const cancelRename = (): void => {
+          this.editingProfileId = null;
+          this.renderProfiles();
+        };
+
+        saveRenameBtn.addEventListener('click', commitRename);
+        cancelRenameBtn.addEventListener('click', cancelRename);
+        renameInput.addEventListener('keydown', (event: KeyboardEvent) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.stopPropagation();
+            commitRename();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            cancelRename();
+          }
+        });
+
+        renameRow.append(renameInput, saveRenameBtn, cancelRenameBtn);
+        nameRow.appendChild(renameRow);
+
+        window.requestAnimationFrame(() => {
+          if (renameInput.isConnected) {
+            renameInput.focus();
+            renameInput.select();
+          }
+        });
+      } else {
+        const nameEl = createEl('span', 'profile-name', profile.name);
+        nameRow.appendChild(nameEl);
+
+        if (profile.isActive) {
+          const activePill = createEl('span', 'stat-pill stat-pill--gold', 'ACTIVE');
+          activePill.style.fontSize = '10px';
+          activePill.style.fontWeight = '700';
+          nameRow.appendChild(activePill);
+        }
       }
 
       const statsRow = createEl('div', 'profile-stats-row');
@@ -778,7 +858,36 @@ export class ProfilesPanel {
       );
       statsRow.append(rs1Pill, rs2Pill);
 
-      infoEl.append(nameRow, statsRow);
+      const dualBars = createEl('div', 'profile-progress-bars');
+      dualBars.dataset.testid = `profile-bars-${profile.id}`;
+
+      const buildMiniBar = (
+        gameLabel: string,
+        percent: number,
+        fillVariant: 'rs1' | 'rs2',
+      ): HTMLDivElement => {
+        const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+        const row = createEl('div', 'profile-progress-row');
+        row.appendChild(createEl('span', 'profile-progress-label', gameLabel));
+        const track = createEl('div', 'profile-progress-track');
+        track.setAttribute('role', 'progressbar');
+        track.setAttribute('aria-label', `${profile.name} ${gameLabel} completion`);
+        track.setAttribute('aria-valuemin', '0');
+        track.setAttribute('aria-valuemax', '100');
+        track.setAttribute('aria-valuenow', String(clamped));
+        const fill = createEl('div', `profile-progress-fill profile-progress-fill--${fillVariant}`);
+        fill.style.width = `${clamped}%`;
+        track.appendChild(fill);
+        row.append(track, createEl('span', 'profile-progress-pct', `${clamped}%`));
+        return row;
+      };
+
+      dualBars.append(
+        buildMiniBar('RS1', profile.rs1CompletionPercent, 'rs1'),
+        buildMiniBar('RS2', profile.rs2ProgressPercent, 'rs2'),
+      );
+
+      infoEl.append(nameRow, statsRow, dualBars);
 
       const actionsEl = createEl('div', 'profile-actions');
       actionsEl.style.marginLeft = 'auto';
@@ -794,6 +903,14 @@ export class ProfilesPanel {
       switchBtn.dataset.profileId = profile.id;
       switchBtn.disabled = profile.isActive || this.busy;
       this.profileActionButtons.push({ button: switchBtn, forceDisabled: profile.isActive });
+
+      const renameBtn = createEl('button', 'btn btn-sm btn-ghost', 'Rename');
+      renameBtn.type = 'button';
+      renameBtn.dataset.testid = `profile-rename-${profile.id}`;
+      renameBtn.dataset.profileAction = 'rename';
+      renameBtn.dataset.profileId = profile.id;
+      renameBtn.disabled = this.busy || isEditing;
+      this.profileActionButtons.push({ button: renameBtn, forceDisabled: isEditing });
 
       const exportBtn = createEl('button', 'btn btn-sm btn-secondary', 'Export');
       exportBtn.type = 'button';
@@ -812,7 +929,7 @@ export class ProfilesPanel {
       deleteBtn.disabled = deleteDisabled || this.busy;
       this.profileActionButtons.push({ button: deleteBtn, forceDisabled: deleteDisabled });
 
-      actionsEl.append(switchBtn, exportBtn, deleteBtn);
+      actionsEl.append(switchBtn, renameBtn, exportBtn, deleteBtn);
       card.append(avatarEl, infoEl, actionsEl);
       this.profileListEl.appendChild(card);
     }
@@ -1110,12 +1227,36 @@ export class ProfilesPanel {
 
     if (action === 'switch') {
       void this.executeSwitchProfile(profileId);
+    } else if (action === 'rename') {
+      this.editingProfileId = profileId;
+      this.renderProfiles();
     } else if (action === 'export') {
       this.executeExportProfile(profileId);
     } else if (action === 'delete') {
-      this.requestDeleteProfile(profileId);
+      void this.requestDeleteProfile(profileId);
     }
   };
+
+  private commitInlineRename(profileId: string, rawName: string): void {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const trimmed = rawName.trim().slice(0, 48);
+    if (trimmed.length === 0) {
+      this.deps.onToast('Profile name cannot be empty.', 'warning');
+      return;
+    }
+    try {
+      this.deps.profileManager.renameProfile(profileId, trimmed);
+      this.editingProfileId = null;
+      this.refresh();
+      this.deps.onRenameProfile?.(profileId, trimmed);
+      this.deps.onToast(`Renamed profile to "${trimmed}".`, 'success');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to rename player profile';
+      this.deps.onToast(`Rename failed: ${message}`, 'error');
+    }
+  }
 
   private async executeSwitchProfile(profileId: string): Promise<void> {
     if (this.busy) {
@@ -1176,7 +1317,7 @@ export class ProfilesPanel {
     }
   }
 
-  private requestDeleteProfile(profileId: string): void {
+  private async requestDeleteProfile(profileId: string): Promise<void> {
     if (this.cachedProfiles.length <= 1) {
       return;
     }
@@ -1185,11 +1326,27 @@ export class ProfilesPanel {
       return;
     }
 
-    this.resetConfirmBar.hidden = true;
-    this.pendingDeleteProfileId = profileId;
-    this.deleteConfirmText.textContent = summary.isActive
+    const message = summary.isActive
       ? `Delete active profile "${summary.name}"? Its RS1 and RS2 saves will be permanently removed and another profile will be loaded.`
       : `Delete profile "${summary.name}"? Its stored RS1 and RS2 saves will be permanently removed.`;
+
+    if (this.deps.requestConfirm) {
+      const approved = await this.deps.requestConfirm({
+        title: `Delete "${summary.name}"?`,
+        message,
+        confirmLabel: 'Delete Profile',
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (approved && !this.destroyed && !this.busy) {
+        await this.executeDeleteProfile(profileId);
+      }
+      return;
+    }
+
+    this.resetConfirmBar.hidden = true;
+    this.pendingDeleteProfileId = profileId;
+    this.deleteConfirmText.textContent = message;
     this.deleteConfirmBar.hidden = false;
   }
 
@@ -1303,6 +1460,57 @@ export class ProfilesPanel {
     void this.executeImportProfileFile(file);
   };
 
+  private readonly handleDropzoneKeyDown = (event: KeyboardEvent): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      this.handleImportBtnClick();
+    }
+  };
+
+  private readonly handleDropzoneDragEnter = (event: DragEvent): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    event.preventDefault();
+    this.dropzoneDragDepth += 1;
+    this.dropzoneEl.classList.add('is-dragover');
+  };
+
+  private readonly handleDropzoneDragOver = (event: DragEvent): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  };
+
+  private readonly handleDropzoneDragLeave = (event: DragEvent): void => {
+    event.preventDefault();
+    this.dropzoneDragDepth = Math.max(0, this.dropzoneDragDepth - 1);
+    if (this.dropzoneDragDepth === 0) {
+      this.dropzoneEl.classList.remove('is-dragover');
+    }
+  };
+
+  private readonly handleDropzoneDrop = (event: DragEvent): void => {
+    event.preventDefault();
+    this.dropzoneDragDepth = 0;
+    this.dropzoneEl.classList.remove('is-dragover');
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) {
+      return;
+    }
+    void this.executeImportProfileFile(file);
+  };
+
   private async executeImportProfileFile(file: File): Promise<void> {
     this.setBusy(true);
     try {
@@ -1379,6 +1587,25 @@ export class ProfilesPanel {
   };
 
   private async executeApplyRs2Preset(preset: PresetDescriptor): Promise<void> {
+    if (
+      this.deps.requestConfirm &&
+      (preset.id === 'fresh' || preset.id === 'maxed100')
+    ) {
+      const approved = await this.deps.requestConfirm({
+        title: `Apply "${preset.label}" Preset?`,
+        message:
+          preset.id === 'fresh'
+            ? 'This will overwrite your active profile Rogue Soul 2 progress with a clean 0% campaign reset and reload the game.'
+            : 'This will overwrite your active profile Rogue Soul 2 save with a 100% maxed sandbox (174/174 pts, all skins & upgrades) and reload the game.',
+        confirmLabel: `Apply ${preset.label}`,
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (!approved || this.destroyed || this.busy) {
+        return;
+      }
+    }
+
     this.setBusy(true);
     try {
       this.hideConfirmBars();
@@ -1496,8 +1723,26 @@ export class ProfilesPanel {
     const activeProfile = this.cachedProfiles.find((p) => p.isActive);
     const profileLabel = activeProfile ? `"${activeProfile.name}"` : 'the active profile';
     const otherGameTitle = activeGame === 'rs1' ? 'Rogue Soul 2' : 'Rogue Soul 1';
+    const message = `Clear all ${getGameTitle(activeGame)} save data for ${profileLabel} and reload? ${otherGameTitle} saves and settings are preserved.`;
 
-    this.resetConfirmText.textContent = `Clear all ${getGameTitle(activeGame)} save data for ${profileLabel} and reload? ${otherGameTitle} saves and settings are preserved.`;
+    if (this.deps.requestConfirm) {
+      void this.deps
+        .requestConfirm({
+          title: `Clear ${getGameTitle(activeGame)} Save?`,
+          message,
+          confirmLabel: 'Clear Save',
+          cancelLabel: 'Cancel',
+          variant: 'danger',
+        })
+        .then((approved) => {
+          if (approved && !this.destroyed && !this.busy) {
+            void this.executeClearActiveGameSave();
+          }
+        });
+      return;
+    }
+
+    this.resetConfirmText.textContent = message;
     this.resetConfirmBar.hidden = false;
   };
 

@@ -13,6 +13,11 @@
 import './ui/styles.css';
 
 import {
+  resolveGlobalHotkey,
+  type HotkeyAction,
+  type HotkeyContext,
+} from './core/hotkeys';
+import {
   ALL_GAME_ACTIONS,
   createEmptyGamepadState,
   FLASH_DEFAULT_KEYCODES,
@@ -298,6 +303,7 @@ function bootstrap(): void {
       document.hidden ||
       connectedGamepadId === null ||
       appShell.isHubOpen() ||
+      appShell.isConfirmOpen() ||
       controlsModal.isOpen()
     ) {
       return;
@@ -354,7 +360,7 @@ function bootstrap(): void {
       syncGamepadConnection(pad, true);
     }
 
-    if (appShell.isHubOpen() || controlsModal.isOpen()) {
+    if (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal.isOpen()) {
       releaseAllGamepadActions();
       return;
     }
@@ -411,7 +417,19 @@ function bootstrap(): void {
   const applyTrainerState = (next: TrainerState): void => {
     trainerState = next;
     trainerPanel.updateState(trainerState);
-    appShell.setCheatIndicator(hasActiveCheats(trainerState));
+    const cheatsActive = hasActiveCheats(trainerState);
+    appShell.setCheatIndicator(cheatsActive);
+    appShell.setTrainerPillState({
+      visible:
+        cheatsActive ||
+        Math.abs(next.scrollTempo - TRAINER_DEFAULT_SCROLL_TEMPO) >= 0.025 ||
+        next.fps !== TRAINER_DEFAULT_FPS,
+      godMode: next.godMode,
+      infiniteAmmo: next.infiniteAmmo,
+      infiniteStamina: next.infiniteStamina,
+      scrollTempo: next.scrollTempo,
+      fps: next.fps,
+    });
     appShell.setWidescreenDisplay(trainerState.widescreen, trainerState.viewWidth);
   };
 
@@ -802,6 +820,7 @@ function bootstrap(): void {
   trainerPanel = new TrainerPanel({
     onCommand: handleTrainerCommand,
     onUnlockAll: handleUnlockAll,
+    requestConfirm: (opts) => appShell.confirm(opts),
   });
 
   profilesPanel = new ProfilesPanel({
@@ -809,6 +828,12 @@ function bootstrap(): void {
     getActiveGame: () => activeGame,
     rs1SwfPath: RS1_SWF_PATHNAME,
     rs2SwfPath: RS2_SWF_PATHNAME,
+    onRenameProfile: (profileId: string, newName: string) => {
+      if (profileId === profileManager.getActiveProfileId()) {
+        appShell.setActiveProfileDisplay(newName);
+      }
+    },
+    requestConfirm: (opts) => appShell.confirm(opts),
     onProfileSwitched: async (profile: PlayerProfileRecord) => {
       appShell.setActiveProfileDisplay(profile.name);
 
@@ -885,14 +910,14 @@ function bootstrap(): void {
     onAudioPlaybackChange: (playing: boolean) => {
       if (playing) {
         if (!runtime.isMuted()) {
-          runtime.toggleMute();
+          runtime.toggleMute(false);
           mutedForJukebox = true;
           appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
           appShell.showToast('Game audio muted while previewing OST', 'info');
         }
       } else if (mutedForJukebox) {
         if (runtime.isMuted()) {
-          runtime.toggleMute();
+          runtime.toggleMute(false);
           appShell.setVolumeDisplay(runtime.getVolume(), runtime.isMuted());
         }
         mutedForJukebox = false;
@@ -902,7 +927,10 @@ function bootstrap(): void {
 
   touchOverlay = new TouchOverlay({
     onActionChange: (action: GameAction, pressed: boolean) => {
-      if (pressed && (appShell.isHubOpen() || controlsModal.isOpen())) {
+      if (
+        pressed &&
+        (appShell.isHubOpen() || appShell.isConfirmOpen() || controlsModal.isOpen())
+      ) {
         return;
       }
       const target = getTargetKeyForGame(activeGame, action);
@@ -965,6 +993,65 @@ function bootstrap(): void {
     window.matchMedia('(pointer: coarse)').matches;
   setTouchOverlayVisible(isCoarsePointer);
 
+  const executeGlobalHotkey = (action: HotkeyAction): void => {
+    switch (action) {
+      case 'toggleHub': {
+        appShell.setHubOpen(!appShell.isHubOpen());
+        break;
+      }
+      case 'toggleMute': {
+        mutedForJukebox = false;
+        const muted = runtime.toggleMute();
+        const volumePct = Math.round(runtime.getVolume() * 100);
+        appShell.showToast(muted ? 'Audio muted' : `Audio unmuted (${volumePct}%)`, 'info');
+        break;
+      }
+      case 'toggleFullscreen': {
+        void runtime.toggleFullscreen(appShell.getFullscreenTarget());
+        break;
+      }
+      case 'quickSave': {
+        refreshSaveSummary();
+        profilesPanel.refresh();
+        const activeName = profileManager.getActiveProfile().name;
+        appShell.showToast(`Quick-saved ${getGameTitle(activeGame)} to ${activeName}`, 'success');
+        break;
+      }
+      case 'toggleGodMode': {
+        const nextGodMode = !trainerState.godMode;
+        const raw = runtime.callTrainer('setGodMode', nextGodMode);
+        if (raw === null) {
+          appShell.showToast(
+            `Trainer bridge is not ready yet for ${getGameTitle(activeGame)}.`,
+            'warning',
+          );
+          return;
+        }
+        const parsed = parseTrainerStateJson(raw, {
+          ...trainerState,
+          game: activeGame,
+          godMode: nextGodMode,
+          connected: true,
+        });
+        applyTrainerState(parsed);
+        appShell.showToast(
+          parsed.godMode ? 'God Mode enabled (F8)' : 'God Mode disabled (F8)',
+          parsed.godMode ? 'success' : 'info',
+        );
+        break;
+      }
+      case 'dismissOverlay': {
+        if (appShell.isConfirmOpen()) {
+          appShell.dismissConfirm();
+        } else if (appShell.isHubOpen()) {
+          appShell.setHubOpen(false);
+          runtime.focus();
+        }
+        break;
+      }
+    }
+  };
+
   // Global keyboard interception (capture phase)
   const handleGlobalKeyEvent = (event: KeyboardEvent): void => {
     if (isSyntheticKeyEvent(event)) {
@@ -977,41 +1064,53 @@ function bootstrap(): void {
     }
 
     const isKeyDown = event.type === 'keydown';
+    const target = event.target;
+    const isEditable =
+      isEditableElement(target) || isEditableElement(document.activeElement);
+    const hasActiveSearchText =
+      target instanceof HTMLInputElement &&
+      target.dataset.testid === 'codex-search' &&
+      target.value.length > 0;
 
-    // F2 toggles the unified Command Hub (without Ctrl/Alt/Meta)
-    if (event.code === 'F2' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    const hotkeyCtx: HotkeyContext = {
+      isListeningForKeybind: false,
+      isConfirmOpen: appShell.isConfirmOpen(),
+      isHubOpen: appShell.isHubOpen(),
+      isEditableTarget: isEditable,
+      hasActiveSearchText,
+    };
+
+    // Match hotkeys ignoring repeat so browser defaults (F3 Find, F6 address bar, etc.) stay suppressed
+    const previewAction = resolveGlobalHotkey(
+      {
+        code: event.code,
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        repeat: false,
+      },
+      hotkeyCtx,
+    );
+
+    if (previewAction !== null) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (isKeyDown && !event.repeat) {
-        appShell.setHubOpen(!appShell.isHubOpen());
-      }
-      return;
-    }
-
-    // Escape closes the unified Command Hub when open and not listening for keybinds
-    if (isKeyDown && (event.code === 'Escape' || event.key === 'Escape') && appShell.isHubOpen()) {
-      const target = event.target;
-      if (
-        target instanceof HTMLInputElement &&
-        target.dataset.testid === 'codex-search' &&
-        target.value.length > 0
-      ) {
-        return;
-      }
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (!event.repeat) {
-        appShell.setHubOpen(false);
-        runtime.focus();
+      if (isKeyDown) {
+        const action = resolveGlobalHotkey(event, hotkeyCtx);
+        if (action !== null) {
+          executeGlobalHotkey(action);
+        }
       }
       return;
     }
 
     const isBlockedByUi =
       appShell.isHubOpen() ||
+      appShell.isConfirmOpen() ||
       controlsModal.isOpen() ||
-      isEditableElement(event.target) ||
-      isEditableElement(document.activeElement);
+      isEditable;
 
     // Always release any previously held synthetic key even if focus moved or Hub opened
     if (!isKeyDown) {

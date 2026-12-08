@@ -1,0 +1,87 @@
+/**
+ * Unit tests for global shell keyboard hotkey resolution.
+ *
+ * Author: Duke Nguyen <duc.nguyen@onethesis.com>
+ */
+
+import { describe, expect, it } from 'vitest';
+import {
+  GLOBAL_HOTKEY_REFERENCE,
+  resolveGlobalHotkey,
+  type HotkeyContext,
+} from '../hotkeys';
+
+const BASE_CTX: HotkeyContext = {
+  isListeningForKeybind: false,
+  isConfirmOpen: false,
+  isHubOpen: false,
+  isEditableTarget: false,
+};
+
+describe('resolveGlobalHotkey', () => {
+  it('resolves all primary function hotkeys cleanly when stage is active', () => {
+    expect(resolveGlobalHotkey({ code: 'F2' }, BASE_CTX)).toBe('toggleHub');
+    expect(resolveGlobalHotkey({ code: 'F3' }, BASE_CTX)).toBe('toggleMute');
+    expect(resolveGlobalHotkey({ code: 'F4' }, BASE_CTX)).toBe('toggleFullscreen');
+    expect(resolveGlobalHotkey({ code: 'F6' }, BASE_CTX)).toBe('quickSave');
+    expect(resolveGlobalHotkey({ code: 'F8' }, BASE_CTX)).toBe('toggleGodMode');
+    expect(resolveGlobalHotkey({ code: 'KeyA' }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F5' }, BASE_CTX)).toBeNull();
+    expect(GLOBAL_HOTKEY_REFERENCE).toHaveLength(6);
+  });
+
+  it('allows F2/F3/F4/F6/F8 while Hub is open and resolves Escape only for open overlays', () => {
+    const hubOpenCtx: HotkeyContext = { ...BASE_CTX, isHubOpen: true };
+
+    expect(resolveGlobalHotkey({ code: 'F2' }, hubOpenCtx)).toBe('toggleHub');
+    expect(resolveGlobalHotkey({ code: 'F3' }, hubOpenCtx)).toBe('toggleMute');
+    expect(resolveGlobalHotkey({ code: 'F4' }, hubOpenCtx)).toBe('toggleFullscreen');
+    expect(resolveGlobalHotkey({ code: 'F6' }, hubOpenCtx)).toBe('quickSave');
+    expect(resolveGlobalHotkey({ code: 'F8' }, hubOpenCtx)).toBe('toggleGodMode');
+
+    // Escape closes Hub when open (matched by code or key), but passes through to Flash when closed
+    expect(resolveGlobalHotkey({ code: 'Escape' }, hubOpenCtx)).toBe('dismissOverlay');
+    expect(resolveGlobalHotkey({ code: '', key: 'Escape' }, hubOpenCtx)).toBe('dismissOverlay');
+    expect(resolveGlobalHotkey({ code: 'Escape' }, BASE_CTX)).toBeNull();
+    expect(
+      resolveGlobalHotkey({ code: 'Escape' }, { ...hubOpenCtx, hasActiveSearchText: true }),
+    ).toBeNull();
+  });
+
+  it('never intercepts OS or browser modifier combinations (including Alt+F4 and Ctrl+F4)', () => {
+    expect(resolveGlobalHotkey({ code: 'F4', altKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F4', ctrlKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F4', metaKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F4', shiftKey: true }, BASE_CTX)).toBeNull();
+
+    expect(resolveGlobalHotkey({ code: 'F2', ctrlKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F3', shiftKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F6', altKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F8', metaKey: true }, BASE_CTX)).toBeNull();
+    expect(
+      resolveGlobalHotkey({ code: 'Escape', shiftKey: true }, { ...BASE_CTX, isHubOpen: true }),
+    ).toBeNull();
+  });
+
+  it('ignores repeated keydowns, editable typing targets, keybind capture, and open confirm dialogs', () => {
+    expect(resolveGlobalHotkey({ code: 'F2', repeat: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F3', repeat: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F8', repeat: true }, BASE_CTX)).toBeNull();
+
+    const editableCtx: HotkeyContext = { ...BASE_CTX, isHubOpen: true, isEditableTarget: true };
+    expect(resolveGlobalHotkey({ code: 'F2' }, editableCtx)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F3' }, editableCtx)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F6' }, editableCtx)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'Escape' }, editableCtx)).toBeNull();
+
+    const listeningCtx: HotkeyContext = { ...BASE_CTX, isHubOpen: true, isListeningForKeybind: true };
+    expect(resolveGlobalHotkey({ code: 'F2' }, listeningCtx)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F4' }, listeningCtx)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'Escape' }, listeningCtx)).toBeNull();
+
+    const confirmOpenCtx: HotkeyContext = { ...BASE_CTX, isHubOpen: true, isConfirmOpen: true };
+    expect(resolveGlobalHotkey({ code: 'F2' }, confirmOpenCtx)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F8' }, confirmOpenCtx)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'Escape' }, confirmOpenCtx)).toBeNull();
+  });
+});

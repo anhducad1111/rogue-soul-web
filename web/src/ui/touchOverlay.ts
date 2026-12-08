@@ -33,6 +33,17 @@ interface TouchButtonSpec {
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const HAPTIC_PULSE_MS = 12;
+
+function triggerHapticPulse(): void {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(HAPTIC_PULSE_MS);
+    } catch {
+      // Ignore vibration rejections on restricted browsers or desktop devices.
+    }
+  }
+}
 
 const ICON_ARROW_LEFT: SvgIconSpec = {
   strokeWidth: '2.4',
@@ -287,6 +298,10 @@ export class TouchOverlay {
     button.tabIndex = -1;
     button.draggable = false;
 
+    const rippleEl = document.createElement('span');
+    rippleEl.className = 'touch-btn-ripple';
+    rippleEl.setAttribute('aria-hidden', 'true');
+
     const iconWrap = document.createElement('span');
     iconWrap.className = 'touch-btn-icon';
     iconWrap.setAttribute('aria-hidden', 'true');
@@ -296,8 +311,13 @@ export class TouchOverlay {
     labelEl.className = 'touch-btn-label';
     labelEl.textContent = spec.label;
 
-    button.append(iconWrap, labelEl);
+    button.append(rippleEl, iconWrap, labelEl);
     this.buttons.set(spec.action, button);
+
+    const onRippleAnimationEnd = (): void => {
+      rippleEl.classList.remove('is-rippling');
+    };
+    rippleEl.addEventListener('animationend', onRippleAnimationEnd);
 
     const onPointerDown = (event: PointerEvent): void => {
       if (this.destroyed || !this.visible) {
@@ -316,6 +336,17 @@ export class TouchOverlay {
         } catch {
           // Synthetic or already-ended pointers may reject pointer capture.
         }
+      }
+
+      const rect = button.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const localX = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+        const localY = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+        rippleEl.style.left = `${localX}px`;
+        rippleEl.style.top = `${localY}px`;
+        rippleEl.classList.remove('is-rippling');
+        void rippleEl.offsetWidth;
+        rippleEl.classList.add('is-rippling');
       }
 
       this.pressPointer(event.pointerId, spec.action);
@@ -338,6 +369,7 @@ export class TouchOverlay {
     button.addEventListener('contextmenu', onContextMenu);
 
     this.cleanups.push(() => {
+      rippleEl.removeEventListener('animationend', onRippleAnimationEnd);
       button.removeEventListener('pointerdown', onPointerDown);
       button.removeEventListener('pointerup', onPointerEnd);
       button.removeEventListener('pointercancel', onPointerEnd);
@@ -367,6 +399,7 @@ export class TouchOverlay {
         button.classList.add('is-pressed');
         button.setAttribute('aria-pressed', 'true');
       }
+      triggerHapticPulse();
       this.deps.onActionChange(action, true);
     }
   }
