@@ -894,6 +894,11 @@ function bootstrap(): void {
               mutedForJukebox = false;
             }
           },
+          onTrackStateChange: (snapshot) => {
+            if (!tornDown) {
+              appShell.setOstMiniPlayerState(snapshot);
+            }
+          },
         });
 
         codexDrawer = drawer;
@@ -1421,6 +1426,31 @@ function bootstrap(): void {
         runtime.focus();
       }
     },
+    onOstMiniOpen: () => {
+      uiSfx.playTab();
+      if (codexDrawer !== null) {
+        codexDrawer.openOstTab();
+      } else {
+        void ensureCodexDrawerLoaded().then((drawer) => {
+          if (drawer && !tornDown) {
+            drawer.openOstTab();
+          }
+        });
+      }
+    },
+    onOstMiniToggle: () => {
+      uiSfx.playClick();
+      codexDrawer?.toggleOstPlayback();
+    },
+    onOstMiniNext: () => {
+      uiSfx.playClick();
+      codexDrawer?.nextOstTrack();
+    },
+    onOstMiniStop: () => {
+      uiSfx.playToggle(false);
+      codexDrawer?.stopOstPlayback();
+      appShell.setOstMiniPlayerState(null);
+    },
   });
 
   uiSfx = new UiSfxEngine({
@@ -1924,6 +1954,7 @@ function bootstrap(): void {
     profilesPanel = null;
     controlsModal?.destroy();
     controlsModal = null;
+    appShell.setOstMiniPlayerState(null);
     codexDrawer?.destroy();
     codexDrawer = null;
     appShell.destroy();

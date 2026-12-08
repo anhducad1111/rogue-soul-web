@@ -473,13 +473,20 @@
   gap: 6px;
 }
 
+.jukebox-track-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+
 .jukebox-track {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 11px;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: rgba(14, 18, 26, 0.72);
@@ -489,6 +496,55 @@
     background var(--transition-fast),
     border-color var(--transition-fast),
     color var(--transition-fast);
+}
+
+.jukebox-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(14, 18, 26, 0.72);
+  color: var(--text-muted);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.jukebox-fav-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.jukebox-fav-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-medium);
+  color: var(--accent-gold-bright);
+}
+
+.jukebox-fav-btn.is-favorited {
+  border-color: rgba(250, 204, 21, 0.56);
+  background: rgba(202, 138, 4, 0.2);
+  color: #fde047;
+}
+
+.jukebox-fav-btn:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.jukebox-empty-favorites {
+  padding: 18px 12px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-subtle);
+  background: rgba(10, 13, 20, 0.6);
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.45;
 }
 
 .jukebox-track:hover {
@@ -519,14 +575,14 @@
   align-items: center;
   padding: 1px 7px;
   border-radius: 999px;
-  border: 1px solid rgba(220, 38, 38, 0.48);
-  background: var(--accent-crimson-soft);
+  border: 1px solid rgba(245, 158, 11, 0.58);
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.28) 0%, rgba(217, 119, 6, 0.26) 100%);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #fca5a5;
+  color: #fde68a;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -1411,6 +1467,24 @@
 }
 
 .app-shell[data-contrast='high'] .rs1-award-pct {
+  color: #ffffff;
+}
+
+.app-shell[data-contrast='high'] .jukebox-fav-btn {
+  background: #05070c;
+  border-color: rgba(253, 224, 71, 0.65);
+  color: #e5e7eb;
+}
+
+.app-shell[data-contrast='high'] .jukebox-fav-btn.is-favorited {
+  background: #fde047;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.app-shell[data-contrast='high'] .jukebox-badge-cut {
+  background: #7f1d1d;
+  border-color: #fde047;
   color: #ffffff;
 }
 

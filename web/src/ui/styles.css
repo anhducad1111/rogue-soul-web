@@ -415,14 +415,134 @@ button {
 
 .floating-corner-dock {
   position: fixed;
-  bottom: 12px;
-  right: 14px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
   z-index: var(--z-fab);
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   pointer-events: none;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px));
+}
+
+.ost-mini-player {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px 3px 9px;
+  border-radius: 999px;
+  background: rgba(14, 17, 24, 0.84);
+  border: 1px solid rgba(226, 179, 104, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.48),
+    0 0 14px rgba(226, 179, 104, 0.14);
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1;
+  user-select: none;
+  max-width: min(300px, calc(100vw - 140px));
+  opacity: 0.84;
+  transition: opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.ost-mini-player:hover,
+.ost-mini-player:focus-within {
+  opacity: 1;
+  border-color: var(--accent-gold-bright);
+  background: rgba(16, 20, 29, 0.96);
+}
+
+.ost-mini-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 3px 2px 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+
+.ost-mini-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.ost-mini-player.is-playing .ost-mini-dot {
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.85);
+}
+
+.ost-mini-game {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(226, 179, 104, 0.16);
+  border: 1px solid rgba(226, 179, 104, 0.36);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--accent-gold-bright);
+  flex-shrink: 0;
+}
+
+.ost-mini-player[data-ost-game='rs1'] .ost-mini-game {
+  background: rgba(79, 70, 229, 0.28);
+  border-color: rgba(147, 197, 253, 0.5);
+  color: #e0f2fe;
+}
+
+.ost-mini-title {
+  max-width: 136px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ost-mini-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.ost-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(226, 179, 104, 0.26);
+  background: rgba(24, 30, 44, 0.9);
+  color: var(--text-primary);
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ost-mini-btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+.ost-mini-btn:hover {
+  background: rgba(226, 179, 104, 0.22);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold-bright);
+}
+
+.ost-mini-btn--stop:hover {
+  background: rgba(220, 38, 38, 0.3);
+  border-color: #f87171;
+  color: #fecaca;
 }
 
 .trainer-status-pill {
@@ -679,6 +799,9 @@ button {
   z-index: var(--z-hub-drawer);
   display: flex;
   flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-right: env(safe-area-inset-right);
   background: rgba(13, 16, 23, 0.96);
   border-left: 1px solid rgba(226, 179, 104, 0.24);
   box-shadow: -16px 0 48px rgba(0, 0, 0, 0.65);
@@ -1419,7 +1542,7 @@ kbd {
 
 .toast-container {
   position: fixed;
-  bottom: 18px;
+  bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -2201,7 +2324,7 @@ kbd {
   }
 }
 
-.app-shell[data-active-game='rs1'] :is(.input-overlay-strip, .perf-overlay) {
+.app-shell[data-active-game='rs1'] :is(.input-overlay-strip, .perf-overlay, .ost-mini-player) {
   border-color: rgba(129, 140, 248, 0.45);
 }
 
@@ -2246,6 +2369,7 @@ kbd {
   .confirm-dialog,
   .menu-fab,
   .trainer-status-pill,
+  .ost-mini-player,
   .toast,
   .input-overlay-strip,
   .perf-overlay
@@ -2254,6 +2378,12 @@ kbd {
   border-width: 1.5px;
   border-color: #fde047;
   opacity: 1;
+}
+
+.app-shell[data-contrast='high'] .ost-mini-btn {
+  background: #0a0d15;
+  border-color: #fde047;
+  color: #ffffff;
 }
 
 .app-shell[data-contrast='high'] .cmd-btn--gold {
@@ -2325,10 +2455,18 @@ kbd {
 
 @media (max-width: 560px) {
   .floating-corner-dock {
-      top: 8px;
-      right: 8px;
+      top: max(8px, env(safe-area-inset-top));
+      right: max(8px, env(safe-area-inset-right));
       bottom: auto;
       gap: 6px;
+    }
+
+  .ost-mini-player {
+      max-width: calc(100vw - 110px);
+    }
+
+  .ost-mini-title {
+      max-width: 84px;
     }
 
   .menu-fab {

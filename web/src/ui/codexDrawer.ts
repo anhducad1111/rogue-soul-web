@@ -46,11 +46,14 @@ import {
   RS2_TOTAL_UPGRADE_SOULONS,
   type Rs2UpgradeId,
 } from '../core/upgradePlanner';
-import { JukeboxPanel } from './jukeboxPanel';
+import { JukeboxPanel, type OstPlaybackSnapshot } from './jukeboxPanel';
+
+export type { OstPlaybackSnapshot };
 
 export interface CodexDrawerDeps {
   onClose: () => void;
   onAudioPlaybackChange?: (playing: boolean) => void;
+  onTrackStateChange?: (snapshot: OstPlaybackSnapshot) => void;
 }
 
 type CodexTabId =
@@ -431,6 +434,7 @@ export class CodexDrawer {
     this.deps = deps;
     this.jukeboxPanel = new JukeboxPanel({
       onPlaybackChange: deps.onAudioPlaybackChange,
+      onTrackStateChange: deps.onTrackStateChange,
     });
 
     this.root = createEl('aside', 'codex-drawer');
@@ -666,6 +670,30 @@ export class CodexDrawer {
     const prevScrollTop = this.bodyEl.scrollTop;
     this.renderBody();
     this.bodyEl.scrollTop = prevScrollTop;
+  }
+
+  public toggleOstPlayback(): void {
+    this.jukeboxPanel.togglePlayback();
+  }
+
+  public nextOstTrack(): void {
+    this.jukeboxPanel.nextTrack();
+  }
+
+  public prevOstTrack(): void {
+    this.jukeboxPanel.prevTrack();
+  }
+
+  public stopOstPlayback(): void {
+    this.jukeboxPanel.stop();
+  }
+
+  public getOstPlaybackSnapshot(): OstPlaybackSnapshot {
+    return this.jukeboxPanel.getPlaybackSnapshot();
+  }
+
+  public openOstTab(): void {
+    this.selectTab('ost');
   }
 
   destroy(): void {

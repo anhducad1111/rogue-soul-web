@@ -51,6 +51,15 @@ export interface PlayTelemetryInfo {
   secondaryStat: string;
 }
 
+export interface OstPlaybackSnapshot {
+  readonly active: boolean;
+  readonly playing: boolean;
+  readonly trackId: string | null;
+  readonly title: string;
+  readonly game: GameId;
+  readonly unusedInGame: boolean;
+}
+
 export interface AppShellCallbacks {
   onSwitchGame: (game: GameId) => void;
   onWidescreenChange: (enabled: boolean) => void;
@@ -75,6 +84,10 @@ export interface AppShellCallbacks {
   onExportTrophyCard?: () => void;
   onUiSfxChange?: (enabled: boolean) => void;
   onToggleShortcutSheet?: () => void;
+  onOstMiniOpen?: () => void;
+  onOstMiniToggle?: () => void;
+  onOstMiniNext?: () => void;
+  onOstMiniStop?: () => void;
 }
 
 interface QualityOption {
@@ -215,6 +228,24 @@ const SHAPES_CAMERA: readonly SvgShapeSpec[] = [
   { tag: 'path', attrs: { d: 'M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z' } },
 ];
 
+const SHAPES_OST_PLAY: readonly SvgShapeSpec[] = [
+  { tag: 'polygon', attrs: { points: '7 4 20 12 7 20 7 4' } },
+];
+
+const SHAPES_OST_PAUSE: readonly SvgShapeSpec[] = [
+  { tag: 'rect', attrs: { x: '6', y: '4', width: '4', height: '16', rx: '1' } },
+  { tag: 'rect', attrs: { x: '14', y: '4', width: '4', height: '16', rx: '1' } },
+];
+
+const SHAPES_OST_NEXT: readonly SvgShapeSpec[] = [
+  { tag: 'polygon', attrs: { points: '5 4 15 12 5 20 5 4' } },
+  { tag: 'line', attrs: { x1: '19', y1: '5', x2: '19', y2: '19' } },
+];
+
+const SHAPES_OST_STOP: readonly SvgShapeSpec[] = [
+  { tag: 'rect', attrs: { x: '6', y: '6', width: '12', height: '12', rx: '1.5' } },
+];
+
 const SHAPES_TIMER: readonly SvgShapeSpec[] = [
   { tag: 'line', attrs: { x1: '10', y1: '2', x2: '14', y2: '2' } },
   { tag: 'line', attrs: { x1: '12', y1: '14', x2: '15', y2: '11' } },
@@ -331,8 +362,16 @@ export class AppShell {
   private readonly srAnnouncerEl: HTMLDivElement;
   private readonly toastContainerEl: HTMLDivElement;
 
-  // Floating Corner Dock (Trainer Status Pill + Menu FAB)
+  // Floating Corner Dock (OST Mini-Player Pill + Trainer Status Pill + Menu FAB)
   private readonly floatingDockEl: HTMLDivElement;
+  private readonly ostMiniEl: HTMLDivElement;
+  private readonly ostMiniOpenBtn: HTMLButtonElement;
+  private readonly ostMiniDotEl: HTMLSpanElement;
+  private readonly ostMiniGameEl: HTMLSpanElement;
+  private readonly ostMiniTitleEl: HTMLSpanElement;
+  private readonly ostMiniToggleBtn: HTMLButtonElement;
+  private readonly ostMiniNextBtn: HTMLButtonElement;
+  private readonly ostMiniStopBtn: HTMLButtonElement;
   private readonly trainerPillEl: HTMLDivElement;
   private readonly trainerPillOpenBtn: HTMLButtonElement;
   private readonly trainerPillBadgesEl: HTMLSpanElement;
@@ -411,6 +450,7 @@ export class AppShell {
   private ambientVfxIntensity: AmbientVfxIntensity = 'subtle';
   private highContrast = false;
   private uiSfxEnabled = false;
+  private ostMiniState: OstPlaybackSnapshot | null = null;
   private trainerPillCollapsed = false;
   private trainerPillState: TrainerPillState = {
     visible: false,
@@ -504,9 +544,55 @@ export class AppShell {
       this.transitionCurtainEl,
     );
 
-    // 2. Floating Corner Dock (Active Trainer Status Pill + Menu FAB)
+    // 2. Floating Corner Dock (OST Mini-Player Pill + Active Trainer Status Pill + Menu FAB)
     this.floatingDockEl = createEl('div', 'floating-corner-dock');
     this.floatingDockEl.dataset.testid = 'floating-corner-dock';
+
+    this.ostMiniEl = createEl('div', 'ost-mini-player');
+    this.ostMiniEl.dataset.testid = 'ost-mini-player';
+    this.ostMiniEl.setAttribute('role', 'region');
+    this.ostMiniEl.setAttribute('aria-label', 'OST mini player');
+    this.ostMiniEl.hidden = true;
+
+    this.ostMiniOpenBtn = createEl('button', 'ost-mini-main');
+    this.ostMiniOpenBtn.type = 'button';
+    this.ostMiniOpenBtn.dataset.testid = 'ost-mini-open';
+    this.ostMiniOpenBtn.title = 'Open OST Jukebox in Codex';
+    this.ostMiniOpenBtn.setAttribute('aria-label', 'Open OST Jukebox');
+
+    this.ostMiniDotEl = createEl('span', 'ost-mini-dot');
+    this.ostMiniDotEl.setAttribute('aria-hidden', 'true');
+
+    this.ostMiniGameEl = createEl('span', 'ost-mini-game', 'RS2');
+    this.ostMiniTitleEl = createEl('span', 'ost-mini-title', '');
+    this.ostMiniTitleEl.dataset.testid = 'ost-mini-title';
+    this.ostMiniOpenBtn.append(this.ostMiniDotEl, this.ostMiniGameEl, this.ostMiniTitleEl);
+
+    const ostMiniControls = createEl('span', 'ost-mini-controls');
+
+    this.ostMiniToggleBtn = createEl('button', 'ost-mini-btn');
+    this.ostMiniToggleBtn.type = 'button';
+    this.ostMiniToggleBtn.dataset.testid = 'ost-mini-toggle';
+    this.ostMiniToggleBtn.title = 'Pause OST';
+    this.ostMiniToggleBtn.setAttribute('aria-label', 'Pause OST');
+    this.ostMiniToggleBtn.appendChild(createSvgIcon(SHAPES_OST_PAUSE));
+
+    this.ostMiniNextBtn = createEl('button', 'ost-mini-btn');
+    this.ostMiniNextBtn.type = 'button';
+    this.ostMiniNextBtn.dataset.testid = 'ost-mini-next';
+    this.ostMiniNextBtn.title = 'Next OST track';
+    this.ostMiniNextBtn.setAttribute('aria-label', 'Next OST track');
+    this.ostMiniNextBtn.appendChild(createSvgIcon(SHAPES_OST_NEXT));
+
+    this.ostMiniStopBtn = createEl('button', 'ost-mini-btn ost-mini-btn--stop');
+    this.ostMiniStopBtn.type = 'button';
+    this.ostMiniStopBtn.dataset.testid = 'ost-mini-stop';
+    this.ostMiniStopBtn.title = 'Stop OST playback';
+    this.ostMiniStopBtn.setAttribute('aria-label', 'Stop OST playback');
+    this.ostMiniStopBtn.appendChild(createSvgIcon(SHAPES_OST_STOP));
+
+    ostMiniControls.append(this.ostMiniToggleBtn, this.ostMiniNextBtn, this.ostMiniStopBtn);
+    this.ostMiniEl.append(this.ostMiniOpenBtn, ostMiniControls);
 
     this.trainerPillEl = createEl('div', 'trainer-status-pill');
     this.trainerPillEl.dataset.testid = 'trainer-status-pill';
@@ -567,7 +653,7 @@ export class AppShell {
       fabHint,
     );
 
-    this.floatingDockEl.append(this.trainerPillEl, this.menuFabEl);
+    this.floatingDockEl.append(this.ostMiniEl, this.trainerPillEl, this.menuFabEl);
 
     // 3. Unified Command Hub Overlay
     this.hubBackdropEl = createEl('div', 'hub-backdrop');
@@ -1109,6 +1195,7 @@ export class AppShell {
     this.hubDrawerEl.setAttribute('aria-hidden', String(!open));
     this.menuFabEl.classList.toggle('is-open', open);
     this.menuFabEl.setAttribute('aria-expanded', String(open));
+    this.renderOstMiniPlayer();
     this.announce(open ? 'Rogue Soul Hub opened.' : 'Rogue Soul Hub closed.');
     this.callbacks.onHubOpenChange(open);
 
@@ -1220,6 +1307,11 @@ export class AppShell {
   public setTrainerPillState(state: TrainerPillState): void {
     this.trainerPillState = { ...state };
     this.renderTrainerPill();
+  }
+
+  public setOstMiniPlayerState(snapshot: OstPlaybackSnapshot | null): void {
+    this.ostMiniState = snapshot && snapshot.active && snapshot.trackId !== null ? { ...snapshot } : null;
+    this.renderOstMiniPlayer();
   }
 
   public confirm(opts: ConfirmDialogOptions): Promise<boolean> {
@@ -1718,6 +1810,35 @@ export class AppShell {
       this.setHubOpen(!this.hubOpen);
     });
 
+    this.ostMiniOpenBtn.addEventListener('click', () => {
+      this.ostMiniOpenBtn.blur();
+      this.setActiveHubTab('codex');
+      this.setHubOpen(true);
+      if (this.callbacks.onOstMiniOpen) {
+        this.callbacks.onOstMiniOpen();
+      } else {
+        this.callbacks.onOpenHubTab?.('codex');
+      }
+    });
+
+    this.ostMiniToggleBtn.addEventListener('click', (event: MouseEvent) => {
+      event.stopPropagation();
+      this.ostMiniToggleBtn.blur();
+      this.callbacks.onOstMiniToggle?.();
+    });
+
+    this.ostMiniNextBtn.addEventListener('click', (event: MouseEvent) => {
+      event.stopPropagation();
+      this.ostMiniNextBtn.blur();
+      this.callbacks.onOstMiniNext?.();
+    });
+
+    this.ostMiniStopBtn.addEventListener('click', (event: MouseEvent) => {
+      event.stopPropagation();
+      this.ostMiniStopBtn.blur();
+      this.callbacks.onOstMiniStop?.();
+    });
+
     this.trainerPillOpenBtn.addEventListener('click', () => {
       this.trainerPillOpenBtn.blur();
       this.setActiveHubTab('trainer');
@@ -1927,6 +2048,29 @@ export class AppShell {
         this.trainerPillBadgesEl.appendChild(createEl('span', cls, chip));
       }
     }
+  }
+
+  private renderOstMiniPlayer(): void {
+    const state = this.ostMiniState;
+    const shouldShow = !this.hubOpen && state !== null && state.active && state.trackId !== null;
+    this.ostMiniEl.hidden = !shouldShow;
+    if (!shouldShow || state === null) {
+      return;
+    }
+
+    this.ostMiniEl.classList.toggle('is-playing', state.playing);
+    this.ostMiniEl.dataset.ostGame = state.game;
+    this.ostMiniGameEl.textContent = state.game === 'rs1' ? 'RS1' : 'RS2';
+    this.ostMiniTitleEl.textContent = state.title;
+    this.ostMiniOpenBtn.title = `${state.title} (${state.playing ? 'Playing' : 'Paused'}) — click to open OST Jukebox`;
+
+    this.ostMiniToggleBtn.replaceChildren(
+      createSvgIcon(state.playing ? SHAPES_OST_PAUSE : SHAPES_OST_PLAY),
+    );
+    const toggleLabel = state.playing ? 'Pause OST' : 'Resume OST';
+    this.ostMiniToggleBtn.title = toggleLabel;
+    this.ostMiniToggleBtn.setAttribute('aria-label', toggleLabel);
+    this.ostMiniToggleBtn.setAttribute('aria-pressed', String(state.playing));
   }
 
   private sleepTransition(ms: number): Promise<void> {

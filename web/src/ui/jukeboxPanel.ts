@@ -10,10 +10,15 @@
  */
 
 import ostJson from '../data/ost.json';
+import type { OstPlaybackSnapshot } from './appShell';
 import { AudioVisualizer } from './audioVisualizer';
 
+export type { OstPlaybackSnapshot };
+
+export const OST_FAVORITES_STORAGE_KEY = 'rs2_web_ost_favorites_v1';
+
 export type OstTrackGame = 'rs1' | 'rs2';
-export type OstGameFilter = 'all' | 'rs2' | 'rs1';
+export type OstGameFilter = 'all' | 'favorites' | 'rs2' | 'rs1';
 export type OstRepeatMode = 'off' | 'all' | 'one';
 
 export interface OstTrack {
@@ -31,6 +36,7 @@ export interface OstTrack {
 
 export interface JukeboxPanelDeps {
   onPlaybackChange?: (playing: boolean) => void;
+  onTrackStateChange?: (snapshot: OstPlaybackSnapshot) => void;
 }
 
 interface OstCatalogJson {
@@ -45,9 +51,12 @@ interface SvgShapeSpec {
 interface TrackRowRefs {
   readonly track: OstTrack;
   readonly game: OstTrackGame;
+  readonly wrapper: HTMLDivElement;
   readonly button: HTMLButtonElement;
+  readonly favButton: HTMLButtonElement;
   readonly indexEl: HTMLSpanElement;
   readonly onClick: () => void;
+  readonly onFavClick: (event: MouseEvent) => void;
 }
 
 interface FilterButtonEntry {
@@ -58,6 +67,7 @@ interface FilterButtonEntry {
 
 const FILTER_OPTIONS: ReadonlyArray<{ readonly id: OstGameFilter; readonly label: string }> = [
   { id: 'all', label: 'All' },
+  { id: 'favorites', label: '★ Favorites' },
   { id: 'rs2', label: 'Rogue Soul 2' },
   { id: 'rs1', label: 'Rogue Soul 1' },
 ];
@@ -113,7 +123,53 @@ const VOLUME_SHAPES: readonly SvgShapeSpec[] = [
   { tag: 'path', attrs: { d: 'M15.54 8.46a5 5 0 0 1 0 7.07' } },
 ];
 
+const STAR_SHAPES: readonly SvgShapeSpec[] = [
+  {
+    tag: 'polygon',
+    attrs: {
+      points:
+        '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2',
+    },
+  },
+];
+
 const DEFAULT_OST_VOLUME = 0.85;
+
+function loadOstFavorites(validIds: ReadonlySet<string>): Set<string> {
+  const favorites = new Set<string>();
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return favorites;
+    }
+    const raw = window.localStorage.getItem(OST_FAVORITES_STORAGE_KEY);
+    if (!raw) {
+      return favorites;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return favorites;
+    }
+    for (const item of parsed) {
+      if (typeof item === 'string' && validIds.has(item)) {
+        favorites.add(item);
+      }
+    }
+  } catch {
+    // Ignore storage read failures in private/restricted browser modes.
+  }
+  return favorites;
+}
+
+function persistOstFavorites(favorites: ReadonlySet<string>): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return;
+    }
+    window.localStorage.setItem(OST_FAVORITES_STORAGE_KEY, JSON.stringify([...favorites]));
+  } catch {
+    // Ignore storage quota or private browsing write failures.
+  }
+}
 
 function createEl<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -204,13 +260,17 @@ export class JukeboxPanel {
   private readonly timeEl: HTMLSpanElement;
   private readonly ostVolumeSlider: HTMLInputElement;
   private readonly ostVolumeReadout: HTMLSpanElement;
+  private readonly emptyFavoritesEl: HTMLDivElement;
   private readonly trackRows: TrackRowRefs[] = [];
   private readonly filterButtons: FilterButtonEntry[] = [];
+  private readonly favorites: Set<string>;
 
   private activeFilter: OstGameFilter = 'all';
   private currentIndex = 0;
   private loadedTrackId: string | null = null;
+  private sessionActive = false;
   private playing = false;
+  private lastEmittedSignature = '';
   private repeatMode: OstRepeatMode = 'all';
   private shuffleEnabled = false;
   private readonly shuffleHistory: number[] = [];
@@ -240,6 +300,8 @@ export class JukeboxPanel {
   public constructor(deps: JukeboxPanelDeps = {}) {
     this.deps = deps;
     this.tracks = OST_TRACKS;
+    const validIds = new Set(this.tracks.map((track) => track.id));
+    this.favorites = loadOstFavorites(validIds);
 
     this.audio = document.createElement('audio');
     this.audio.preload = 'metadata';
@@ -295,7 +357,9 @@ export class JukeboxPanel {
     this.nowGameBadgeEl.dataset.testid = 'jukebox-now-game';
     this.nowGameBadgeEl.hidden = this.tracks.length === 0;
 
-    this.nowCutBadgeEl = createEl('span', 'jukebox-badge-cut', 'CUT TRACK');
+    this.nowCutBadgeEl = createEl('span', 'jukebox-badge-cut', 'Cut / Unused');
+    this.nowCutBadgeEl.dataset.testid = 'jukebox-now-cut-badge';
+    this.nowCutBadgeEl.title = 'Cut / Unused — extracted from SWF DefineSound, never triggered in-game';
     this.nowCutBadgeEl.hidden = true;
 
     this.nowCounterEl = createEl('span', 'stat-pill stat-pill--gold');
@@ -419,51 +483,65 @@ export class JukeboxPanel {
     nowPlayingCard.append(volumeRow);
     this.root.append(nowPlayingCard);
 
-    // Subtle game filter pills when soundtrack contains both RS1 and RS2 tracks
-    if (hasBothGames) {
-      const filterBar = createEl('div', 'jukebox-filter-bar');
-      filterBar.dataset.testid = 'jukebox-filter-bar';
-      filterBar.setAttribute('role', 'group');
-      filterBar.setAttribute('aria-label', 'Filter soundtrack by game');
-      filterBar.style.display = 'flex';
-      filterBar.style.flexWrap = 'wrap';
-      filterBar.style.alignItems = 'center';
-      filterBar.style.gap = '6px';
+    // Filter pills (All, Favorites, and per-game RS2/RS1 when both are present)
+    const filterOptions = hasBothGames
+      ? FILTER_OPTIONS
+      : FILTER_OPTIONS.filter((opt) => opt.id === 'all' || opt.id === 'favorites');
 
-      for (const option of FILTER_OPTIONS) {
-        const filterBtn = createEl('button', 'codex-tab', option.label);
-        filterBtn.type = 'button';
-        filterBtn.dataset.testid = `jukebox-filter-${option.id}`;
-        const isActive = option.id === this.activeFilter;
-        filterBtn.classList.toggle('is-active', isActive);
-        filterBtn.setAttribute('aria-pressed', String(isActive));
+    const filterBar = createEl('div', 'jukebox-filter-bar');
+    filterBar.dataset.testid = 'jukebox-filter-bar';
+    filterBar.setAttribute('role', 'group');
+    filterBar.setAttribute('aria-label', 'Filter soundtrack tracks');
+    filterBar.style.display = 'flex';
+    filterBar.style.flexWrap = 'wrap';
+    filterBar.style.alignItems = 'center';
+    filterBar.style.gap = '6px';
 
-        const onClick = (): void => {
-          this.setGameFilter(option.id);
-        };
-        filterBtn.addEventListener('click', onClick);
-        filterBar.append(filterBtn);
-        this.filterButtons.push({
-          filter: option.id,
-          button: filterBtn,
-          onClick,
-        });
-      }
+    for (const option of filterOptions) {
+      const filterBtn = createEl('button', 'codex-tab', option.label);
+      filterBtn.type = 'button';
+      filterBtn.dataset.testid =
+        option.id === 'favorites' ? 'ost-filter-favorites' : `jukebox-filter-${option.id}`;
+      const isActive = option.id === this.activeFilter;
+      filterBtn.classList.toggle('is-active', isActive);
+      filterBtn.setAttribute('aria-pressed', String(isActive));
 
-      this.root.append(filterBar);
+      const onClick = (): void => {
+        this.setGameFilter(option.id);
+      };
+      filterBtn.addEventListener('click', onClick);
+      filterBar.append(filterBtn);
+      this.filterButtons.push({
+        filter: option.id,
+        button: filterBtn,
+        onClick,
+      });
     }
+
+    this.root.append(filterBar);
+
+    this.emptyFavoritesEl = createEl(
+      'div',
+      'jukebox-empty-favorites',
+      'No favorite tracks pinned yet — click the star icon on any track to save it here.',
+    );
+    this.emptyFavoritesEl.dataset.testid = 'jukebox-empty-favorites';
+    this.emptyFavoritesEl.hidden = true;
 
     // Clickable playlist
     const trackListEl = createEl('div', 'jukebox-track-list');
     trackListEl.dataset.testid = 'jukebox-track-list';
     trackListEl.setAttribute('role', 'list');
     trackListEl.setAttribute('aria-label', 'Original Soundtrack Playlist');
+    trackListEl.append(this.emptyFavoritesEl);
 
     this.tracks.forEach((track, index) => {
       const game = getTrackGame(track);
+      const rowWrap = createEl('div', 'jukebox-track-row');
+      rowWrap.setAttribute('role', 'listitem');
+
       const rowBtn = createEl('button', 'jukebox-track');
       rowBtn.type = 'button';
-      rowBtn.setAttribute('role', 'listitem');
       rowBtn.dataset.testid = `jukebox-track-${track.id}`;
       rowBtn.dataset.game = game;
       rowBtn.title =
@@ -505,7 +583,10 @@ export class JukeboxPanel {
       rowBtn.append(gamePill);
 
       if (track.unusedInGame) {
-        rowBtn.append(createEl('span', 'jukebox-badge-cut', 'CUT TRACK'));
+        const cutBadge = createEl('span', 'jukebox-badge-cut', 'Cut / Unused');
+        cutBadge.dataset.testid = 'ost-cut-badge';
+        cutBadge.title = 'Cut / Unused — extracted from SWF DefineSound, never triggered in-game';
+        rowBtn.append(cutBadge);
       }
 
       rowBtn.append(createEl('span', 'jukebox-time', formatDuration(track.durationSec)));
@@ -514,14 +595,38 @@ export class JukeboxPanel {
         this.handleTrackRowClick(index);
       };
       rowBtn.addEventListener('click', onClick);
-      trackListEl.append(rowBtn);
+
+      const isFav = this.favorites.has(track.id);
+      const favBtn = createEl('button', 'jukebox-fav-btn');
+      favBtn.type = 'button';
+      favBtn.dataset.testid = `ost-fav-${track.id}`;
+      favBtn.classList.toggle('is-favorited', isFav);
+      favBtn.setAttribute('aria-pressed', String(isFav));
+      favBtn.setAttribute(
+        'aria-label',
+        isFav ? `Remove ${track.title} from favorites` : `Add ${track.title} to favorites`,
+      );
+      favBtn.title = isFav ? 'Remove from favorites' : 'Pin to favorites';
+      favBtn.append(createSvgIcon(STAR_SHAPES, isFav ? 'fill' : 'stroke'));
+
+      const onFavClick = (event: MouseEvent): void => {
+        event.stopPropagation();
+        this.toggleFavorite(track.id);
+      };
+      favBtn.addEventListener('click', onFavClick);
+
+      rowWrap.append(rowBtn, favBtn);
+      trackListEl.append(rowWrap);
 
       this.trackRows.push({
         track,
         game,
+        wrapper: rowWrap,
         button: rowBtn,
+        favButton: favBtn,
         indexEl,
         onClick,
+        onFavClick,
       });
     });
 
@@ -669,10 +774,48 @@ export class JukeboxPanel {
     return this.root;
   }
 
+  public togglePlayback(): void {
+    if (this.destroyed) {
+      return;
+    }
+    if (this.playing) {
+      this.pausePlayback();
+    } else {
+      this.startPlayback();
+    }
+  }
+
+  public nextTrack(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.stepFilteredTrack(1);
+  }
+
+  public prevTrack(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.stepFilteredTrack(-1);
+  }
+
+  public getPlaybackSnapshot(): OstPlaybackSnapshot {
+    const track = this.getActiveTrack();
+    return {
+      active: this.sessionActive && track !== null,
+      playing: this.playing && track !== null,
+      trackId: track?.id ?? null,
+      title: track?.title ?? '',
+      game: track ? getTrackGame(track) : 'rs2',
+      unusedInGame: track?.unusedInGame ?? false,
+    };
+  }
+
   public stop(): void {
     this.playRequestToken += 1;
     this.pendingSeekSec = null;
     this.isScrubbing = false;
+    this.sessionActive = false;
 
     this.switchingTrack = true;
     try {
@@ -690,6 +833,7 @@ export class JukeboxPanel {
 
     this.setPlayingState(false);
     this.updateTimeUi(0, this.getEffectiveDuration());
+    this.emitTrackStateChange();
   }
 
   public isPlaying(): boolean {
@@ -722,6 +866,7 @@ export class JukeboxPanel {
 
     for (const row of this.trackRows) {
       row.button.removeEventListener('click', row.onClick);
+      row.favButton.removeEventListener('click', row.onFavClick);
     }
     this.trackRows.length = 0;
 
@@ -762,10 +907,43 @@ export class JukeboxPanel {
     this.syncPlaybackUi();
   }
 
+  private matchesActiveFilter(track: OstTrack): boolean {
+    if (this.activeFilter === 'all') {
+      return true;
+    }
+    if (this.activeFilter === 'favorites') {
+      return this.favorites.has(track.id);
+    }
+    return getTrackGame(track) === this.activeFilter;
+  }
+
+  private toggleFavorite(trackId: string): void {
+    if (this.destroyed) {
+      return;
+    }
+    if (this.favorites.has(trackId)) {
+      this.favorites.delete(trackId);
+    } else {
+      this.favorites.add(trackId);
+    }
+    persistOstFavorites(this.favorites);
+    this.syncPlaybackUi();
+  }
+
+  private emitTrackStateChange(): void {
+    const snapshot = this.getPlaybackSnapshot();
+    const signature = `${snapshot.active ? 1 : 0}|${snapshot.playing ? 1 : 0}|${snapshot.trackId ?? ''}|${snapshot.game}`;
+    if (signature === this.lastEmittedSignature) {
+      return;
+    }
+    this.lastEmittedSignature = signature;
+    this.deps.onTrackStateChange?.(snapshot);
+  }
+
   private getFilteredIndices(): number[] {
     const indices: number[] = [];
     for (let i = 0; i < this.tracks.length; i += 1) {
-      if (this.activeFilter === 'all' || getTrackGame(this.tracks[i]) === this.activeFilter) {
+      if (this.matchesActiveFilter(this.tracks[i])) {
         indices.push(i);
       }
     }
@@ -879,6 +1057,7 @@ export class JukeboxPanel {
       this.setPlayingState(false);
     } else {
       this.syncPlaybackUi();
+      this.emitTrackStateChange();
     }
   }
 
@@ -907,6 +1086,7 @@ export class JukeboxPanel {
 
     this.ensureTrackLoaded(track);
     this.audio.loop = this.repeatMode === 'one';
+    this.sessionActive = true;
 
     const requestToken = ++this.playRequestToken;
     this.setPlayingState(true);
@@ -969,9 +1149,13 @@ export class JukeboxPanel {
   private setPlayingState(nextPlaying: boolean): void {
     const changed = this.playing !== nextPlaying;
     this.playing = nextPlaying;
+    if (nextPlaying) {
+      this.sessionActive = true;
+    }
     this.visualizer.setActive(nextPlaying);
     this.syncPlaybackUi();
     this.syncMediaSessionMetadata();
+    this.emitTrackStateChange();
     if (changed) {
       this.deps.onPlaybackChange?.(nextPlaying);
     }
@@ -1120,10 +1304,17 @@ export class JukeboxPanel {
     this.statusBadgeEl.textContent = this.playing ? 'Playing' : 'Ready';
     this.statusBadgeEl.className = this.playing ? 'progress-badge is-done' : 'progress-badge';
 
+    for (const entry of this.filterButtons) {
+      if (entry.filter === 'favorites') {
+        entry.button.textContent =
+          this.favorites.size > 0 ? `★ Favorites (${this.favorites.size})` : '★ Favorites';
+      }
+    }
+
     let visibleCounter = 0;
     this.trackRows.forEach((row, index) => {
-      const matchesFilter = this.activeFilter === 'all' || row.game === this.activeFilter;
-      row.button.hidden = !matchesFilter;
+      const matchesFilter = this.matchesActiveFilter(row.track);
+      row.wrapper.hidden = !matchesFilter;
       const isSelected = index === this.currentIndex;
       const isRowPlaying = isSelected && this.playing;
       row.button.classList.toggle('is-playing', isRowPlaying);
@@ -1132,11 +1323,26 @@ export class JukeboxPanel {
       } else {
         row.button.removeAttribute('aria-current');
       }
+
+      const isFav = this.favorites.has(row.track.id);
+      if (row.favButton.classList.contains('is-favorited') !== isFav) {
+        row.favButton.classList.toggle('is-favorited', isFav);
+        row.favButton.setAttribute('aria-pressed', String(isFav));
+        row.favButton.setAttribute(
+          'aria-label',
+          isFav ? `Remove ${row.track.title} from favorites` : `Add ${row.track.title} to favorites`,
+        );
+        row.favButton.title = isFav ? 'Remove from favorites' : 'Pin to favorites';
+        row.favButton.replaceChildren(createSvgIcon(STAR_SHAPES, isFav ? 'fill' : 'stroke'));
+      }
+
       if (matchesFilter) {
         row.indexEl.textContent = isRowPlaying ? '▶' : formatTrackNumber(visibleCounter);
         visibleCounter += 1;
       }
     });
+
+    this.emptyFavoritesEl.hidden = !(this.activeFilter === 'favorites' && visibleCounter === 0);
   }
 
   private syncTimeFromAudio(): void {
