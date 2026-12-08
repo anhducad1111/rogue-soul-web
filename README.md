@@ -3,7 +3,7 @@
 [![Ruffle WASM](https://img.shields.io/badge/Ruffle_WASM-nightly.2026.12.8-37528c?style=flat-square)](https://ruffle.rs/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-6.3-646cff?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Vitest](https://img.shields.io/badge/Vitest-284%2F284_passing-6e9f18?style=flat-square&logo=vitest&logoColor=white)](#testing--verification)
+[![Vitest](https://img.shields.io/badge/Vitest-313%2F313_passing-6e9f18?style=flat-square&logo=vitest&logoColor=white)](#testing--verification)
 [![Coverage](https://img.shields.io/badge/Core_Coverage-100%25_Stmts_%7C_100%25_Branch-2ea44f?style=flat-square)](#testing--verification)
 [![Offline PWA](https://img.shields.io/badge/PWA-100%25_Offline-b91c1c?style=flat-square)](#quick-start)
 [![Preservation](https://img.shields.io/badge/Flash_Preservation-RS1_%2B_RS2-c28e2c?style=flat-square)](#credits-preservation-notice--maintainer)
@@ -152,7 +152,7 @@ The stage occupies 100% of the viewport with zero permanent top bar. The slide-i
 
 ### Layered Architecture
 
-The web application enforces strict unidirectional separation of concerns: **UI components** never access `window.RufflePlayer` directly, zero `innerHTML` is used anywhere in the UI layer, and **Core Domain modules** (`web/src/core/`) are pure TypeScript with zero DOM or Ruffle dependencies (verified alongside mocked-DOM/WebAudio runtime and UI component suites at **100.00% statement / 100.00% branch / 100.00% function / 100.00% line** core coverage across **284 passing tests**).
+The web application enforces strict unidirectional separation of concerns: **UI components** never access `window.RufflePlayer` directly, zero `innerHTML` is used anywhere in the UI layer, and **Core Domain modules** (`web/src/core/`) are pure TypeScript with zero DOM or Ruffle dependencies (verified alongside mocked-DOM/Canvas/WebAudio runtime and UI component suites at **100.00% statement / 100.00% branch / 100.00% function / 100.00% line** core coverage across **313 passing tests**).
 
 ```mermaid
 flowchart TD
@@ -350,7 +350,7 @@ rogue-soul-web/
         │   ├── rufflePlayer.ts         # Isolated Ruffle WASM adapter, subpath resolver, trainer & PNG capture
         │   └── trainerController.ts    # Zero-DOM rsTrainer handshake backoff, atomic loadouts & unlock-all flow
         └── ui/                         # Decoupled DOM presentation components (zero innerHTML)
-            ├── __tests__/              # 3 mocked-DOM base UI suites (28 tests: confirmDialog, inputOverlay, perfOverlay)
+            ├── __tests__/              # 6 mocked-DOM/Canvas/WebAudio UI suites (57 tests: ambientVfx, audioVisualizer, confirmDialog, inputOverlay, perfOverlay, shortcutSheet)
             ├── styles/                 # 8 Vite auto-split lazy panel & overlay stylesheets
             │   ├── codex.css           # Lazy Codex, Route/Medal trackers, Physics Sim, Planner & Jukebox CSS
             │   ├── controls.css        # Lazy Controls, 4 Presets & Live Gamepad Tester CSS
@@ -389,7 +389,7 @@ Run the full Vitest suite and v8 coverage report from `web/`:
 
 ```bash
 cd web
-npm run check           # Type-check (tsc --noEmit) + all 29 unit test suites (284 tests)
+npm run check           # Type-check (tsc --noEmit) + all 32 unit test suites (313 tests)
 npm run test:coverage   # Run with v8 coverage across src/core/**/*.ts (100% across all 22 modules)
 npm run build           # Type-check + production Vite 11-chunk JS & 8-chunk CSS bundle
 ```
@@ -397,7 +397,7 @@ npm run build           # Type-check + production Vite 11-chunk JS & 8-chunk CSS
 | Verification Gate | Result | Details |
 | :--- | :---: | :--- |
 | **TypeScript & Vite Build** | **PASS** | `tsc --noEmit && vite build` — 0 errors (58 modules); entry JS **`172.36 kB`** (`47.21 kB` gzip), base entry CSS **`44.75 kB`** (`9.04 kB` gzip, **`-57.0%`** via 8-chunk CSS split), 8 async CSS chunks (`trophyCard` `2.83 kB`, `shortcutSheet` `3.22 kB`, `touchOverlay` `4.31 kB`, `controlsModal` `9.74 kB`, `trainerPanel` `10.05 kB`, `speedrunOverlay` `10.38 kB`, `profilesPanel` `18.49 kB`, `codexDrawer` `29.91 kB`), 11 async JS chunks (`trainerPresets` `4.86 kB`, `shortcutSheet` `5.84 kB`, `touchOverlay` `6.86 kB`, `speedrunTimer` `8.73 kB`, `trophyCard` `13.15 kB`, `saveBuilder` `15.04 kB`, `controlsModal` `16.85 kB`, `trainerPanel` `21.80 kB`, `speedrunOverlay` `23.27 kB`, `profilesPanel` `92.96 kB`, `codexDrawer` `166.37 kB`) |
-| **Vitest Unit Test Suites** | **284 / 284 PASS** | 29/29 test files: 22 core suites (195 tests: `collectionBackup`, `gameCatalog`, `gameData`, `hotkeys`, `keyRemapper`, `physicsCalc`, `profileManager`, `rs1GameData`, `rs1SaveBuilder`, `rs1SaveInspector`, `rs2Schema`, `saveBuilder`, `saveInspector`, `saveTelemetry`, `slotManager`, `solCodec`, `solInspector`, `solTransfer`, `speedrunTimer`, `trainerPresets`, `trainerState`, `upgradePlanner`) + 4 mocked-DOM/WebAudio runtime suites (61 tests: `gamepadController`, `rufflePlayer`, `trainerController`, `uiSfx`) + 3 mocked-DOM base UI component suites (28 tests: `confirmDialog`, `inputOverlay`, `perfOverlay`) |
+| **Vitest Unit Test Suites** | **313 / 313 PASS** | 32/32 test files: 22 core suites (195 tests: `collectionBackup`, `gameCatalog`, `gameData`, `hotkeys`, `keyRemapper`, `physicsCalc`, `profileManager`, `rs1GameData`, `rs1SaveBuilder`, `rs1SaveInspector`, `rs2Schema`, `saveBuilder`, `saveInspector`, `saveTelemetry`, `slotManager`, `solCodec`, `solInspector`, `solTransfer`, `speedrunTimer`, `trainerPresets`, `trainerState`, `upgradePlanner`) + 4 mocked-DOM/WebAudio runtime suites (61 tests: `gamepadController`, `rufflePlayer`, `trainerController`, `uiSfx`) + 6 mocked-DOM/Canvas/WebAudio UI component suites (57 tests: `ambientVfx`, `audioVisualizer`, `confirmDialog`, `inputOverlay`, `perfOverlay`, `shortcutSheet`) |
 | **Core Domain Coverage (`src/core/`)** | **100% Stmts / 100% Branch** | **`100.00%`** Statements · **`100.00%`** Branches · **`100.00%`** Functions · **`100.00%`** Lines (**22/22** core modules at `100% / 100%`) |
 | **SWF Patcher Assertions** | **85 / 85 PASS** | RS2 `47/47` (`1,322` scripts, 0 FFDec errors) · RS1 `38/38` (`792` scripts, 0 FFDec errors) |
 | **Live Browser QA (`375x667` to `1920x1080`)** | **0 Defects** | 0 console/page errors, 0 `rsTrainer` boot warnings, 0 failed network requests; verified 0 lazy JS/CSS chunks at boot, instant `F8` God Mode via `TrainerController`, on-demand JS+CSS hydration across all lazy tabs & overlays, OST Track Favorites + `Cut / Unused` badge + Floating OST Mini-Player Pill, interactive AS3 Physics & SVG Trajectory Simulator (RS2 & RS1), 1-Click Full Collection Backup & Restore, `F1`/`?` Shortcut Cheat-Sheet, procedural UI Micro-SFX, Trophy Card 1200×630 Preview/Clipboard modal, native `.sol` import/export, live RS2 10-Zone Route & Upgrade Planner, live RS1 7-Medal & 44-Award progress bars, RS1/RS2 dual themes, WCAG AAA High Contrast, `viewport-fit=cover` safe-area layout, and 6-HUD simultaneous zero-overlap stacking at `375x667` |
