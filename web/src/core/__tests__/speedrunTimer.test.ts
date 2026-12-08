@@ -9,6 +9,7 @@ import type { StorageLike } from '../slotManager';
 import {
   formatSpeedrunTime,
   formatSplitDelta,
+  MAX_SPEEDRUN_RUN_HISTORY,
   SPEEDRUN_SPLIT_PRESETS,
   SPEEDRUN_STORAGE_KEY,
   SpeedrunTimer,
@@ -235,5 +236,137 @@ describe('SpeedrunTimer lifecycle, PB/Gold tracking, and persistence', () => {
     storage.setItem(SPEEDRUN_STORAGE_KEY, '{corrupt');
     const recovered = new SpeedrunTimer({ storage, now: () => clock });
     expect(recovered.getSnapshot().personalBestMs).toBeNull();
+  });
+
+  it('tracks last 10 finished runs per game, preserves v1 import compatibility, clears history, and trims history on quota errors', () => {
+    class QuotaStorage extends MemoryStorage {
+      maxValueLength = Number.POSITIVE_INFINITY;
+      override setItem(key: string, value: string): void {
+        if (value.length > this.maxValueLength) {
+          throw Object.assign(new Error('Quota exceeded'), {
+            name: 'QuotaExceededError',
+            code: 22,
+          });
+        }
+        super.setItem(key, value);
+      }
+    }
+
+    let clock = 100_000;
+    const storage = new QuotaStorage();
+    const timer = new SpeedrunTimer({ initialGame: 'rs1', storage, now: () => clock });
+
+    expect(MAX_SPEEDRUN_RUN_HISTORY).toBe(10);
+    expect(timer.getSnapshot().history).toEqual([]);
+
+    // Complete 12 RS1 runs -> history keeps newest 10, newest-first, recording PB & non-PB deltas
+    for (let runIdx = 0; runIdx < 12; runIdx += 1) {
+      timer.start();
+      const stepMs = runIdx === 5 ? 4_000 : 10_000 - runIdx * 100;
+      for (let s = 0; s < 6; s += 1) {
+        clock += stepMs;
+        timer.split();
+      }
+    }
+
+    const snap = timer.getSnapshot();
+    expect(snap.history).toHaveLength(MAX_SPEEDRUN_RUN_HISTORY);
+    // Run 6 (idx 5, 24s) was the fastest PB, subsequent runs had positive deltaToPbMs
+    expect(snap.personalBestMs).toBe(24_000);
+    expect(snap.history[0].isPersonalBest).toBe(false);
+    expect(snap.history[0].deltaToPbMs).toBeGreaterThan(0);
+    expect(snap.history[0].splitsMs).toHaveLength(6);
+    expect(snap.history[0].segmentsMs).toHaveLength(6);
+
+    // Reload from storage preserves history
+    const reloaded = new SpeedrunTimer({ initialGame: 'rs1', storage, now: () => clock });
+    expect(reloaded.getSnapshot().history).toHaveLength(MAX_SPEEDRUN_RUN_HISTORY);
+
+    // clearPersonalBest resets PB while keeping run history; clearRunHistory clears history while keeping PB
+    reloaded.clearPersonalBest();
+    expect(reloaded.getSnapshot().personalBestMs).toBeNull();
+    expect(reloaded.getSnapshot().history).toHaveLength(MAX_SPEEDRUN_RUN_HISTORY);
+
+    // Record a fresh RS2 run so both games have history, then test quota trimming (non-active game first!)
+    reloaded.setGame('rs2');
+    reloaded.start();
+    for (let s = 0; s < 10; s += 1) {
+      clock += 2_000;
+      reloaded.split();
+    }
+    expect(reloaded.getSnapshot().history).toHaveLength(1);
+
+    const beforeLen = storage.getItem(SPEEDRUN_STORAGE_KEY)!.length;
+    storage.maxValueLength = beforeLen - 400;
+    // Complete one more RS2 run -> triggers quota eviction of inactive RS1 history first
+    reloaded.start();
+    for (let s = 0; s < 10; s += 1) {
+      clock += 1_900;
+      reloaded.split();
+    }
+    expect(reloaded.getSnapshot().history).toHaveLength(2);
+    reloaded.setGame('rs1');
+    expect(reloaded.getSnapshot().history.length).toBeLessThan(MAX_SPEEDRUN_RUN_HISTORY);
+
+    // Extreme quota limit trims active game history too without throwing
+    storage.maxValueLength = 10;
+    reloaded.setGame('rs2');
+    reloaded.start();
+    for (let s = 0; s < 10; s += 1) {
+      clock += 1_800;
+      reloaded.split();
+    }
+    expect(reloaded.getSnapshot().history).toEqual([]);
+
+    // Restore quota and test clearRunHistory + backward-compatible v1 JSON (no history key) & malformed history sanitization
+    storage.maxValueLength = Number.POSITIVE_INFINITY;
+    reloaded.start();
+    for (let s = 0; s < 10; s += 1) {
+      clock += 1_500;
+      reloaded.split();
+    }
+    expect(reloaded.getSnapshot().history).toHaveLength(1);
+    reloaded.clearRunHistory();
+    expect(reloaded.getSnapshot().history).toEqual([]);
+    expect(reloaded.getSnapshot().personalBestMs).toBe(15_000);
+
+    // Backward-compatible v1 JSON (without history field) imports cleanly
+    expect(
+      reloaded.importJson(
+        JSON.stringify({
+          format: 'rogue-soul-speedrun',
+          schemaVersion: 1,
+          exportedAt: '2026-01-01T00:00:00.000Z',
+          games: {
+            rs1: { personalBestMs: 30_000, pbSplitsMs: [5000, 10000, 15000, 20000, 25000, 30000], bestSegmentsMs: [5000, 5000, 5000, 5000, 5000, 5000] },
+            rs2: {
+              personalBestMs: 40_000,
+              pbSplitsMs: [4000],
+              bestSegmentsMs: [4000],
+              history: [
+                'bad',
+                { totalTimeMs: -5 },
+                { id: '', totalTimeMs: 40_000, deltaToPbMs: -500, isPersonalBest: true, goldCount: 99, splitsMs: 'bad', segmentsMs: [4000] },
+                { id: 'dup', totalTimeMs: 41_000, completedAt: '2026-01-01T00:00:00.000Z', deltaToPbMs: 'bad', isPersonalBest: 'bad', goldCount: 'bad', splitsMs: [4100], segmentsMs: 'bad' },
+                { id: 'dup', totalTimeMs: 42_000 },
+                ...Array.from({ length: 12 }, (_, idx) => ({ id: `h-${idx}`, totalTimeMs: 45_000 + idx })),
+              ],
+            },
+          },
+        }),
+      ),
+    ).toBe(true);
+
+    reloaded.setGame('rs1');
+    expect(reloaded.getSnapshot().history).toEqual([]);
+    expect(reloaded.getSnapshot().personalBestMs).toBe(30_000);
+
+    reloaded.setGame('rs2');
+    const sanitizedHist = reloaded.getSnapshot().history;
+    expect(sanitizedHist).toHaveLength(MAX_SPEEDRUN_RUN_HISTORY);
+    expect(sanitizedHist[0].id).toBe('run-rs2-3');
+    expect(sanitizedHist[0].goldCount).toBe(10); // Clamped to splitCount
+    expect(sanitizedHist[1].id).toBe('dup');
+    expect(sanitizedHist[1].deltaToPbMs).toBeNull();
   });
 });

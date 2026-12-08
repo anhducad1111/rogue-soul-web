@@ -52,6 +52,11 @@ import {
   type RogueSoul2SaveSummary,
 } from '../core/saveInspector';
 import { exportRuffleSaveBundle, type GameId } from '../core/solCodec';
+import {
+  inspectRawSolEntries,
+  type RawSolEntry,
+  type RawSolFieldNode,
+} from '../core/solInspector';
 import type { ConfirmDialogOptions } from './confirmDialog';
 
 export interface ProfilesPanelDeps {
@@ -309,6 +314,114 @@ function getSafeReadStorage(): Pick<Storage, 'length' | 'key' | 'getItem'> {
   }
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createRawSolChevronSvg(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'raw-sol-chevron');
+
+  const poly = document.createElementNS(SVG_NS, 'polyline');
+  poly.setAttribute('points', '9 18 15 12 9 6');
+  svg.appendChild(poly);
+  return svg;
+}
+
+function formatByteLength(bytes: number): string {
+  const safe = Math.max(0, Math.round(bytes));
+  if (safe < 1024) {
+    return `${safe} B`;
+  }
+  return `${(safe / 1024).toFixed(1)} KB`;
+}
+
+function fieldNodeMatchesQuery(node: RawSolFieldNode, query: string): boolean {
+  if (
+    node.key.toLowerCase().includes(query) ||
+    node.summary.toLowerCase().includes(query)
+  ) {
+    return true;
+  }
+  if (node.children) {
+    for (const child of node.children) {
+      if (fieldNodeMatchesQuery(child, query)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function entryMatchesQuery(entry: RawSolEntry, query: string): boolean {
+  if (query.length === 0) {
+    return true;
+  }
+  if (
+    entry.logicalKey.toLowerCase().includes(query) ||
+    entry.solName.toLowerCase().includes(query) ||
+    entry.fullKey.toLowerCase().includes(query)
+  ) {
+    return true;
+  }
+  if (entry.decodeError && entry.decodeError.toLowerCase().includes(query)) {
+    return true;
+  }
+  for (const field of entry.fields) {
+    if (fieldNodeMatchesQuery(field, query)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildRawSolFieldItem(node: RawSolFieldNode, query: string): HTMLLIElement {
+  const hasChildren = node.children !== undefined && node.children.length > 0;
+  const selfMatch =
+    query.length > 0 &&
+    (node.key.toLowerCase().includes(query) || node.summary.toLowerCase().includes(query));
+
+  if (!hasChildren) {
+    const li = createEl('li', selfMatch ? 'raw-sol-leaf is-match' : 'raw-sol-leaf');
+    const keyEl = createEl('span', 'raw-sol-field-key', node.key);
+    const sepEl = createEl('span', 'raw-sol-field-sep', ': ');
+    const valEl = createEl('span', `raw-sol-field-val raw-sol-kind-${node.kind}`, node.summary);
+    li.append(keyEl, sepEl, valEl);
+    return li;
+  }
+
+  const li = createEl('li', 'raw-sol-branch');
+  const details = createEl('details', 'raw-sol-node');
+  const childQuery = selfMatch ? '' : query;
+  if (query.length > 0 && !selfMatch) {
+    details.open = true;
+  }
+
+  const summary = createEl('summary', selfMatch ? 'raw-sol-node-summary is-match' : 'raw-sol-node-summary');
+  summary.append(
+    createEl('span', 'raw-sol-field-key', node.key),
+    createEl('span', 'raw-sol-field-sep', ': '),
+    createEl('span', `raw-sol-field-val raw-sol-kind-${node.kind}`, node.summary),
+  );
+
+  const ul = createEl('ul', 'raw-sol-tree');
+  for (const child of node.children ?? []) {
+    if (childQuery.length > 0 && !fieldNodeMatchesQuery(child, childQuery)) {
+      continue;
+    }
+    ul.appendChild(buildRawSolFieldItem(child, childQuery));
+  }
+
+  details.append(summary, ul);
+  li.appendChild(details);
+  return li;
+}
+
 export class ProfilesPanel {
   private readonly deps: ProfilesPanelDeps;
   private readonly root: HTMLDivElement;
@@ -375,6 +488,18 @@ export class ProfilesPanel {
   private readonly createBackupBtn: HTMLButtonElement;
   private readonly backupsListEl: HTMLDivElement;
   private backupActionButtons: HTMLButtonElement[] = [];
+
+  // Read-Only AMF3/AMF0 Raw .sol Inspector (collapsible)
+  private readonly rawSolToggleBtn: HTMLButtonElement;
+  private readonly rawSolBadgeEl: HTMLSpanElement;
+  private readonly rawSolPanelEl: HTMLDivElement;
+  private readonly rawSolFilterInput: HTMLInputElement;
+  private readonly rawSolRefreshBtn: HTMLButtonElement;
+  private readonly rawSolMetaEl: HTMLDivElement;
+  private readonly rawSolListEl: HTMLDivElement;
+  private rawSolExpanded = false;
+  private rawSolFilterQuery = '';
+  private rawSolCachedEntries: RawSolEntry[] = [];
 
   // Clear Active Game Save
   private readonly resetBtn: HTMLButtonElement;
@@ -827,6 +952,50 @@ export class ProfilesPanel {
     backupsSection.append(backupsHeader, this.backupsListEl);
     inspectorSection.appendChild(backupsSection);
 
+    // 2b-ter. Collapsible Read-Only AMF3 / AMF0 Raw .sol Inspector
+    const rawSolSection = createEl('div', 'raw-sol-section');
+
+    this.rawSolToggleBtn = createEl('button', 'raw-sol-toggle');
+    this.rawSolToggleBtn.type = 'button';
+    this.rawSolToggleBtn.dataset.testid = 'raw-sol-inspector-toggle';
+    this.rawSolToggleBtn.setAttribute('aria-expanded', 'false');
+    this.rawSolToggleBtn.setAttribute('aria-controls', 'raw-sol-inspector-body');
+
+    const rawSolTitleWrap = createEl('span', 'raw-sol-toggle-title');
+    rawSolTitleWrap.append(
+      createRawSolChevronSvg(),
+      createEl('span', undefined, 'AMF3 / AMF0 Raw .sol Inspector'),
+    );
+    this.rawSolBadgeEl = createEl('span', 'stat-pill stat-pill--slate', 'Read-only');
+    this.rawSolToggleBtn.append(rawSolTitleWrap, this.rawSolBadgeEl);
+
+    this.rawSolPanelEl = createEl('div', 'raw-sol-panel');
+    this.rawSolPanelEl.id = 'raw-sol-inspector-body';
+    this.rawSolPanelEl.dataset.testid = 'raw-sol-inspector';
+    this.rawSolPanelEl.hidden = true;
+
+    const rawSolToolbar = createEl('div', 'raw-sol-toolbar');
+    this.rawSolFilterInput = createEl('input', 'raw-sol-filter');
+    this.rawSolFilterInput.type = 'search';
+    this.rawSolFilterInput.placeholder = 'Filter SharedObject keys or field values...';
+    this.rawSolFilterInput.autocomplete = 'off';
+    this.rawSolFilterInput.dataset.testid = 'raw-sol-filter';
+    this.rawSolFilterInput.setAttribute('aria-label', 'Filter raw SOL keys and fields');
+
+    this.rawSolRefreshBtn = createEl('button', 'btn btn-sm btn-ghost', 'Re-scan');
+    this.rawSolRefreshBtn.type = 'button';
+    this.rawSolRefreshBtn.dataset.testid = 'raw-sol-refresh';
+
+    rawSolToolbar.append(this.rawSolFilterInput, this.rawSolRefreshBtn);
+
+    this.rawSolMetaEl = createEl('div', 'raw-sol-meta');
+    this.rawSolListEl = createEl('div', 'raw-sol-list');
+    this.rawSolListEl.dataset.testid = 'raw-sol-list';
+
+    this.rawSolPanelEl.append(rawSolToolbar, this.rawSolMetaEl, this.rawSolListEl);
+    rawSolSection.append(this.rawSolToggleBtn, this.rawSolPanelEl);
+    inspectorSection.appendChild(rawSolSection);
+
     // 2c. Clear Active Game Save + Inline Two-Step Confirm Bar
     const dangerRow = createEl('div', 'save-actions');
     this.resetBtn = createEl('button', 'btn btn-sm btn-danger', 'Clear Active Game Save');
@@ -877,6 +1046,9 @@ export class ProfilesPanel {
     this.rs1SandboxApplyBtn.addEventListener('click', this.handleRs1SandboxApplyClick);
     this.createBackupBtn.addEventListener('click', this.handleCreateBackupClick);
     this.backupsListEl.addEventListener('click', this.handleBackupsListClick);
+    this.rawSolToggleBtn.addEventListener('click', this.handleRawSolToggleClick);
+    this.rawSolFilterInput.addEventListener('input', this.handleRawSolFilterInput);
+    this.rawSolRefreshBtn.addEventListener('click', this.handleRawSolRefreshClick);
     this.resetBtn.addEventListener('click', this.handleResetRequestClick);
     this.resetConfirmCancelBtn.addEventListener('click', this.handleResetCancelClick);
     this.resetConfirmBtn.addEventListener('click', this.handleResetConfirmClick);
@@ -929,6 +1101,10 @@ export class ProfilesPanel {
     this.rs1SandboxApplyBtn.removeEventListener('click', this.handleRs1SandboxApplyClick);
     this.createBackupBtn.removeEventListener('click', this.handleCreateBackupClick);
     this.backupsListEl.removeEventListener('click', this.handleBackupsListClick);
+    this.rawSolToggleBtn.removeEventListener('click', this.handleRawSolToggleClick);
+    this.rawSolFilterInput.removeEventListener('input', this.handleRawSolFilterInput);
+    this.rawSolRefreshBtn.removeEventListener('click', this.handleRawSolRefreshClick);
+    this.rawSolCachedEntries = [];
     this.resetBtn.removeEventListener('click', this.handleResetRequestClick);
     this.resetConfirmCancelBtn.removeEventListener('click', this.handleResetCancelClick);
     this.resetConfirmBtn.removeEventListener('click', this.handleResetConfirmClick);
@@ -1006,6 +1182,7 @@ export class ProfilesPanel {
     this.rs1SandboxApplyBtn.disabled = nextBusy;
     this.resetBtn.disabled = nextBusy;
     this.createBackupBtn.disabled = nextBusy;
+    this.rawSolRefreshBtn.disabled = nextBusy;
     this.resetConfirmCancelBtn.disabled = nextBusy;
     this.resetConfirmBtn.disabled = nextBusy;
 
@@ -1271,6 +1448,130 @@ export class ProfilesPanel {
       this.renderRs1Metrics(summary);
     }
     this.renderRollingBackups(activeGame);
+    if (this.rawSolExpanded) {
+      this.scanAndRenderRawSolInspector(activeGame);
+    } else {
+      this.rawSolCachedEntries = [];
+      this.rawSolBadgeEl.textContent = 'Read-only';
+      this.rawSolBadgeEl.className = 'stat-pill stat-pill--slate';
+    }
+  }
+
+  private scanAndRenderRawSolInspector(activeGame: GameId): void {
+    const swfPath = activeGame === 'rs1' ? this.deps.rs1SwfPath : this.deps.rs2SwfPath;
+    this.rawSolCachedEntries = inspectRawSolEntries(getSafeReadStorage(), swfPath, activeGame);
+    this.renderRawSolEntriesList(activeGame);
+  }
+
+  private renderRawSolEntriesList(activeGame: GameId): void {
+    const entries = this.rawSolCachedEntries;
+    const totalBytes = entries.reduce((acc, item) => acc + item.byteLength, 0);
+    this.rawSolBadgeEl.textContent =
+      entries.length > 0
+        ? `${entries.length} key${entries.length === 1 ? '' : 's'} · ${formatByteLength(totalBytes)}`
+        : '0 keys';
+    this.rawSolBadgeEl.className =
+      entries.length > 0 ? 'stat-pill stat-pill--gold' : 'stat-pill stat-pill--slate';
+
+    const query = this.rawSolFilterQuery.trim().toLowerCase();
+    const filtered = entries.filter((entry) => entryMatchesQuery(entry, query));
+
+    this.rawSolMetaEl.textContent =
+      query.length > 0
+        ? `Showing ${filtered.length} of ${entries.length} ${getGameTitle(activeGame)} SharedObjects (${formatByteLength(totalBytes)} total)`
+        : `${entries.length} live ${getGameTitle(activeGame)} SharedObject${entries.length === 1 ? '' : 's'} · ${formatByteLength(totalBytes)} decoded (read-only)`;
+
+    this.rawSolListEl.replaceChildren();
+
+    if (entries.length === 0) {
+      this.rawSolListEl.appendChild(
+        createEl(
+          'div',
+          'save-status-note',
+          `No live ${getGameTitle(activeGame)} SharedObject (.sol) entries found in storage yet. Play a run or apply a preset above.`,
+        ),
+      );
+      return;
+    }
+
+    if (filtered.length === 0) {
+      this.rawSolListEl.appendChild(
+        createEl(
+          'div',
+          'save-status-note',
+          `No SharedObject keys or fields matched "${this.rawSolFilterQuery.trim()}".`,
+        ),
+      );
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const entry of filtered) {
+      const details = createEl('details', 'raw-sol-entry');
+      details.dataset.testid = `raw-sol-entry-${entry.logicalKey}`;
+      if (query.length > 0) {
+        details.open = true;
+      }
+
+      const summary = createEl('summary', 'raw-sol-entry-summary');
+      const keyEl = createEl('span', 'raw-sol-key', entry.logicalKey);
+      const badges = createEl('span', 'raw-sol-badges');
+
+      const amfLabel =
+        entry.amfVersion === 3 ? 'AMF3' : entry.amfVersion === 0 ? 'AMF0' : 'RAW';
+      const amfBadge = createEl(
+        'span',
+        entry.amfVersion === 3
+          ? 'raw-sol-badge raw-sol-badge--amf3'
+          : entry.amfVersion === 0
+            ? 'raw-sol-badge raw-sol-badge--amf0'
+            : 'raw-sol-badge raw-sol-badge--err',
+        amfLabel,
+      );
+      const sizeBadge = createEl('span', 'raw-sol-badge', formatByteLength(entry.byteLength));
+      const fieldsBadge = createEl(
+        'span',
+        'raw-sol-badge',
+        `${entry.fieldCount} field${entry.fieldCount === 1 ? '' : 's'}`,
+      );
+      badges.append(amfBadge, sizeBadge, fieldsBadge);
+      summary.append(keyEl, badges);
+
+      const body = createEl('div', 'raw-sol-entry-body');
+      const keyMeta = createEl(
+        'div',
+        'raw-sol-entry-meta',
+        `SOL: ${entry.solName || '(unnamed)'} · Key: ${entry.fullKey}`,
+      );
+      keyMeta.title = entry.fullKey;
+      body.appendChild(keyMeta);
+
+      if (entry.decodeError !== null) {
+        body.appendChild(createEl('div', 'raw-sol-error', `Decode error: ${entry.decodeError}`));
+      } else if (entry.fields.length === 0) {
+        body.appendChild(createEl('div', 'raw-sol-empty', '(empty SharedObject)'));
+      } else {
+        const tree = createEl('ul', 'raw-sol-tree');
+        const entrySelfMatch =
+          query.length > 0 &&
+          (entry.logicalKey.toLowerCase().includes(query) ||
+            entry.solName.toLowerCase().includes(query));
+        const fieldQuery = entrySelfMatch ? '' : query;
+
+        for (const field of entry.fields) {
+          if (fieldQuery.length > 0 && !fieldNodeMatchesQuery(field, fieldQuery)) {
+            continue;
+          }
+          tree.appendChild(buildRawSolFieldItem(field, fieldQuery));
+        }
+        body.appendChild(tree);
+      }
+
+      details.append(summary, body);
+      frag.appendChild(details);
+    }
+
+    this.rawSolListEl.appendChild(frag);
   }
 
   private renderRollingBackups(activeGame: GameId): void {
@@ -2387,6 +2688,36 @@ export class ProfilesPanel {
       }
     }
   }
+
+  private readonly handleRawSolToggleClick = (): void => {
+    if (this.destroyed) {
+      return;
+    }
+    this.rawSolToggleBtn.blur();
+    this.rawSolExpanded = !this.rawSolExpanded;
+    this.rawSolPanelEl.hidden = !this.rawSolExpanded;
+    this.rawSolToggleBtn.classList.toggle('is-expanded', this.rawSolExpanded);
+    this.rawSolToggleBtn.setAttribute('aria-expanded', String(this.rawSolExpanded));
+    if (this.rawSolExpanded) {
+      this.scanAndRenderRawSolInspector(this.deps.getActiveGame());
+    }
+  };
+
+  private readonly handleRawSolFilterInput = (): void => {
+    if (this.destroyed || !this.rawSolExpanded) {
+      return;
+    }
+    this.rawSolFilterQuery = this.rawSolFilterInput.value;
+    this.renderRawSolEntriesList(this.deps.getActiveGame());
+  };
+
+  private readonly handleRawSolRefreshClick = (): void => {
+    if (this.destroyed || this.busy || !this.rawSolExpanded) {
+      return;
+    }
+    this.rawSolRefreshBtn.blur();
+    this.scanAndRenderRawSolInspector(this.deps.getActiveGame());
+  };
 
   private readonly handleResetRequestClick = (): void => {
     if (this.destroyed || this.busy) {

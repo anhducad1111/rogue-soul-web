@@ -46,6 +46,7 @@ import {
 import type { StorageLike } from './core/slotManager';
 import type { GameId } from './core/solCodec';
 import { SpeedrunTimer } from './core/speedrunTimer';
+import { TrainerLoadoutStore, type TrainerLoadout } from './core/trainerPresets';
 import {
   createDefaultTrainerState,
   parseTrainerStateJson,
@@ -256,6 +257,7 @@ function bootstrap(): void {
     initialGame: activeGame,
     storage,
   });
+  const trainerLoadoutStore = new TrainerLoadoutStore(storage);
 
   const remapper = new KeyRemapper('arrows');
   const applyKeybindsFromProfile = (profile: PlayerProfileRecord): void => {
@@ -1125,6 +1127,48 @@ function bootstrap(): void {
     }
   };
 
+  const handleApplyTrainerLoadout = (loadout: TrainerLoadout): void => {
+    probeTrainerBridgeIfDisconnected();
+    const { settings } = loadout;
+    const commands: ReadonlyArray<readonly [string, boolean | number]> = [
+      ['setGodMode', settings.godMode],
+      ['setInfiniteAmmo', settings.infiniteAmmo],
+      ['setInfiniteStamina', settings.infiniteStamina],
+      ['setScrollTempo', settings.scrollTempo],
+      ['setFps', settings.fps],
+    ];
+
+    let lastRaw: string | null = null;
+    for (const [action, arg] of commands) {
+      const raw = runtime.callTrainer(action, arg);
+      if (raw === null) {
+        if (lastRaw === null) {
+          trainerPanel.updateState(trainerState);
+          appShell.showToast(
+            `Trainer bridge is not connected yet for ${getGameTitle(activeGame)}.`,
+            'warning',
+          );
+          return;
+        }
+        break;
+      }
+      lastRaw = raw;
+    }
+
+    const parsed = parseTrainerStateJson(lastRaw, {
+      ...trainerState,
+      game: activeGame,
+      godMode: settings.godMode,
+      infiniteAmmo: settings.infiniteAmmo,
+      infiniteStamina: settings.infiniteStamina,
+      scrollTempo: settings.scrollTempo,
+      fps: settings.fps,
+      connected: true,
+    });
+    applyTrainerState(parsed);
+    appShell.showToast(`Applied trainer loadout: ${loadout.name}`, 'success');
+  };
+
   const handleTrainerCommand = (action: string, arg?: string | number | boolean): void => {
     const raw = runtime.callTrainer(action, arg);
     if (raw === null) {
@@ -1371,6 +1415,14 @@ function bootstrap(): void {
     onCommand: handleTrainerCommand,
     onUnlockAll: handleUnlockAll,
     requestConfirm: confirmWithFocusRecovery,
+    loadoutStore: trainerLoadoutStore,
+    onApplyLoadout: handleApplyTrainerLoadout,
+    onLoadoutSaved: (loadout) => {
+      appShell.showToast(`Saved trainer loadout: ${loadout.name}`, 'success');
+    },
+    onLoadoutDeleted: (loadout) => {
+      appShell.showToast(`Removed trainer loadout: ${loadout.name}`, 'info');
+    },
   });
 
   touchOverlay = new TouchOverlay({

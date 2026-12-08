@@ -5209,3 +5209,636 @@ kbd {
     opacity: 0.7;
   }
 }
+
+/* ============================================================================
+   Round 11: Trainer Loadouts, AMF3 Raw .sol Inspector & Speedrun Run History
+   ============================================================================ */
+
+/* --- Trainer Loadouts Preset Strip & Save Form --- */
+.trainer-loadouts-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trainer-loadouts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trainer-loadouts-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trainer-loadout-item {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: rgba(16, 20, 30, 0.85);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.trainer-loadout-item:hover {
+  border-color: var(--border-medium);
+}
+
+.trainer-loadout-item.is-custom {
+  border-color: rgba(226, 179, 104, 0.32);
+}
+
+.trainer-loadout-chip {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.trainer-loadout-chip:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.trainer-loadout-chip:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: -2px;
+}
+
+.trainer-loadout-chip.is-active,
+.trainer-loadout-chip[aria-pressed='true'] {
+  background: linear-gradient(180deg, var(--game-accent-soft) 0%, rgba(18, 22, 34, 0.92) 100%);
+  color: var(--accent-gold-bright);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.trainer-loadout-delete {
+  width: 24px;
+  height: 28px;
+  border: none;
+  border-left: 1px solid rgba(226, 179, 104, 0.22);
+  background: rgba(153, 27, 27, 0.22);
+  color: #fca5a5;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.trainer-loadout-delete:hover {
+  background: rgba(220, 38, 38, 0.45);
+  color: #ffffff;
+}
+
+.trainer-loadout-delete:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: -2px;
+}
+
+.trainer-loadout-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trainer-loadout-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.trainer-loadout-input::placeholder {
+  color: var(--text-muted);
+}
+
+.trainer-loadout-input:focus {
+  outline: none;
+  border-color: var(--accent-gold);
+}
+
+/* --- AMF3 / AMF0 Raw .sol Inspector (Profiles Panel) --- */
+.raw-sol-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+
+.raw-sol-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(14, 18, 28, 0.78);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.raw-sol-toggle:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-medium);
+}
+
+.raw-sol-toggle:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.raw-sol-toggle-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.raw-sol-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--accent-gold);
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.raw-sol-toggle.is-expanded .raw-sol-chevron {
+  transform: rotate(90deg);
+}
+
+.raw-sol-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(8, 10, 16, 0.86);
+}
+
+.raw-sol-panel[hidden] {
+  display: none;
+}
+
+.raw-sol-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.raw-sol-filter {
+  flex: 1;
+  min-width: 0;
+  height: 29px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.raw-sol-filter::placeholder {
+  color: var(--text-muted);
+}
+
+.raw-sol-filter:focus {
+  outline: none;
+  border-color: var(--accent-gold);
+}
+
+.raw-sol-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.raw-sol-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.raw-sol-entry {
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(226, 179, 104, 0.2);
+  background: rgba(15, 19, 29, 0.9);
+  overflow: hidden;
+}
+
+.raw-sol-entry-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.raw-sol-entry-summary::-webkit-details-marker {
+  display: none;
+}
+
+.raw-sol-entry-summary:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.raw-sol-key {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-gold-bright);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.raw-sol-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.raw-sol-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.raw-sol-badge--amf3 {
+  background: rgba(226, 179, 104, 0.2);
+  color: var(--accent-gold-bright);
+  border: 1px solid rgba(226, 179, 104, 0.36);
+}
+
+.raw-sol-badge--amf0 {
+  background: rgba(96, 165, 250, 0.18);
+  color: #bfdbfe;
+  border: 1px solid rgba(96, 165, 250, 0.36);
+}
+
+.raw-sol-badge--err {
+  background: rgba(220, 38, 38, 0.22);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.42);
+}
+
+.raw-sol-entry-body {
+  border-top: 1px solid rgba(226, 179, 104, 0.14);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.raw-sol-entry-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.raw-sol-error {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #fca5a5;
+  background: rgba(153, 27, 27, 0.2);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 4px;
+  padding: 5px 7px;
+}
+
+.raw-sol-empty {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.raw-sol-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-left: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.raw-sol-entry-body > .raw-sol-tree {
+  padding-left: 2px;
+  border-left: none;
+}
+
+.raw-sol-leaf,
+.raw-sol-node-summary {
+  padding: 1px 4px;
+  border-radius: 3px;
+  word-break: break-word;
+}
+
+.raw-sol-node-summary {
+  cursor: pointer;
+}
+
+.raw-sol-leaf.is-match,
+.raw-sol-node-summary.is-match {
+  background: rgba(226, 179, 104, 0.18);
+}
+
+.raw-sol-field-key {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.raw-sol-field-sep {
+  color: var(--text-muted);
+}
+
+.raw-sol-field-val {
+  color: var(--text-secondary);
+}
+
+.raw-sol-kind-number {
+  color: #93c5fd;
+}
+
+.raw-sol-kind-boolean {
+  color: #c084fc;
+}
+
+.raw-sol-kind-string {
+  color: #86efac;
+}
+
+.raw-sol-kind-array,
+.raw-sol-kind-object {
+  color: var(--accent-gold);
+}
+
+.raw-sol-kind-bytes,
+.raw-sol-kind-date {
+  color: #67e8f9;
+}
+
+.raw-sol-kind-null,
+.raw-sol-kind-undefined,
+.raw-sol-kind-truncated {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* --- Speedrun Run History & Split Pace SVG Chart --- */
+.speedrun-history-toggle {
+  width: 100%;
+  height: 23px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(226, 179, 104, 0.24);
+  background: rgba(20, 25, 38, 0.78);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.speedrun-history-toggle:hover,
+.speedrun-history-toggle.is-active {
+  background: rgba(226, 179, 104, 0.16);
+  border-color: rgba(226, 179, 104, 0.5);
+  color: var(--accent-gold-bright);
+}
+
+.speedrun-history-toggle:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 1px;
+}
+
+.speedrun-history-icon {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.speedrun-history-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(226, 179, 104, 0.2);
+  background: rgba(9, 12, 18, 0.88);
+}
+
+.speedrun-history-panel[hidden] {
+  display: none;
+}
+
+.speedrun-pace-host {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.speedrun-pace-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.speedrun-pace-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+}
+
+.speedrun-legend-dot.is-gold {
+  color: #fde047;
+}
+
+.speedrun-legend-dot.is-ahead {
+  color: #4ade80;
+}
+
+.speedrun-legend-dot.is-behind {
+  color: #f87171;
+}
+
+.speedrun-pace-svg {
+  width: 100%;
+  height: 62px;
+  display: block;
+  border-radius: 4px;
+  background: rgba(15, 20, 32, 0.72);
+}
+
+.speedrun-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(226, 179, 104, 0.14);
+}
+
+.speedrun-history-heading {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.speedrun-clear-history-btn {
+  flex: 0 0 auto;
+  padding: 0 6px;
+}
+
+.speedrun-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 112px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.speedrun-history-row {
+  display: grid;
+  grid-template-columns: 24px auto auto 1fr;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.025);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.speedrun-history-row.is-pb {
+  background: rgba(226, 179, 104, 0.14);
+  border: 1px solid rgba(226, 179, 104, 0.32);
+}
+
+.speedrun-history-rank {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.speedrun-history-rank.is-pb {
+  color: #fde047;
+}
+
+.speedrun-history-time {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.speedrun-history-delta {
+  font-size: 9px;
+}
+
+.speedrun-history-delta.is-ahead {
+  color: #4ade80;
+}
+
+.speedrun-history-delta.is-behind {
+  color: #f87171;
+}
+
+.speedrun-history-delta.is-gold {
+  color: #fde047;
+  font-weight: 700;
+}
+
+.speedrun-history-meta {
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 8.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speedrun-history-empty {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 6px 4px;
+}
+
+/* High-Contrast AAA Overrides for Round 11 Controls */
+.app-shell[data-contrast='high'] .trainer-loadout-item,
+.app-shell[data-contrast='high'] .raw-sol-toggle,
+.app-shell[data-contrast='high'] .raw-sol-panel,
+.app-shell[data-contrast='high'] .raw-sol-entry,
+.app-shell[data-contrast='high'] .speedrun-history-toggle,
+.app-shell[data-contrast='high'] .speedrun-history-panel {
+  background: #05070c;
+  border-color: #fde047;
+}
+
+@media (max-height: 540px) {
+  .speedrun-history-list {
+    max-height: 76px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .raw-sol-chevron {
+    transition: none;
+  }
+}

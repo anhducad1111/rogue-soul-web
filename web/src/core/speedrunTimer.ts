@@ -8,10 +8,12 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
+import { isQuotaExceededError } from './profileManager';
 import type { StorageLike } from './slotManager';
 import type { GameId } from './solCodec';
 
 export const SPEEDRUN_STORAGE_KEY = 'rs2_web_speedrun_v1';
+export const MAX_SPEEDRUN_RUN_HISTORY = 10;
 
 export type SpeedrunStatus = 'idle' | 'running' | 'paused' | 'finished';
 
@@ -32,6 +34,18 @@ export interface SpeedrunSplitSnapshot {
   readonly isCurrent: boolean;
 }
 
+export interface SpeedrunRunHistoryEntry {
+  readonly id: string;
+  readonly game: GameId;
+  readonly completedAt: string;
+  readonly totalTimeMs: number;
+  readonly deltaToPbMs: number | null;
+  readonly isPersonalBest: boolean;
+  readonly goldCount: number;
+  readonly splitsMs: readonly (number | null)[];
+  readonly segmentsMs: readonly (number | null)[];
+}
+
 export interface SpeedrunSnapshot {
   readonly game: GameId;
   readonly status: SpeedrunStatus;
@@ -43,12 +57,14 @@ export interface SpeedrunSnapshot {
   readonly totalDeltaMs: number | null;
   readonly isNewPersonalBest: boolean;
   readonly splits: readonly SpeedrunSplitSnapshot[];
+  readonly history: readonly SpeedrunRunHistoryEntry[];
 }
 
 export interface SpeedrunGameRecord {
   personalBestMs: number | null;
   pbSplitsMs: Array<number | null>;
   bestSegmentsMs: Array<number | null>;
+  history: SpeedrunRunHistoryEntry[];
 }
 
 export interface SpeedrunExportPayload {
@@ -94,6 +110,7 @@ function createEmptyGameRecord(game: GameId): SpeedrunGameRecord {
     personalBestMs: null,
     pbSplitsMs: Array.from({ length: count }, () => null),
     bestSegmentsMs: Array.from({ length: count }, () => null),
+    history: [],
   };
 }
 
@@ -102,6 +119,75 @@ function sanitizeTimeValue(raw: unknown): number | null {
     return Math.round(raw);
   }
   return null;
+}
+
+function sanitizeSignedDelta(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return Math.round(raw);
+  }
+  return null;
+}
+
+function cloneHistoryEntry(entry: SpeedrunRunHistoryEntry): SpeedrunRunHistoryEntry {
+  return {
+    id: entry.id,
+    game: entry.game,
+    completedAt: entry.completedAt,
+    totalTimeMs: entry.totalTimeMs,
+    deltaToPbMs: entry.deltaToPbMs,
+    isPersonalBest: entry.isPersonalBest,
+    goldCount: entry.goldCount,
+    splitsMs: [...entry.splitsMs],
+    segmentsMs: [...entry.segmentsMs],
+  };
+}
+
+function sanitizeHistoryEntry(
+  raw: unknown,
+  game: GameId,
+  splitCount: number,
+  index: number,
+): SpeedrunRunHistoryEntry | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  const totalTimeMs = sanitizeTimeValue(rec.totalTimeMs);
+  if (totalTimeMs === null) {
+    return null;
+  }
+
+  const rawId = typeof rec.id === 'string' ? rec.id.trim() : '';
+  const id = rawId.length > 0 ? rawId : `run-${game}-${index + 1}`;
+  const completedAt =
+    typeof rec.completedAt === 'string' && rec.completedAt.trim().length > 0
+      ? rec.completedAt
+      : new Date(0).toISOString();
+  const deltaToPbMs = sanitizeSignedDelta(rec.deltaToPbMs);
+  const isPersonalBest = typeof rec.isPersonalBest === 'boolean' ? rec.isPersonalBest : false;
+  const goldCount =
+    typeof rec.goldCount === 'number' && Number.isFinite(rec.goldCount)
+      ? Math.max(0, Math.min(splitCount, Math.floor(rec.goldCount)))
+      : 0;
+
+  const splitsMs = Array.from({ length: splitCount }, (_, idx) =>
+    Array.isArray(rec.splitsMs) ? sanitizeTimeValue(rec.splitsMs[idx]) : null,
+  );
+  const segmentsMs = Array.from({ length: splitCount }, (_, idx) =>
+    Array.isArray(rec.segmentsMs) ? sanitizeTimeValue(rec.segmentsMs[idx]) : null,
+  );
+
+  return {
+    id,
+    game,
+    completedAt,
+    totalTimeMs,
+    deltaToPbMs,
+    isPersonalBest,
+    goldCount,
+    splitsMs,
+    segmentsMs,
+  };
 }
 
 function sanitizeGameRecord(raw: unknown, game: GameId): SpeedrunGameRecord {
@@ -120,10 +206,26 @@ function sanitizeGameRecord(raw: unknown, game: GameId): SpeedrunGameRecord {
   );
   const personalBestMs = sanitizeTimeValue(rec.personalBestMs);
 
+  const history: SpeedrunRunHistoryEntry[] = [];
+  if (Array.isArray(rec.history)) {
+    const seenIds = new Set<string>();
+    for (let i = 0; i < rec.history.length; i += 1) {
+      const entry = sanitizeHistoryEntry(rec.history[i], game, count, i);
+      if (entry !== null && !seenIds.has(entry.id)) {
+        seenIds.add(entry.id);
+        history.push(entry);
+      }
+      if (history.length >= MAX_SPEEDRUN_RUN_HISTORY) {
+        break;
+      }
+    }
+  }
+
   return {
     personalBestMs,
     pbSplitsMs,
     bestSegmentsMs,
+    history,
   };
 }
 
@@ -132,6 +234,7 @@ function cloneGameRecord(record: SpeedrunGameRecord): SpeedrunGameRecord {
     personalBestMs: record.personalBestMs,
     pbSplitsMs: [...record.pbSplitsMs],
     bestSegmentsMs: [...record.bestSegmentsMs],
+    history: record.history.map(cloneHistoryEntry),
   };
 }
 
@@ -196,6 +299,7 @@ export class SpeedrunTimer {
   private runSegmentsMs: Array<number | null>;
   private runGoldFlags: boolean[];
   private isNewPersonalBest = false;
+  private runSequence = 0;
 
   private records: Record<GameId, SpeedrunGameRecord>;
 
@@ -314,12 +418,38 @@ export class SpeedrunTimer {
       this.elapsedBaseMs = elapsed;
       this.status = 'finished';
 
-      if (record.personalBestMs === null || elapsed < record.personalBestMs) {
+      const previousPbMs = record.personalBestMs;
+      const deltaToPbMs = previousPbMs !== null ? elapsed - previousPbMs : null;
+      const achievedPb = previousPbMs === null || elapsed < previousPbMs;
+      if (achievedPb) {
         record.personalBestMs = elapsed;
         record.pbSplitsMs = [...this.runSplitsMs];
         this.isNewPersonalBest = true;
-        recordsMutated = true;
       }
+
+      const goldCount = this.runGoldFlags.reduce((sum, flag) => sum + (flag ? 1 : 0), 0);
+      const existingIds = new Set(record.history.map((item) => item.id));
+      const completedEpoch = this.now();
+      let runId: string;
+      do {
+        this.runSequence += 1;
+        runId = `run-${this.game}-${completedEpoch}-${this.runSequence}`;
+      } while (existingIds.has(runId));
+
+      const historyEntry: SpeedrunRunHistoryEntry = {
+        id: runId,
+        game: this.game,
+        completedAt: new Date(completedEpoch).toISOString(),
+        totalTimeMs: elapsed,
+        deltaToPbMs,
+        isPersonalBest: achievedPb,
+        goldCount,
+        splitsMs: [...this.runSplitsMs],
+        segmentsMs: [...this.runSegmentsMs],
+      };
+
+      record.history = [historyEntry, ...record.history].slice(0, MAX_SPEEDRUN_RUN_HISTORY);
+      recordsMutated = true;
     }
 
     if (recordsMutated) {
@@ -331,10 +461,19 @@ export class SpeedrunTimer {
 
   public clearPersonalBest(game?: GameId): void {
     const target: GameId = game ?? this.game;
-    this.records[target] = createEmptyGameRecord(target);
+    const count = SPEEDRUN_SPLIT_PRESETS[target].length;
+    this.records[target].personalBestMs = null;
+    this.records[target].pbSplitsMs = Array.from({ length: count }, () => null);
+    this.records[target].bestSegmentsMs = Array.from({ length: count }, () => null);
     if (target === this.game) {
       this.isNewPersonalBest = false;
     }
+    this.saveToStorage();
+  }
+
+  public clearRunHistory(game?: GameId): void {
+    const target: GameId = game ?? this.game;
+    this.records[target].history = [];
     this.saveToStorage();
   }
 
@@ -401,6 +540,7 @@ export class SpeedrunTimer {
       totalDeltaMs,
       isNewPersonalBest: this.isNewPersonalBest,
       splits,
+      history: record.history.map(cloneHistoryEntry),
     };
   }
 
@@ -476,10 +616,23 @@ export class SpeedrunTimer {
     if (!this.storage) {
       return;
     }
-    try {
-      this.storage.setItem(SPEEDRUN_STORAGE_KEY, this.exportJson());
-    } catch {
-      // Ignore storage write quota errors.
+    const otherGame: GameId = this.game === 'rs1' ? 'rs2' : 'rs1';
+    while (true) {
+      try {
+        this.storage.setItem(SPEEDRUN_STORAGE_KEY, this.exportJson());
+        return;
+      } catch (err: unknown) {
+        if (!isQuotaExceededError(err)) {
+          return;
+        }
+        if (this.records[otherGame].history.length > 0) {
+          this.records[otherGame].history.pop();
+        } else if (this.records[this.game].history.length > 0) {
+          this.records[this.game].history.pop();
+        } else {
+          return;
+        }
+      }
     }
   }
 }

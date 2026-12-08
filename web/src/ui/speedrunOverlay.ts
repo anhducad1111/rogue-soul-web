@@ -15,6 +15,7 @@ import type { GameId } from '../core/solCodec';
 import {
   formatSpeedrunTime,
   formatSplitDelta,
+  MAX_SPEEDRUN_RUN_HISTORY,
   type SpeedrunSnapshot,
   type SpeedrunTimer,
 } from '../core/speedrunTimer';
@@ -60,6 +61,226 @@ function createTimerIconSvg(): SVGSVGElement {
 
   svg.append(topLine, hand, ring);
   return svg;
+}
+
+function createChartIconSvg(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.1');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'speedrun-history-icon');
+
+  const bars: ReadonlyArray<[string, string, string, string]> = [
+    ['4', '19', '4', '13'],
+    ['10', '19', '10', '8'],
+    ['16', '19', '16', '11'],
+    ['21', '19', '21', '5'],
+  ];
+  for (const [x1, y1, x2, y2] of bars) {
+    const line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('x1', x1);
+    line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2);
+    line.setAttribute('y2', y2);
+    svg.appendChild(line);
+  }
+  return svg;
+}
+
+function formatHistoryTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function buildSplitPaceChartSvg(
+  snap: SpeedrunSnapshot,
+): { svg: SVGSVGElement; caption: string } | null {
+  const count = snap.splits.length;
+  if (count === 0) {
+    return null;
+  }
+
+  const hasLiveSegments = snap.splits.some((split) => split.segmentTimeMs !== null);
+  const latestRun = snap.history[0] ?? null;
+  if (!hasLiveSegments && latestRun === null) {
+    return null;
+  }
+
+  const sourceSegments: Array<number | null> = hasLiveSegments
+    ? snap.splits.map((split) => split.segmentTimeMs)
+    : snap.splits.map((_, idx) => latestRun?.segmentsMs[idx] ?? null);
+
+  const sourceGolds: boolean[] = hasLiveSegments
+    ? snap.splits.map((split) => split.isGold)
+    : snap.splits.map((split, idx) => {
+        const seg = sourceSegments[idx];
+        return seg !== null && split.bestSegmentMs !== null && seg <= split.bestSegmentMs;
+      });
+
+  // Compute per-split PB reference segments (falling back to bestSegmentMs)
+  const refSegments: Array<number | null> = snap.splits.map((split, idx) => {
+    const pbSplit = split.pbSplitTimeMs;
+    if (pbSplit !== null) {
+      if (idx === 0) {
+        return pbSplit;
+      }
+      const prevPb = snap.splits[idx - 1].pbSplitTimeMs;
+      if (prevPb !== null && pbSplit >= prevPb) {
+        return pbSplit - prevPb;
+      }
+    }
+    return split.bestSegmentMs;
+  });
+
+  let maxMs = 0;
+  let hasAnySegmentValue = false;
+  for (let i = 0; i < count; i += 1) {
+    const seg = sourceSegments[i];
+    const ref = refSegments[i];
+    if (seg !== null) {
+      hasAnySegmentValue = true;
+      if (seg > maxMs) {
+        maxMs = seg;
+      }
+    }
+    if (ref !== null && ref > maxMs) {
+      maxMs = ref;
+    }
+  }
+  if (!hasAnySegmentValue) {
+    return null;
+  }
+  const safeMaxMs = Math.max(1, maxMs);
+
+  const chartW = 200;
+  const chartH = 62;
+  const padX = 5;
+  const topY = 8;
+  const baseY = 54;
+  const plotH = baseY - topY;
+  const slotW = (chartW - padX * 2) / count;
+  const barW = Math.max(6, Math.min(18, slotW - 4));
+
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${chartW} ${chartH}`);
+  svg.setAttribute('class', 'speedrun-pace-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Split pace comparison chart against Personal Best');
+  svg.dataset.testid = 'speedrun-pace-chart';
+
+  // Horizontal guide lines (50% + baseline)
+  const midGuide = document.createElementNS(SVG_NS, 'line');
+  midGuide.setAttribute('x1', String(padX));
+  midGuide.setAttribute('y1', String(topY + plotH * 0.5));
+  midGuide.setAttribute('x2', String(chartW - padX));
+  midGuide.setAttribute('y2', String(topY + plotH * 0.5));
+  midGuide.setAttribute('stroke', 'rgba(148, 163, 184, 0.16)');
+  midGuide.setAttribute('stroke-dasharray', '2 2');
+  midGuide.setAttribute('stroke-width', '0.75');
+  svg.appendChild(midGuide);
+
+  const baseLine = document.createElementNS(SVG_NS, 'line');
+  baseLine.setAttribute('x1', String(padX));
+  baseLine.setAttribute('y1', String(baseY));
+  baseLine.setAttribute('x2', String(chartW - padX));
+  baseLine.setAttribute('y2', String(baseY));
+  baseLine.setAttribute('stroke', 'rgba(226, 179, 104, 0.34)');
+  baseLine.setAttribute('stroke-width', '1');
+  svg.appendChild(baseLine);
+
+  const sparkPoints: Array<{ x: number; y: number; color: string }> = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const cx = padX + i * slotW + slotW * 0.5;
+    const bx = cx - barW * 0.5;
+    const refMs = refSegments[i];
+    const segMs = sourceSegments[i];
+
+    // PB / Best segment backdrop bar
+    if (refMs !== null && refMs >= 0) {
+      const refH = Math.max(2, (refMs / safeMaxMs) * plotH);
+      const refRect = document.createElementNS(SVG_NS, 'rect');
+      refRect.setAttribute('x', bx.toFixed(1));
+      refRect.setAttribute('y', (baseY - refH).toFixed(1));
+      refRect.setAttribute('width', barW.toFixed(1));
+      refRect.setAttribute('height', refH.toFixed(1));
+      refRect.setAttribute('rx', '1.8');
+      refRect.setAttribute('fill', 'rgba(226, 179, 104, 0.18)');
+      refRect.setAttribute('stroke', 'rgba(226, 179, 104, 0.45)');
+      refRect.setAttribute('stroke-width', '0.6');
+      svg.appendChild(refRect);
+    }
+
+    if (segMs !== null && segMs >= 0) {
+      const segH = Math.max(2.5, (segMs / safeMaxMs) * plotH);
+      const segY = baseY - segH;
+      const isGold = sourceGolds[i];
+      const fill = isGold
+        ? '#fde047'
+        : refMs !== null
+          ? segMs <= refMs
+            ? '#4ade80'
+            : '#f87171'
+          : '#e2b368';
+
+      const segRect = document.createElementNS(SVG_NS, 'rect');
+      const innerW = Math.max(4, barW - 2.4);
+      segRect.setAttribute('x', (cx - innerW * 0.5).toFixed(1));
+      segRect.setAttribute('y', segY.toFixed(1));
+      segRect.setAttribute('width', innerW.toFixed(1));
+      segRect.setAttribute('height', segH.toFixed(1));
+      segRect.setAttribute('rx', '1.4');
+      segRect.setAttribute('fill', fill);
+      segRect.setAttribute('fill-opacity', '0.88');
+
+      const title = document.createElementNS(SVG_NS, 'title');
+      const refSuffix = refMs !== null ? ` (PB ${formatSpeedrunTime(refMs)})` : '';
+      title.textContent = `${snap.splits[i].label}: ${formatSpeedrunTime(segMs)}${refSuffix}`;
+      segRect.appendChild(title);
+      svg.appendChild(segRect);
+
+      sparkPoints.push({ x: cx, y: segY, color: fill });
+    }
+  }
+
+  if (sparkPoints.length >= 2) {
+    const polyline = document.createElementNS(SVG_NS, 'polyline');
+    polyline.setAttribute(
+      'points',
+      sparkPoints.map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' '),
+    );
+    polyline.setAttribute('fill', 'none');
+    polyline.setAttribute('stroke', 'rgba(248, 250, 252, 0.72)');
+    polyline.setAttribute('stroke-width', '1.25');
+    polyline.setAttribute('stroke-linejoin', 'round');
+    polyline.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(polyline);
+  }
+
+  for (const pt of sparkPoints) {
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', pt.x.toFixed(1));
+    dot.setAttribute('cy', pt.y.toFixed(1));
+    dot.setAttribute('r', '1.8');
+    dot.setAttribute('fill', pt.color);
+    dot.setAttribute('stroke', '#0a0c12');
+    dot.setAttribute('stroke-width', '0.7');
+    svg.appendChild(dot);
+  }
+
+  return {
+    svg,
+    caption: hasLiveSegments ? 'Current Run vs PB Segments' : 'Latest Run vs PB Segments',
+  };
 }
 
 function readPersistedCollapsed(): boolean {
@@ -111,12 +332,19 @@ export class SpeedrunOverlay {
   private readonly importPbBtn: HTMLButtonElement;
   private readonly importPbInput: HTMLInputElement;
   private readonly clearPbBtn: HTMLButtonElement;
+  private readonly historyToggleBtn: HTMLButtonElement;
+  private readonly historyToggleLabelEl: HTMLSpanElement;
+  private readonly historyPanelEl: HTMLDivElement;
+  private readonly historyChartHostEl: HTMLDivElement;
+  private readonly historyListEl: HTMLDivElement;
+  private readonly clearHistoryBtn: HTMLButtonElement;
   private readonly splitBtn: HTMLButtonElement;
   private readonly pauseBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
 
   private visible = false;
   private collapsed = false;
+  private historyExpanded = false;
   private destroyed = false;
   private rafId: number | null = null;
   private lastGoldSplitCount = 0;
@@ -240,6 +468,45 @@ export class SpeedrunOverlay {
     void this.executeClearPb();
   };
 
+  private readonly handleHistoryToggleClick = (): void => {
+    this.historyToggleBtn.blur();
+    if (this.destroyed) {
+      return;
+    }
+    this.historyExpanded = !this.historyExpanded;
+    this.historyPanelEl.hidden = !this.historyExpanded;
+    this.historyToggleBtn.classList.toggle('is-active', this.historyExpanded);
+    this.historyToggleBtn.setAttribute('aria-expanded', String(this.historyExpanded));
+    if (this.historyExpanded) {
+      this.renderHistoryPanel(this.deps.timer.getSnapshot());
+    }
+  };
+
+  private readonly handleClearHistoryClick = (): void => {
+    this.clearHistoryBtn.blur();
+    void this.executeClearHistory();
+  };
+
+  private async executeClearHistory(): Promise<void> {
+    const snap = this.deps.timer.getSnapshot();
+    const gameTitle = snap.game === 'rs1' ? 'Rogue Soul 1' : 'Rogue Soul 2';
+    if (this.deps.requestConfirm) {
+      const approved = await this.deps.requestConfirm({
+        title: `Clear ${gameTitle} Run History?`,
+        message: `This will clear the last ${MAX_SPEEDRUN_RUN_HISTORY} recorded runs for ${gameTitle}. Your Personal Best and Gold segments will be preserved.`,
+        confirmLabel: 'Clear History',
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (!approved || this.destroyed) {
+        return;
+      }
+    }
+    this.deps.timer.clearRunHistory();
+    this.renderSnapshot();
+    this.deps.onToast?.(`Cleared ${gameTitle} speedrun run history.`, 'info');
+  }
+
   private async executeClearPb(): Promise<void> {
     const snap = this.deps.timer.getSnapshot();
     const gameTitle = snap.game === 'rs1' ? 'Rogue Soul 1' : 'Rogue Soul 2';
@@ -350,7 +617,48 @@ export class SpeedrunOverlay {
     this.clearPbBtn.title = 'Clear Personal Best for active game';
 
     pbToolbar.append(this.exportPbBtn, this.importPbBtn, this.importPbInput, this.clearPbBtn);
-    this.bodyEl.append(this.splitsListEl, summaryEl, pbToolbar);
+
+    // Collapsible Run History & Split Pace Chart
+    this.historyToggleBtn = createEl('button', 'speedrun-history-toggle');
+    this.historyToggleBtn.type = 'button';
+    this.historyToggleBtn.dataset.testid = 'speedrun-history-toggle';
+    this.historyToggleBtn.setAttribute('aria-expanded', 'false');
+    this.historyToggleBtn.setAttribute('aria-controls', 'speedrun-history-panel');
+    this.historyToggleLabelEl = createEl('span', undefined, 'Run History & Pace (0)');
+    this.historyToggleBtn.append(createChartIconSvg(), this.historyToggleLabelEl);
+
+    this.historyPanelEl = createEl('div', 'speedrun-history-panel');
+    this.historyPanelEl.id = 'speedrun-history-panel';
+    this.historyPanelEl.dataset.testid = 'speedrun-history-panel';
+    this.historyPanelEl.hidden = true;
+
+    this.historyChartHostEl = createEl('div', 'speedrun-pace-host');
+
+    const historyHeader = createEl('div', 'speedrun-history-header');
+    historyHeader.appendChild(
+      createEl('span', 'speedrun-history-heading', `Recent Runs (Max ${MAX_SPEEDRUN_RUN_HISTORY})`),
+    );
+    this.clearHistoryBtn = createEl(
+      'button',
+      'speedrun-pb-btn speedrun-pb-btn--danger speedrun-clear-history-btn',
+      'Clear History',
+    );
+    this.clearHistoryBtn.type = 'button';
+    this.clearHistoryBtn.dataset.testid = 'speedrun-clear-history';
+    this.clearHistoryBtn.title = 'Clear recorded run history (preserves PB)';
+    historyHeader.appendChild(this.clearHistoryBtn);
+
+    this.historyListEl = createEl('div', 'speedrun-history-list');
+    this.historyListEl.dataset.testid = 'speedrun-history-list';
+
+    this.historyPanelEl.append(this.historyChartHostEl, historyHeader, this.historyListEl);
+    this.bodyEl.append(
+      this.splitsListEl,
+      summaryEl,
+      pbToolbar,
+      this.historyToggleBtn,
+      this.historyPanelEl,
+    );
 
     // Controls Row
     const controlsRow = createEl('div', 'speedrun-controls');
@@ -383,6 +691,8 @@ export class SpeedrunOverlay {
     this.importPbBtn.addEventListener('click', this.handleImportPbClick);
     this.importPbInput.addEventListener('change', this.handleImportPbChange);
     this.clearPbBtn.addEventListener('click', this.handleClearPbClick);
+    this.historyToggleBtn.addEventListener('click', this.handleHistoryToggleClick);
+    this.clearHistoryBtn.addEventListener('click', this.handleClearHistoryClick);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.collapsed = readPersistedCollapsed();
@@ -496,6 +806,8 @@ export class SpeedrunOverlay {
     this.importPbBtn.removeEventListener('click', this.handleImportPbClick);
     this.importPbInput.removeEventListener('change', this.handleImportPbChange);
     this.clearPbBtn.removeEventListener('click', this.handleClearPbClick);
+    this.historyToggleBtn.removeEventListener('click', this.handleHistoryToggleClick);
+    this.clearHistoryBtn.removeEventListener('click', this.handleClearHistoryClick);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.root.remove();
   }
@@ -635,6 +947,12 @@ export class SpeedrunOverlay {
     this.sobValueEl.textContent = formatSpeedrunTime(snap.sumOfBestMs);
     this.clearPbBtn.disabled = snap.personalBestMs === null && snap.sumOfBestMs === null;
 
+    this.historyToggleLabelEl.textContent = `Run History & Pace (${snap.history.length})`;
+    this.clearHistoryBtn.disabled = snap.history.length === 0;
+    if (this.historyExpanded) {
+      this.renderHistoryPanel(snap);
+    }
+
     // Buttons state
     if (snap.status === 'idle') {
       this.splitBtn.textContent = 'Start (F9)';
@@ -654,5 +972,88 @@ export class SpeedrunOverlay {
       this.pauseBtn.textContent = 'Pause';
       this.pauseBtn.disabled = true;
     }
+  }
+
+  private renderHistoryPanel(snap: SpeedrunSnapshot): void {
+    // 1. Declarative Split Pace SVG Chart
+    this.historyChartHostEl.replaceChildren();
+    const chartResult = buildSplitPaceChartSvg(snap);
+    if (chartResult) {
+      const captionRow = createEl('div', 'speedrun-pace-caption');
+      captionRow.appendChild(createEl('span', undefined, chartResult.caption));
+
+      const legend = createEl('span', 'speedrun-pace-legend');
+      const lGold = createEl('span', 'speedrun-legend-dot is-gold', 'Gold');
+      const lAhead = createEl('span', 'speedrun-legend-dot is-ahead', 'Ahead');
+      const lBehind = createEl('span', 'speedrun-legend-dot is-behind', 'Behind');
+      legend.append(lGold, lAhead, lBehind);
+      captionRow.appendChild(legend);
+
+      this.historyChartHostEl.append(captionRow, chartResult.svg);
+    } else {
+      this.historyChartHostEl.appendChild(
+        createEl(
+          'div',
+          'speedrun-history-empty',
+          'Record splits or finish a run to view the PB pace chart.',
+        ),
+      );
+    }
+
+    // 2. Last 10 Finished Runs List
+    this.historyListEl.replaceChildren();
+    if (snap.history.length === 0) {
+      this.historyListEl.appendChild(
+        createEl('div', 'speedrun-history-empty', 'No finished runs recorded yet.'),
+      );
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    snap.history.slice(0, MAX_SPEEDRUN_RUN_HISTORY).forEach((entry, idx) => {
+      const row = createEl(
+        'div',
+        entry.isPersonalBest ? 'speedrun-history-row is-pb' : 'speedrun-history-row',
+      );
+      row.dataset.testid = `speedrun-history-row-${idx}`;
+
+      const rankEl = createEl(
+        'span',
+        entry.isPersonalBest ? 'speedrun-history-rank is-pb' : 'speedrun-history-rank',
+        entry.isPersonalBest ? 'PB' : `#${idx + 1}`,
+      );
+      const timeEl = createEl(
+        'span',
+        'speedrun-history-time',
+        formatSpeedrunTime(entry.totalTimeMs),
+      );
+
+      const deltaText =
+        entry.deltaToPbMs !== null
+          ? formatSplitDelta(entry.deltaToPbMs)
+          : entry.isPersonalBest
+            ? 'BASE'
+            : '';
+      const deltaEl = createEl('span', 'speedrun-history-delta', deltaText);
+      if (entry.isPersonalBest) {
+        deltaEl.classList.add('is-gold');
+      } else if (entry.deltaToPbMs !== null) {
+        deltaEl.classList.add(entry.deltaToPbMs <= 0 ? 'is-ahead' : 'is-behind');
+      }
+
+      const metaParts: string[] = [];
+      if (entry.goldCount > 0) {
+        metaParts.push(`★${entry.goldCount}`);
+      }
+      const ts = formatHistoryTimestamp(entry.completedAt);
+      if (ts.length > 0) {
+        metaParts.push(ts);
+      }
+      const metaEl = createEl('span', 'speedrun-history-meta', metaParts.join(' · '));
+
+      row.append(rankEl, timeEl, deltaEl, metaEl);
+      frag.appendChild(row);
+    });
+    this.historyListEl.appendChild(frag);
   }
 }

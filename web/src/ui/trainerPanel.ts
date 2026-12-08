@@ -12,6 +12,14 @@
  */
 
 import {
+  extractTrainerLoadoutSettings,
+  MAX_CUSTOM_TRAINER_LOADOUTS,
+  MAX_TRAINER_LOADOUT_NAME_LENGTH,
+  matchesTrainerLoadout,
+  TrainerLoadoutStore,
+  type TrainerLoadout,
+} from '../core/trainerPresets';
+import {
   clampScrollTempo,
   clampTrainerFps,
   createDefaultTrainerState,
@@ -30,6 +38,10 @@ export interface TrainerPanelDeps {
   onCommand: (action: string, arg?: string | number | boolean) => void;
   onUnlockAll: () => Promise<void>;
   requestConfirm?: (opts: ConfirmDialogOptions) => Promise<boolean>;
+  loadoutStore?: TrainerLoadoutStore;
+  onApplyLoadout?: (loadout: TrainerLoadout) => void;
+  onLoadoutSaved?: (loadout: TrainerLoadout) => void;
+  onLoadoutDeleted?: (loadout: TrainerLoadout) => void;
 }
 
 interface TempoPreset {
@@ -139,6 +151,7 @@ function setToggleCardState(refs: ToggleCardRefs, active: boolean): void {
 
 export class TrainerPanel {
   private readonly deps: TrainerPanelDeps;
+  private readonly loadoutStore: TrainerLoadoutStore;
   private readonly root: HTMLDivElement;
 
   // Connection Status Bar
@@ -146,6 +159,15 @@ export class TrainerPanel {
   private readonly statusDotEl: HTMLSpanElement;
   private readonly statusTextEl: HTMLSpanElement;
   private readonly statusModeEl: HTMLSpanElement;
+
+  // Loadouts Preset Strip & Custom Save Form
+  private readonly loadoutsCountEl: HTMLSpanElement;
+  private readonly loadoutsStripEl: HTMLDivElement;
+  private readonly loadoutSaveFormEl: HTMLFormElement;
+  private readonly loadoutNameInputEl: HTMLInputElement;
+  private readonly loadoutSaveBtnEl: HTMLButtonElement;
+  private readonly loadoutChipButtons = new Map<string, HTMLButtonElement>();
+  private renderedLoadouts: TrainerLoadout[] = [];
 
   // Core Cheat Toggles
   private readonly godModeRefs: ToggleCardRefs;
@@ -189,9 +211,13 @@ export class TrainerPanel {
 
   private readonly handleUnlockAllClick: () => void;
   private readonly handleResetClick: () => void;
+  private readonly handleLoadoutsStripClick: (event: MouseEvent) => void;
+  private readonly handleLoadoutSaveSubmit: (event: SubmitEvent) => void;
+  private readonly handleLoadoutNameKeyDown: (event: KeyboardEvent) => void;
 
   public constructor(deps: TrainerPanelDeps) {
     this.deps = deps;
+    this.loadoutStore = deps.loadoutStore ?? new TrainerLoadoutStore(null);
     this.state = createDefaultTrainerState('rs2', false);
 
     this.root = createEl('div', 'hub-panel');
@@ -218,6 +244,41 @@ export class TrainerPanel {
     this.statusModeEl = createEl('span', 'stat-pill', 'Offline');
     this.statusBarEl.append(statusLeft, this.statusModeEl);
     this.root.appendChild(this.statusBarEl);
+
+    // 1b. Quick Loadouts & Custom Presets
+    const loadoutsSection = createEl('section', 'trainer-loadouts-section');
+
+    const loadoutsHeader = createEl('div', 'trainer-loadouts-header');
+    const loadoutsHeading = createEl('h3', 'section-heading', 'Trainer Loadouts');
+    loadoutsHeading.style.marginBottom = '0';
+    this.loadoutsCountEl = createEl(
+      'span',
+      'stat-pill stat-pill--slate',
+      `0 / ${MAX_CUSTOM_TRAINER_LOADOUTS} Custom`,
+    );
+    loadoutsHeader.append(loadoutsHeading, this.loadoutsCountEl);
+
+    this.loadoutsStripEl = createEl('div', 'trainer-loadouts-strip');
+    this.loadoutsStripEl.dataset.testid = 'trainer-loadouts';
+    this.loadoutsStripEl.setAttribute('role', 'group');
+    this.loadoutsStripEl.setAttribute('aria-label', 'Trainer loadouts');
+
+    this.loadoutSaveFormEl = createEl('form', 'trainer-loadout-form');
+    this.loadoutNameInputEl = createEl('input', 'trainer-loadout-input');
+    this.loadoutNameInputEl.type = 'text';
+    this.loadoutNameInputEl.maxLength = MAX_TRAINER_LOADOUT_NAME_LENGTH;
+    this.loadoutNameInputEl.placeholder = 'Save current setup as custom loadout...';
+    this.loadoutNameInputEl.autocomplete = 'off';
+    this.loadoutNameInputEl.dataset.testid = 'trainer-loadout-name';
+    this.loadoutNameInputEl.setAttribute('aria-label', 'Custom loadout name');
+
+    this.loadoutSaveBtnEl = createEl('button', 'btn btn-sm btn-secondary', 'Save Loadout');
+    this.loadoutSaveBtnEl.type = 'submit';
+    this.loadoutSaveBtnEl.dataset.testid = 'trainer-save-loadout';
+
+    this.loadoutSaveFormEl.append(this.loadoutNameInputEl, this.loadoutSaveBtnEl);
+    loadoutsSection.append(loadoutsHeader, this.loadoutsStripEl, this.loadoutSaveFormEl);
+    this.root.appendChild(loadoutsSection);
 
     // 2. Core Cheats (3 Toggle Cards)
     const cheatsSection = createEl('section');
@@ -545,6 +606,64 @@ export class TrainerPanel {
       this.deps.onCommand('setFps', TRAINER_DEFAULT_FPS);
     };
 
+    this.handleLoadoutsStripClick = (event: MouseEvent): void => {
+      if (this.destroyed) {
+        return;
+      }
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const btn = target.closest('button[data-loadout-action]');
+      if (!(btn instanceof HTMLButtonElement)) {
+        return;
+      }
+      const action = btn.dataset.loadoutAction;
+      const loadoutId = btn.dataset.loadoutId;
+      if (!action || !loadoutId) {
+        return;
+      }
+      btn.blur();
+
+      const loadout = this.loadoutStore.getById(loadoutId);
+      if (!loadout) {
+        return;
+      }
+
+      if (action === 'apply') {
+        this.applyLoadout(loadout);
+      } else if (action === 'delete' && !loadout.builtIn) {
+        const deleted = this.loadoutStore.deleteCustomLoadout(loadout.id);
+        if (deleted) {
+          this.renderLoadouts();
+          this.deps.onLoadoutDeleted?.(loadout);
+        }
+      }
+    };
+
+    this.handleLoadoutSaveSubmit = (event: SubmitEvent): void => {
+      event.preventDefault();
+      if (this.destroyed) {
+        return;
+      }
+      const rawName = this.loadoutNameInputEl.value;
+      const settings = extractTrainerLoadoutSettings(this.state);
+      const saved = this.loadoutStore.saveCustomLoadout(rawName, settings);
+      this.loadoutNameInputEl.value = '';
+      this.loadoutNameInputEl.blur();
+      this.renderLoadouts();
+      this.deps.onLoadoutSaved?.(saved);
+    };
+
+    this.handleLoadoutNameKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.loadoutNameInputEl.value = '';
+        this.loadoutNameInputEl.blur();
+      }
+    };
+
     this.godModeRefs.button.addEventListener('click', this.handleGodModeClick);
     this.infAmmoRefs.button.addEventListener('click', this.handleInfAmmoClick);
     this.infStaminaRefs.button.addEventListener('click', this.handleInfStaminaClick);
@@ -577,7 +696,11 @@ export class TrainerPanel {
 
     this.unlockAllBtn.addEventListener('click', this.handleUnlockAllClick);
     this.resetBtn.addEventListener('click', this.handleResetClick);
+    this.loadoutsStripEl.addEventListener('click', this.handleLoadoutsStripClick);
+    this.loadoutSaveFormEl.addEventListener('submit', this.handleLoadoutSaveSubmit);
+    this.loadoutNameInputEl.addEventListener('keydown', this.handleLoadoutNameKeyDown);
 
+    this.renderLoadouts();
     this.renderState();
   }
 
@@ -591,6 +714,13 @@ export class TrainerPanel {
     }
     this.state = { ...state };
     this.renderState();
+  }
+
+  public refreshLoadouts(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.renderLoadouts();
   }
 
   public destroy(): void {
@@ -642,8 +772,98 @@ export class TrainerPanel {
 
     this.unlockAllBtn.removeEventListener('click', this.handleUnlockAllClick);
     this.resetBtn.removeEventListener('click', this.handleResetClick);
+    this.loadoutsStripEl.removeEventListener('click', this.handleLoadoutsStripClick);
+    this.loadoutSaveFormEl.removeEventListener('submit', this.handleLoadoutSaveSubmit);
+    this.loadoutNameInputEl.removeEventListener('keydown', this.handleLoadoutNameKeyDown);
+    this.loadoutChipButtons.clear();
+    this.renderedLoadouts = [];
 
     this.root.remove();
+  }
+
+  private applyLoadout(loadout: TrainerLoadout): void {
+    const { settings } = loadout;
+    this.state = {
+      ...this.state,
+      godMode: settings.godMode,
+      infiniteAmmo: settings.infiniteAmmo,
+      infiniteStamina: settings.infiniteStamina,
+      scrollTempo: settings.scrollTempo,
+      fps: settings.fps,
+    };
+    this.renderState();
+
+    if (this.deps.onApplyLoadout) {
+      this.deps.onApplyLoadout(loadout);
+      return;
+    }
+
+    this.deps.onCommand('setGodMode', settings.godMode);
+    this.deps.onCommand('setInfiniteAmmo', settings.infiniteAmmo);
+    this.deps.onCommand('setInfiniteStamina', settings.infiniteStamina);
+    this.deps.onCommand('setScrollTempo', settings.scrollTempo);
+    this.deps.onCommand('setFps', settings.fps);
+  }
+
+  private renderLoadouts(): void {
+    const allLoadouts = this.loadoutStore.listAllLoadouts();
+    const customCount = allLoadouts.reduce((acc, item) => acc + (item.builtIn ? 0 : 1), 0);
+    this.loadoutsCountEl.textContent = `${customCount} / ${MAX_CUSTOM_TRAINER_LOADOUTS} Custom`;
+    this.loadoutsCountEl.className =
+      customCount > 0 ? 'stat-pill stat-pill--gold' : 'stat-pill stat-pill--slate';
+
+    this.renderedLoadouts = allLoadouts;
+    this.loadoutChipButtons.clear();
+
+    const frag = document.createDocumentFragment();
+    for (const loadout of allLoadouts) {
+      const wrap = createEl(
+        'div',
+        loadout.builtIn ? 'trainer-loadout-item' : 'trainer-loadout-item is-custom',
+      );
+
+      const applyBtn = createEl(
+        'button',
+        loadout.builtIn ? 'trainer-loadout-chip' : 'trainer-loadout-chip is-custom',
+        loadout.name,
+      );
+      applyBtn.type = 'button';
+      applyBtn.dataset.testid = `trainer-loadout-${loadout.id}`;
+      applyBtn.dataset.loadoutAction = 'apply';
+      applyBtn.dataset.loadoutId = loadout.id;
+      applyBtn.title = loadout.description;
+      applyBtn.setAttribute('aria-pressed', 'false');
+      this.loadoutChipButtons.set(loadout.id, applyBtn);
+      wrap.appendChild(applyBtn);
+
+      if (!loadout.builtIn) {
+        const delBtn = createEl('button', 'trainer-loadout-delete', '×');
+        delBtn.type = 'button';
+        delBtn.dataset.testid = `trainer-loadout-delete-${loadout.id}`;
+        delBtn.dataset.loadoutAction = 'delete';
+        delBtn.dataset.loadoutId = loadout.id;
+        delBtn.title = `Delete custom loadout "${loadout.name}"`;
+        delBtn.setAttribute('aria-label', `Delete custom loadout ${loadout.name}`);
+        wrap.appendChild(delBtn);
+      }
+
+      frag.appendChild(wrap);
+    }
+
+    this.loadoutsStripEl.replaceChildren(frag);
+    this.syncLoadoutActiveStates();
+  }
+
+  private syncLoadoutActiveStates(): void {
+    for (const loadout of this.renderedLoadouts) {
+      const btn = this.loadoutChipButtons.get(loadout.id);
+      if (!btn) {
+        continue;
+      }
+      const active = matchesTrainerLoadout(this.state, loadout);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
   }
 
   private createActionButton(
@@ -765,6 +985,7 @@ export class TrainerPanel {
     // Sliders & Presets
     this.syncTempoUi(state.scrollTempo, !this.draggingTempo);
     this.syncFpsUi(state.fps, !this.draggingFps);
+    this.syncLoadoutActiveStates();
 
     // RS2-only section visibility
     this.rs2SectionEl.hidden = isRs1;
