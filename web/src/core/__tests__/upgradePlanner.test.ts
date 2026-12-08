@@ -178,4 +178,21 @@ describe('computeUpgradePlan & farming recommendations', () => {
     expect(clampedPlan.totalCostSoulons).toBe(2_000);
     expect(clampedPlan.topFarmingZones).toHaveLength(2);
   });
+
+  it('computes single-step nextLevelCost and tie-breaks equal Soulons/100m zones by higher badgeReward', () => {
+    // Zone 10 (1100 S / 550m = 200.0 S/100m) must rank ahead of Zone 8 (900 S / 450m = 200.0 S/100m)
+    const plan = computeUpgradePlan({
+      currentLevels: { Agility: 0, Armor: 0 },
+      targetLevels: { Agility: 1, Armor: 0 },
+      walletSoulons: 0,
+      maxUnlockedZone: 10,
+      maxRecommendations: 5,
+    });
+    const agility = plan.rows.find((r) => r.id === 'Agility');
+    expect(agility?.nextLevelCost).toBe(300);
+    expect(plan.totalCostSoulons).toBe(300);
+    expect(plan.shortfallSoulons).toBe(300);
+    expect(plan.topFarmingZones.slice(0, 3).map((z) => z.zoneId)).toEqual([9, 10, 8]);
+    expect(plan.topFarmingZones[0].runsNeeded).toBe(1);
+  });
 });

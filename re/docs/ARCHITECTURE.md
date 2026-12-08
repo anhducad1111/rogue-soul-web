@@ -295,3 +295,19 @@ The SWF embeds **10** `DefineFont3` vector fonts (all paired with `DefineFontAli
 | 44 | `Estrangelo Edessa` | `EstrangeloEdessa` | `Texts.keyFunction`, `Texts.keyInfo`, `Texts.keyName` (keybinding UI labels) |
 | 45 | `Jolly Lodger` | `Jolly` | Instantiated in `Texts.as` (`private static var jolly:Font = new Jolly()`) and timeline headers |
 | 1418 | `Huxtable-Regular` | *(none)* | Timeline text fields in secondary screens/credits |
+
+---
+
+## 7. Web Host Layered Architecture (`web/`)
+
+Both patched SWFs (`web/public/game/rogue-soul-2-game.swf` and `rogue-soul-1-game.swf`) are hosted inside a strictly decoupled three-layer TypeScript + Vite 6 web application:
+
+- **UI Layer (`web/src/ui/`) — Zero `innerHTML`, Zero Direct Ruffle Access**:
+  - Eager shell & HUDs: `appShell.ts` (full-viewport stage, cold-boot curtain, `F2` Command Hub, 4 visual filters, WCAG AAA High-Contrast mode, Shutter/Quick-Save micro-VFX), `ambientVfx.ts` (3-level RS1/RS2 themed embers), `trainerPanel.ts` (live cheats + custom loadouts), `speedrunOverlay.ts` (`F9` split timer, 10-run history, SVG pace chart), `inputOverlay.ts` (live keycap HUD), `perfOverlay.ts` (`F7` FPS / frame-time sparkline HUD), `touchOverlay.ts` (multi-touch arcade pad), `confirmDialog.ts`.
+  - Lazy-loaded feature surfaces (5 on-demand async Vite chunks): `codexDrawer.ts` (12 RS2 + 7 RS1 Codex tabs, RS2 Upgrade & Soulon Planner, `jukeboxPanel.ts` + `audioVisualizer.ts`), `profilesPanel.ts` (Named Profiles, rolling backups, RS1/RS2 sandboxes, Raw `.sol` inspector), `controlsModal.ts` (4 presets, key remapper, Live Gamepad Tester, deadzone slider), `saveBuilder` (RS2 `.sol` generator), and `trophyCard.ts` (1200×630 Canvas Trophy Card PNG exporter).
+- **Core Domain Layer (`web/src/core/`) — Pure TypeScript (Zero DOM / Zero Ruffle)**:
+  - 18 pure modules (`solCodec`, `solInspector`, `rs2Schema`, `saveBuilder`, `saveInspector`, `rs1SaveBuilder`, `rs1SaveInspector`, `profileManager`, `slotManager`, `saveTelemetry`, `upgradePlanner`, `keyRemapper`, `hotkeys`, `trainerState`, `trainerPresets`, `speedrunTimer`, `gameData`, `rs1GameData`) verified by 18 core Vitest suites (plus 2 runtime suites = 20 suites / 144 passing tests, **99.78% Statements / 98.67% Branches / 100% Functions**).
+- **Runtime Adapter & Offline Layer (`web/src/runtime/`, `web/src/main.ts`, `web/public/sw.js`)**:
+  - `rufflePlayer.ts` (`RogueSoulRuntime`): subpath-safe `resolvePublicPath()`, zero-warning `hasTrainerBridge()` gating, persisted/transient audio ducking, shadow-canvas focus recovery, and RAF-synchronized PNG stage snapshots (`F10`).
+  - `gamepadController.ts` (`GamepadController`): demand-driven HTML5 Gamepad RAF loop (0 idle RAF burn when disconnected, hidden, or paused in Hub; isolated Controls-tab tester telemetry).
+  - `sw.js` (`rs2-web-v9`): scope-resolved offline Service Worker using Network-First for `.swf`/navigation and Cache-First for immutable `.wasm`/`.mp3`/`.svg` and hashed `/assets/*-*.(js|css)` bundles.

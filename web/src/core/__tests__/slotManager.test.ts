@@ -332,6 +332,16 @@ describe('SaveSlotManager', () => {
     manager.syncActiveSlotFromLive();
     expect(manager.listSlots()[0].hasData).toBe(true);
 
+    // Prefix-less live key exercises fallback to targetPrefix in syncActiveSlotFromLive
+    const noPrefixStorage = new MemoryStorage();
+    noPrefixStorage.setItem(
+      '#sgrg2/ressource',
+      buildPresetSaveBundle('fresh').entries['#sgrg2/ressource'],
+    );
+    const noPrefixMgr = new SaveSlotManager(noPrefixStorage, SWF_MATCH, PREFIX);
+    noPrefixMgr.syncActiveSlotFromLive();
+    expect(noPrefixMgr.listSlots()[0].hasData).toBe(true);
+
     // Applying a settings-only bundle stores validated bundle when gameEntries is empty
     const settingsOnly: SaveBackupBundle = {
       schemaVersion: 1,

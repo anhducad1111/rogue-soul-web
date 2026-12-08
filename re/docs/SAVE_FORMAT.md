@@ -190,3 +190,18 @@ Example keys for `http://localhost:4173/game/rogue-soul-2-game.swf`:
 - `localhost/#analytics` *(localPath `"/"` scopes to host root)*
 
 *Note: Changing the deployed hostname or SWF URL path changes the `localStorage` key prefix and isolates existing saves unless migrated or configured consistently.*
+
+---
+
+## 4. Web Host Codec, Profiles & Subpath-Safe Storage Integration
+
+The TypeScript web host (`web/src/core/`) interacts with both **Rogue Soul 2** (`10` gameplay/settings SharedObjects) and **Rogue Soul 1** (`47` SharedObjects: `rogueSoulBetaStats`, `rogueSoulBetaInfo`, `gameSettings`, and `44` `award*` containers) through zero-dependency pure domain modules:
+
+| Module (`web/src/core/`) | Responsibility | Key Implementation Guarantees |
+| :--- | :--- | :--- |
+| `solCodec.ts` | Binary AMF0/AMF3 `.sol` decoder & AMF3 encoder | Preserves `TCSO` headers, AMF3 associative `Array` (`0x09`, dense length `0`), 1-based sparse arrays (`arenaStatus`, `challengesStatus`, `challengesStars`), and UTF-8 strings cleanly across round-trips. |
+| `solInspector.ts` | Read-only AMF0/AMF3 Raw `.sol` Tree Inspector | Depth-bounded, zero-JSON inspection of live Ruffle `localStorage` entries with byte lengths, AMF version badges, and malformed-entry resilience (isolated inside lazy `profilesPanel` chunk). |
+| `saveInspector.ts` & `rs1SaveInspector.ts` | Live completion & progress calculators | Subpath-safe SWF key matching (`detectFallbackPrefix()` + `buildCanonicalRufflePrefix()` resolves `window.location.href` cleanly on root and subpath hosts); computes RS2 174-point completion and RS1 44-award / 28-medal progress. |
+| `saveBuilder.ts` & `rs1SaveBuilder.ts` | Zero-JSON Sandbox Preset Generators & Patchers | Generates byte-exact `.sol` bundles for 5 RS2 presets (`fresh`, `allSkills`, `bossRush`, `survival`, `maxed100`) and 4 RS1 presets (`fresh`, `challenges`, `collector`, `maxed100`) plus custom field patches while preserving global `gameSettings`. |
+| `profileManager.ts` | Unified Dual-Game Named Profiles (`rs2_web_profiles_v2`) | Isolates RS1 + RS2 saves and per-profile preferences (`widescreen`, `visualFilter`, `ambientVfxIntensity`, `highContrast`, `inputDisplay`, `gamepadDeadzone`, custom keybinds); auto-migrates legacy `rs2_web_slots_v1`; maintains up to 3 rolling backups per game per profile with automatic oldest-backup eviction on `QuotaExceededError`. |
+| `saveTelemetry.ts` | Pure telemetry & backup diff formatting | Formats active-profile Play tab HUD metrics and pre-restore rolling backup diff previews without DOM dependencies. |

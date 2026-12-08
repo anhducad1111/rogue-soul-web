@@ -290,4 +290,41 @@ describe('rs1SaveBuilder applyRs1SavePatchToBundle', () => {
     expect(inspectBundle(minimalPatched).bestDistance).toBe(0);
     expect(inspectBundle(minimalPatched).bestCombo).toBe(0);
   });
+
+  it('falls back to zero when existing generalTab fields contain non-numeric values', () => {
+    const badGeneralStats = bytesToBase64(
+      encodeSol({
+        name: 'rogueSoulBetaStats',
+        amfVersion: 3,
+        data: {
+          equippedSkin: 'bad-skin-index',
+          equippedWeapon: 999,
+          generalTab: solAssoc({
+            bestScore: 'corrupt-score',
+            bestDistance: 1200,
+          }),
+        },
+      }),
+    );
+
+    const patched = applyRs1SavePatchToBundle(
+      {
+        schemaVersion: 1,
+        game: 'rogue-soul-1',
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        sourcePrefix: PREFIX,
+        entries: {
+          '#rogueSoulBetaStats': badGeneralStats,
+        },
+      },
+      {},
+    );
+
+    const summary = inspectBundle(patched);
+    expect(summary.decodeErrors).toEqual([]);
+    expect(summary.bestScore).toBe(0);
+    expect(summary.bestDistance).toBe(1200);
+    expect(summary.equippedSkin).toBe('Default');
+    expect(summary.equippedWeapon).toBe('Rogue Dagger');
+  });
 });

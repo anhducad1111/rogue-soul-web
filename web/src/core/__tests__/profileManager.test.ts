@@ -1155,4 +1155,17 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     const migrated3 = new PlayerProfileManager(legacyStorage3, PATHS);
     expect(migrated3.getActiveProfile().name).toBe('Third Hero');
   });
+
+  it('snapshots prefix-less live SharedObject keys cleanly without breaking sourcePrefix detection', () => {
+    const storage = new MemoryStorage();
+    const validRs2 = buildPresetSaveBundle('allSkills');
+    // Seed a prefix-less RS2 key directly (e.g., "#sgrg2/ressource")
+    storage.setItem('#sgrg2/ressource', validRs2.entries['#sgrg2/ressource']);
+
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const active = mgr.getActiveProfile();
+    expect(active.rs2Bundle).not.toBeNull();
+    expect(active.rs2Bundle?.entries['#sgrg2/ressource']).toBe(validRs2.entries['#sgrg2/ressource']);
+    expect(active.rs2Bundle?.sourcePrefix).toBe(PATHS.rs2Prefix);
+  });
 });

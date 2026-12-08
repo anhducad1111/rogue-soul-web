@@ -5724,11 +5724,26 @@ kbd {
 }
 
 /* High-Contrast AAA Overrides for Round 14 Overlays */
+.app-shell[data-active-game='rs1'] .input-overlay-strip,
+.app-shell[data-active-game='rs1'] .perf-overlay {
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.app-shell[data-active-game='rs1'] .input-keycap.is-active {
+  border-color: #93c5fd;
+  box-shadow: 0 0 12px rgba(96, 165, 250, 0.5), inset 0 0 8px rgba(191, 219, 254, 0.25);
+}
+
 .app-shell[data-contrast='high'] .input-overlay-strip,
 .app-shell[data-contrast='high'] .perf-overlay {
   background: #05070c;
   border-width: 1.5px;
   border-color: #fde047;
+}
+
+.app-shell[data-contrast='high'] .perf-sparkline {
+  background: #000000;
+  border: 1px solid rgba(253, 224, 71, 0.55);
 }
 
 .app-shell[data-contrast='high'] .input-keycap {
@@ -5739,6 +5754,7 @@ kbd {
 .app-shell[data-contrast='high'] .input-keycap.is-active {
   background: #fde047;
   border-color: #ffffff;
+  box-shadow: none;
 }
 
 .app-shell[data-contrast='high'] .input-keycap.is-active .input-keycap-glyph,
@@ -6030,9 +6046,41 @@ kbd {
 .app-shell[data-contrast='high'] .upgrade-planner-card,
 .app-shell[data-contrast='high'] .planner-kpi,
 .app-shell[data-contrast='high'] .planner-row,
-.app-shell[data-contrast='high'] .planner-farm-row {
+.app-shell[data-contrast='high'] .planner-farm-row,
+.app-shell[data-contrast='high'] .cmd-btn--gold {
   background: #05070c;
   border-color: #fde047;
+}
+
+.app-shell[data-contrast='high'] .planner-kpi.is-shortfall {
+  background: #140507;
+  border-color: #f87171;
+  border-width: 1.5px;
+}
+
+.app-shell[data-contrast='high'] .planner-kpi.is-funded {
+  background: #04130a;
+  border-color: #4ade80;
+  border-width: 1.5px;
+}
+
+.app-shell[data-contrast='high'] .planner-step-btn,
+.app-shell[data-contrast='high'] .preset-btn {
+  background: #0a0d15;
+  border-color: rgba(253, 224, 71, 0.75);
+  color: #ffffff;
+}
+
+.app-shell[data-contrast='high'] .preset-btn.is-active,
+.app-shell[data-contrast='high'] .preset-btn[aria-pressed='true'] {
+  background: #fde047;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.app-shell[data-contrast='high'] .planner-farm-runs.is-needed {
+  background: #fde047;
+  color: #000000;
 }
 
 /* ============================================================================
@@ -6160,6 +6208,10 @@ kbd {
     grid-template-columns: 1fr;
   }
 
+  .trainer-quick-grid > * {
+    grid-column: auto !important;
+  }
+
   .profile-card {
     flex-wrap: wrap;
   }
@@ -6241,6 +6293,16 @@ kbd {
   .gamepad-tester-right {
     width: 100%;
   }
+
+  .preset-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .preset-btn {
+    text-align: center;
+  }
 }
 
 @media (max-width: 420px) {
@@ -6272,6 +6334,22 @@ kbd {
   .planner-summary-grid {
     grid-template-columns: 1fr;
   }
+
+  .planner-row {
+    grid-template-columns: minmax(0, 1fr) auto 58px;
+    gap: 6px;
+    padding: 5px 6px;
+  }
+
+  .planner-farm-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 3px;
+  }
+
+  .planner-farm-reward {
+    grid-column: 1 / -1;
+    order: 3;
+  }
 }
 
 @media (max-height: 540px) {
@@ -6294,8 +6372,14 @@ kbd {
   }
 
   .hub-tab-indicator,
-  .raw-sol-chevron {
+  .raw-sol-chevron,
+  .input-overlay,
+  .input-keycap {
     transition: none;
+  }
+
+  .input-keycap.is-active {
+    transform: none;
   }
 
   .toast.is-visible .toast-progress {

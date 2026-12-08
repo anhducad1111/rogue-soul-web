@@ -10,7 +10,7 @@
 
 - **Sitelock Status:** **ZERO SITELOCK.** The SWF runs cleanly from `localhost`, arbitrary HTTP(S) domains, or local self-hosted origins with no domain whitelist or lock screen.
 - **Blocking Network Calls:** **ZERO** outside `kongregate.com`. On any non-Kongregate host, `Main._checkAPI()` immediately proceeds to Frame 2 (`_initialize()`) with zero external asset or API fetches required for gameplay.
-- **Self-Hosting Safety:** Safe for offline/air-gapped hosting with `allowScriptAccess: false` and `openUrlMode: "confirm"`.
+- **Self-Hosting Safety:** Untouched archival SWFs are safe for offline/air-gapped hosting with `allowScriptAccess: false` and `openUrlMode: "confirm"`. The deployed patched web binaries (`web/public/game/`) neutralize all legacy Google Analytics (`GATracking`/`JavascriptProxy`), MochiBot, and Playtomic telemetry in AS3 bytecode, allowing the web host to enable `allowScriptAccess: true` exclusively for the local `rsTrainer` `ExternalInterface` bridge while retaining `openUrlMode: "confirm"`.
 
 ---
 
@@ -40,7 +40,7 @@ If Ruffle's `base` or `spoofSwfUrl` is ever pointed at `kongregate.com`:
 - Initialized in `Main()` with tracking ID **`UA-55066621-1`**, mode **`"AS3"`**, `DEBUG = false`, session cap `MAX_REQUESTS = 500`.
 - Dispatches pageviews (`/play`, `/main_menu`, `/shop`, `/skins`, `/soulbook`) and gameplay/click events via `GIFRequest.sendRequest()` -> `Loader.load(URLRequest("http(s)://www.google-analytics.com/__utm.gif?..."))`.
 - **Legacy Endpoint Failure Behavior:** Universal Analytics (`UA-*`) was shut down by Google; requests fail with network/CORS/404 errors in modern browsers. `GIFRequest.sendRequest()` wraps `loader.load()` in `try/catch` and attaches `IOErrorEvent.IO_ERROR` (`onIOError`), which silently logs to the inactive debug console (`DEBUG = false`) and removes listeners. **Zero runtime impact on gameplay.**
-- **ExternalInterface Usage:** The **only** `ExternalInterface` calls in the entire 1,322-file codebase reside in `com.google.analytics.external.JavascriptProxy` (`ExternalInterface.available`, `ExternalInterface.call`). Every call checks `isAvailable()` and wraps execution in `try / catch (e:SecurityError) / catch (e:Error)`. Setting Ruffle `allowScriptAccess: false` cleanly disables JS injection with zero exceptions.
+- **ExternalInterface Usage:** In the untouched archival SWF, the **only** `ExternalInterface` calls reside in `com.google.analytics.external.JavascriptProxy` (`ExternalInterface.available`, `ExternalInterface.call`). Every call checks `isAvailable()` and wraps execution in `try / catch (e:SecurityError) / catch (e:Error)`. Setting Ruffle `allowScriptAccess: false` cleanly disables JS injection on untouched archives. In the deployed patched SWFs (`web/public/game/`), `GATracking` / `JavascriptProxy` (RS2) and MochiBot / Playtomic (RS1) are bytecode-neutralized, so `ExternalInterface` is used exclusively by `ExternalInterface.addCallback("rsTrainer", ...)` with `allowScriptAccess: true`.
 
 ### 3.2 Outbound `navigateToURL` Inventory (All 8 Call Sites)
 
@@ -74,17 +74,18 @@ If Ruffle's `base` or `spoofSwfUrl` is ever pointed at `kongregate.com`:
 
 ## 5. Self-Hosted Ruffle WASM Configuration
 
-The deployed self-hosted web player (`web/index.html` + `web/public/ruffle/`) bundles Ruffle **`nightly.2026.12.8`** (`ruffle.js`, `ruffle_web_bg.T7LBBFOI.wasm`, `ruffle_web-wasm_mvp_bg.E6VRQMZH.wasm`) with the following configuration:
+The deployed self-hosted web player (`web/index.html`, `web/src/runtime/rufflePlayer.ts`, and `web/public/ruffle/`) bundles Ruffle **`nightly.2026.12.8`** (`ruffle.js`, `ruffle_web_bg.T7LBBFOI.wasm`, `ruffle_web-wasm_mvp_bg.E6VRQMZH.wasm`) with the following runtime configuration:
 
 ```javascript
 window.RufflePlayer = window.RufflePlayer || {};
 window.RufflePlayer.config = {
-  publicPath: './ruffle/',
+  publicPath: resolvePublicPath('./ruffle/'), // Subpath-safe absolute URL on HTTP(S); './ruffle/' on file://
   autoplay: 'on',
   unmuteOverlay: 'visible',
   letterbox: 'on',
   quality: 'high',
-  allowScriptAccess: false,
+  frameRate: null,           // Preserves SWF control over stage.frameRate (live 8-60 FPS trainer scaling)
+  allowScriptAccess: true,   // Required for patched rsTrainer ExternalInterface bridge (legacy analytics stripped)
   contextMenu: 'rightClickOnly',
   openUrlMode: 'confirm',
   splashScreen: false,
@@ -96,16 +97,22 @@ window.RufflePlayer.config = {
 
 | Option | Configured Value | Engineering Rationale |
 | :--- | :--- | :--- |
-| `publicPath` | `'./ruffle/'` | Forces Ruffle to load self-hosted WASM binaries from local bundle; eliminates external CDN dependency and enables offline execution. |
+| `publicPath` | `resolvePublicPath('./ruffle/')` | Resolves `./ruffle/` against `window.location.href` on HTTP(S) so subpath deployments (e.g., GitHub Pages `/rogue-soul-web/`) load self-hosted WASM binaries reliably without CDN requests; stays `./ruffle/` under `file://`. |
 | `autoplay` | `'on'` | Boots Frame 1 Preloader immediately without requiring an extra Ruffle click-to-start wrapper (the game already provides its own interactive `PLAY` button on Frame 1). |
 | `unmuteOverlay` | `'visible'` | Displays Ruffle's unmute prompt if the browser's autoplay policy suspends Web Audio prior to first user gesture, ensuring `SoundMax` channels initialize audibly. |
-| `letterbox` | `'on'` | Preserves the exact native `800 x 600` (4:3) viewport and masks off-stage scrolling geometry (`x < 0` or `x > 800`, boss spawns at `x = 1700`, sequences spawning at `x = 800`). |
-| `quality` | `'high'` | Matches the SWF's menu rendering quality (`Settings.bestQuality()` = `"high"`) for crisp `DefineFont3` typography and vector strokes. |
-| `allowScriptAccess` | `false` | Blocks `ExternalInterface` calls from legacy `com.google.analytics.external.JavascriptProxy` (the sole consumer in the SWF), preventing unnecessary DOM/JS bridge execution. |
+| `letterbox` | `'on'` | Preserves exact viewport boundaries in Classic `4:3` (`800 x 600`) and masks off-stage geometry outside the dynamic `NO_SCALE` widescreen bounds. |
+| `quality` | `'high'` | Matches the SWF's menu rendering quality (`Settings.bestQuality()` = `"high"`) for crisp `DefineFont3` typography and vector strokes (user-configurable via Hub -> Play). |
+| `frameRate` | `null` | Keeps `stage.frameRate` under AS3 authority so the live `rsTrainer` bridge (`setFps`) can scale simulation speed smoothly from `8` to `60` FPS. |
+| `allowScriptAccess` | `true` | Enables Ruffle's `ExternalInterface.addCallback("rsTrainer", ...)` bridge for the patched web SWFs. Legacy Google Analytics, MochiBot, and Playtomic trackers are bytecode-neutralized; untouched archival SWFs should keep `allowScriptAccess: false`. |
 | `contextMenu` | `'rightClickOnly'` | Retains Ruffle right-click controls while respecting `ContextMenuManager` without interfering with in-game clicks. |
-| `openUrlMode` | `'confirm'` | **Critical mitigation:** Intercepts all 8 `navigateToURL` sites, specifically preventing `ButtonFbShare` (which omits `"_blank"`) from navigating the active tab away from the game, while still allowing `ScreenFreeSoulons` bonus timers to award Soulons. |
-| `splashScreen` | `false` | Suppresses Ruffle's loading banner so `interfaces.Preloader` renders cleanly at `t = 0`. |
-| `logLevel` | `'warn'` | Suppresses verbose AVM2/GA debug noise while surfacing genuine emulation warnings (e.g., `CurrencyFormatter`, `SoundChannel`, or storage quota warnings). |
+| `openUrlMode` | `'confirm'` | **Defense-in-depth mitigation:** Intercepts all outbound `navigateToURL` calls even beyond AS3 sponsor-stripping patches (`P3`, `S1–S4`, `A3`). |
+| `splashScreen` | `false` | Suppresses Ruffle's loading banner so the web host's medieval cold-boot curtain transitions directly into `interfaces.Preloader`. |
+| `logLevel` | `'warn'` | Suppresses verbose AVM2 debug noise while surfacing genuine emulation warnings; `RogueSoulRuntime.hasTrainerBridge()` further gates `ExternalInterface` probes until `rsTrainer` registers for zero boot warnings. |
+
+### Subpath & Offline Service Worker Integrity (`rs2-web-v9`)
+
+- `web/public/sw.js` (`rs2-web-v9`) resolves its fallback index URL (`new URL('./index.html', self.registration.scope)`) and asset route patterns relative to the Service Worker registration scope rather than site root `/`, preventing broken cache lookups on subpath hosts (such as `https://<user>.github.io/rogue-soul-web/`).
+- `.swf` binaries and navigation requests use **Network-First** (`cache: 'no-cache'`, offline cache fallback) so bytecode rebuilds propagate immediately; immutable `.wasm`, `.mp3`, `.svg`, and content-hashed Vite `/assets/*-*.(js|css)` chunks use **Cache-First**; HTTP `Range` requests pass straight through for `<audio>` seeking.
 
 ---
 

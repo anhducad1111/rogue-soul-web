@@ -195,8 +195,8 @@ describe('TrainerLoadoutStore persistence, deduplication, cap, and quota resilie
       'not-an-object',
       { id: 'bad-settings', name: 'NoSettings', settings: null },
       {
-        id: 'builtin-spoof',
-        name: '',
+        id: 123,
+        name: 456,
         settings: {
           godMode: 'bad',
           infiniteAmmo: 'bad',
