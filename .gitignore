@@ -1,0 +1,22 @@
+# Dependencies & build output
+web/node_modules/
+web/dist/
+web/coverage/
+
+# Regenerable FFDec full decompilations (re-exportable from root SWFs)
+re/decompiled/
+re/decompiled_rs1/
+
+# Python & tooling caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/

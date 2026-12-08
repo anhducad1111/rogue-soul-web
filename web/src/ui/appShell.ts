@@ -1,0 +1,908 @@
+/**
+ * Full-Viewport Application Shell & Unified Command Hub UI for Rogue Soul 1 & 2.
+ *
+ * Eliminates the permanent top bar so the Flash game stage occupies 100% of the
+ * viewport. Provides a compact floating corner Menu button (`F2`) that opens a
+ * slide-in Command Hub overlay hosting the Dual-Game Switcher, Play/Viewport
+ * controls, Live Trainer, Player Profiles, Controls & Gamepad remapper, and the
+ * Reverse-Engineered Codex & OST Jukebox.
+ *
+ * Strictly decoupled from the Ruffle runtime adapter. Zero innerHTML usage.
+ *
+ * Author: Duke Nguyen <duc.nguyen@onethesis.com>
+ */
+
+import type { GameId } from '../core/solCodec';
+import type { RuffleQuality } from '../runtime/rufflePlayer';
+
+export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
+
+export type HubTabId = 'play' | 'trainer' | 'profiles' | 'controls' | 'codex';
+
+export interface AppShellCallbacks {
+  onSwitchGame: (game: GameId) => void;
+  onWidescreenChange: (enabled: boolean) => void;
+  onVolumeChange: (volume: number) => void;
+  onMuteToggle: () => void;
+  onQualityChange: (quality: RuffleQuality) => void;
+  onToggleFullscreen: () => void;
+  onToggleTouch: () => void;
+  onReloadGame: () => void;
+  onHubOpenChange: (open: boolean) => void;
+  onHubTabChange: (tab: HubTabId) => void;
+  onStageClick: () => void;
+}
+
+interface QualityOption {
+  readonly value: RuffleQuality;
+  readonly label: string;
+}
+
+interface HubTabDef {
+  readonly id: HubTabId;
+  readonly label: string;
+}
+
+interface SvgShapeSpec {
+  readonly tag: 'path' | 'polygon' | 'rect' | 'line' | 'polyline';
+  readonly attrs: Readonly<Record<string, string>>;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const QUALITY_OPTIONS: readonly QualityOption[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'best', label: 'Best' },
+];
+
+const HUB_TABS: readonly HubTabDef[] = [
+  { id: 'play', label: 'Play' },
+  { id: 'trainer', label: 'Trainer' },
+  { id: 'profiles', label: 'Profiles' },
+  { id: 'controls', label: 'Controls' },
+  { id: 'codex', label: 'Codex & OST' },
+];
+
+const TOAST_DURATION_MS = 3400;
+const TOAST_EXIT_MS = 240;
+const MAX_VISIBLE_TOASTS = 3;
+
+const SHAPES_VOLUME_ON: readonly SvgShapeSpec[] = [
+  { tag: 'polygon', attrs: { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' } },
+  { tag: 'path', attrs: { d: 'M15.54 8.46a5 5 0 0 1 0 7.07' } },
+  { tag: 'path', attrs: { d: 'M19.07 4.93a10 10 0 0 1 0 14.14' } },
+];
+
+const SHAPES_VOLUME_MUTED: readonly SvgShapeSpec[] = [
+  { tag: 'polygon', attrs: { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' } },
+  { tag: 'line', attrs: { x1: '23', y1: '9', x2: '17', y2: '15' } },
+  { tag: 'line', attrs: { x1: '17', y1: '9', x2: '23', y2: '15' } },
+];
+
+const SHAPES_FULLSCREEN: readonly SvgShapeSpec[] = [
+  { tag: 'polyline', attrs: { points: '15 3 21 3 21 9' } },
+  { tag: 'polyline', attrs: { points: '9 21 3 21 3 15' } },
+  { tag: 'line', attrs: { x1: '21', y1: '3', x2: '14', y2: '10' } },
+  { tag: 'line', attrs: { x1: '3', y1: '21', x2: '10', y2: '14' } },
+];
+
+const SHAPES_TOUCH: readonly SvgShapeSpec[] = [
+  { tag: 'rect', attrs: { x: '5', y: '2', width: '14', height: '20', rx: '2', ry: '2' } },
+  { tag: 'line', attrs: { x1: '12', y1: '18', x2: '12.01', y2: '18' } },
+];
+
+const SHAPES_RELOAD: readonly SvgShapeSpec[] = [
+  { tag: 'polyline', attrs: { points: '23 4 23 10 17 10' } },
+  { tag: 'path', attrs: { d: 'M20.49 15a9 9 0 1 1-2.12-9.36L23 10' } },
+];
+
+function createEl<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className !== undefined && className.length > 0) {
+    node.className = className;
+  }
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
+
+function createSvgIcon(shapes: readonly SvgShapeSpec[]): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  for (const shape of shapes) {
+    const el = document.createElementNS(SVG_NS, shape.tag);
+    for (const [attr, value] of Object.entries(shape.attrs)) {
+      el.setAttribute(attr, value);
+    }
+    svg.appendChild(el);
+  }
+  return svg;
+}
+
+function isRuffleQuality(value: string): value is RuffleQuality {
+  return value === 'low' || value === 'medium' || value === 'high' || value === 'best';
+}
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(1, value));
+}
+
+export class AppShell {
+  private readonly root: HTMLElement;
+  private readonly callbacks: AppShellCallbacks;
+
+  private readonly shellEl: HTMLDivElement;
+  private readonly stageViewportEl: HTMLElement;
+  private readonly stageFrameEl: HTMLDivElement;
+  private readonly ruffleMountEl: HTMLDivElement;
+  private readonly stageOverlayEl: HTMLDivElement;
+  private readonly toastContainerEl: HTMLDivElement;
+
+  // Floating Menu FAB
+  private readonly menuFabEl: HTMLButtonElement;
+  private readonly fabGameEl: HTMLSpanElement;
+  private readonly fabProfileEl: HTMLSpanElement;
+  private readonly fabCheatDotEl: HTMLSpanElement;
+
+  // Unified Hub Overlay
+  private readonly hubBackdropEl: HTMLDivElement;
+  private readonly hubDrawerEl: HTMLElement;
+  private readonly hubCloseBtn: HTMLButtonElement;
+  private readonly switchRs1Btn: HTMLButtonElement;
+  private readonly switchRs2Btn: HTMLButtonElement;
+  private readonly hubBodyEl: HTMLDivElement;
+  private readonly hubTabButtons = new Map<HubTabId, HTMLButtonElement>();
+  private readonly hubPanels = new Map<HubTabId, HTMLDivElement>();
+  private readonly gamepadDotEl: HTMLSpanElement;
+
+  // Play Tab Controls
+  private readonly widescreenBtn: HTMLButtonElement;
+  private readonly classicBtn: HTMLButtonElement;
+  private readonly viewportResBadgeEl: HTMLSpanElement;
+  private readonly muteBtn: HTMLButtonElement;
+  private readonly volumeSlider: HTMLInputElement;
+  private readonly volumeReadout: HTMLSpanElement;
+  private readonly qualitySelect: HTMLSelectElement;
+  private readonly fullscreenBtn: HTMLButtonElement;
+  private readonly touchBtn: HTMLButtonElement;
+  private readonly reloadBtn: HTMLButtonElement;
+
+  // Attached slot contents
+  private touchOverlayEl: HTMLElement | null = null;
+  private trainerPanelEl: HTMLElement | null = null;
+  private profilesPanelEl: HTMLElement | null = null;
+  private controlsPanelEl: HTMLElement | null = null;
+  private codexPanelEl: HTMLElement | null = null;
+
+  private readonly toastTimers = new Set<number>();
+  private hubOpen = false;
+  private activeHubTab: HubTabId = 'play';
+  private activeGame: GameId = 'rs2';
+
+  private readonly handleFullscreenChange = (): void => {
+    const isFs = document.fullscreenElement !== null;
+    this.fullscreenBtn.classList.toggle('is-active', isFs);
+    this.fullscreenBtn.setAttribute('aria-pressed', String(isFs));
+  };
+
+  public constructor(root: HTMLElement, callbacks: AppShellCallbacks) {
+    this.root = root;
+    this.callbacks = callbacks;
+
+    this.shellEl = createEl('div', 'app-shell');
+
+    // 1. Full-viewport Game Stage
+    this.stageViewportEl = createEl('main', 'stage-viewport');
+    this.stageViewportEl.setAttribute('aria-label', 'Game Stage');
+
+    this.stageFrameEl = createEl('div', 'stage-frame');
+
+    this.ruffleMountEl = createEl('div', 'ruffle-mount');
+    this.ruffleMountEl.id = 'ruffle-mount';
+
+    this.stageOverlayEl = createEl('div', 'stage-overlay');
+    this.stageOverlayEl.dataset.testid = 'stage-overlay';
+    this.stageOverlayEl.setAttribute('role', 'status');
+    this.stageOverlayEl.setAttribute('aria-live', 'polite');
+
+    this.stageFrameEl.append(this.ruffleMountEl, this.stageOverlayEl);
+    this.stageViewportEl.appendChild(this.stageFrameEl);
+
+    // 2. Floating Corner Menu FAB
+    this.menuFabEl = createEl('button', 'menu-fab');
+    this.menuFabEl.type = 'button';
+    this.menuFabEl.dataset.testid = 'btn-menu-fab';
+    this.menuFabEl.title = 'Open Rogue Soul Hub (F2)';
+    this.menuFabEl.setAttribute('aria-label', 'Toggle Rogue Soul Hub menu');
+    this.menuFabEl.setAttribute('aria-expanded', 'false');
+    this.menuFabEl.setAttribute('aria-controls', 'rogue-soul-hub-drawer');
+
+    this.fabGameEl = createEl('span', 'menu-fab-game', 'RS2');
+    this.fabGameEl.dataset.testid = 'menu-fab-game';
+
+    this.fabProfileEl = createEl('span', 'menu-fab-profile', 'Duke');
+    this.fabProfileEl.dataset.testid = 'menu-fab-profile';
+
+    this.fabCheatDotEl = createEl('span', 'menu-fab-cheat-dot is-hidden');
+    this.fabCheatDotEl.dataset.testid = 'menu-fab-cheat-dot';
+    this.fabCheatDotEl.setAttribute('aria-hidden', 'true');
+
+    const fabIcon = createEl('span', 'menu-fab-icon', '☰');
+    fabIcon.setAttribute('aria-hidden', 'true');
+
+    const fabLabel = createEl('span', 'menu-fab-label', 'Menu');
+    const fabHint = createEl('span', 'menu-fab-hint', 'F2');
+
+    this.menuFabEl.append(
+      this.fabGameEl,
+      this.fabProfileEl,
+      this.fabCheatDotEl,
+      fabIcon,
+      fabLabel,
+      fabHint,
+    );
+
+    // 3. Unified Command Hub Overlay
+    this.hubBackdropEl = createEl('div', 'hub-backdrop');
+    this.hubBackdropEl.dataset.testid = 'hub-backdrop';
+    this.hubBackdropEl.setAttribute('aria-hidden', 'true');
+
+    this.hubDrawerEl = createEl('aside', 'hub-drawer');
+    this.hubDrawerEl.id = 'rogue-soul-hub-drawer';
+    this.hubDrawerEl.dataset.testid = 'hub-drawer';
+    this.hubDrawerEl.setAttribute('role', 'dialog');
+    this.hubDrawerEl.setAttribute('aria-label', 'Rogue Soul Hub');
+    this.hubDrawerEl.setAttribute('aria-hidden', 'true');
+
+    // Hub Header
+    const hubHeader = createEl('div', 'hub-header');
+
+    const titleRow = createEl('div', 'hub-title-row');
+    const titleWrap = createEl('div');
+    titleWrap.append(
+      createEl('h2', 'hub-title', 'Rogue Soul Hub'),
+      createEl('p', 'hub-subtitle', 'F2 to toggle · Esc to resume'),
+    );
+
+    this.hubCloseBtn = createEl('button', 'modal-close', '×');
+    this.hubCloseBtn.type = 'button';
+    this.hubCloseBtn.dataset.testid = 'hub-close';
+    this.hubCloseBtn.setAttribute('aria-label', 'Close Hub');
+
+    titleRow.append(titleWrap, this.hubCloseBtn);
+
+    // Dual-Game Switcher
+    const switcher = createEl('div', 'hub-game-switcher');
+    switcher.setAttribute('role', 'group');
+    switcher.setAttribute('aria-label', 'Active Game');
+
+    this.switchRs1Btn = createEl('button', 'game-switch-btn', 'Rogue Soul 1');
+    this.switchRs1Btn.type = 'button';
+    this.switchRs1Btn.dataset.testid = 'switch-game-rs1';
+    this.switchRs1Btn.setAttribute('aria-pressed', 'false');
+
+    this.switchRs2Btn = createEl('button', 'game-switch-btn is-active', 'Rogue Soul 2');
+    this.switchRs2Btn.type = 'button';
+    this.switchRs2Btn.dataset.testid = 'switch-game-rs2';
+    this.switchRs2Btn.setAttribute('aria-pressed', 'true');
+
+    switcher.append(this.switchRs1Btn, this.switchRs2Btn);
+    hubHeader.append(titleRow, switcher);
+
+    // Hub Navigation Tabs (5 tabs)
+    const hubTabsBar = createEl('div', 'hub-tabs');
+    hubTabsBar.setAttribute('role', 'tablist');
+    hubTabsBar.setAttribute('aria-label', 'Hub sections');
+
+    this.gamepadDotEl = createEl('span', 'status-dot');
+    this.gamepadDotEl.dataset.testid = 'gamepad-status-dot';
+    this.gamepadDotEl.setAttribute('aria-hidden', 'true');
+    this.gamepadDotEl.title = 'No gamepad connected';
+
+    for (const tabDef of HUB_TABS) {
+      const btn = createEl('button', 'hub-tab');
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.dataset.testid = `hub-tab-${tabDef.id}`;
+      const isSelected = tabDef.id === this.activeHubTab;
+      btn.classList.toggle('is-active', isSelected);
+      btn.setAttribute('aria-selected', String(isSelected));
+      btn.append(createEl('span', undefined, tabDef.label));
+
+      if (tabDef.id === 'controls') {
+        btn.append(this.gamepadDotEl);
+      }
+
+      btn.addEventListener('click', () => {
+        this.setActiveHubTab(tabDef.id);
+      });
+
+      this.hubTabButtons.set(tabDef.id, btn);
+      hubTabsBar.appendChild(btn);
+    }
+
+    // Hub Body & 5 Panel Slots
+    this.hubBodyEl = createEl('div', 'hub-body');
+    this.hubBodyEl.dataset.testid = 'hub-body';
+
+    const playPanel = createEl('div', 'hub-panel');
+    playPanel.dataset.testid = 'hub-panel-play';
+    playPanel.setAttribute('role', 'tabpanel');
+
+    // Play Panel -> Viewport Mode Section
+    const viewportSection = createEl('section', 'play-section');
+    viewportSection.appendChild(createEl('h3', 'section-heading', 'Viewport Mode'));
+
+    const viewportRow = createEl('div', 'play-control-row');
+    const modeToggleGroup = createEl('div', 'mode-toggle-group');
+    modeToggleGroup.setAttribute('role', 'group');
+    modeToggleGroup.setAttribute('aria-label', 'Viewport aspect mode');
+
+    this.widescreenBtn = createEl('button', 'mode-btn is-active', 'Widescreen Extended');
+    this.widescreenBtn.type = 'button';
+    this.widescreenBtn.dataset.testid = 'viewport-widescreen';
+    this.widescreenBtn.setAttribute('aria-pressed', 'true');
+
+    this.classicBtn = createEl('button', 'mode-btn', 'Classic 4:3');
+    this.classicBtn.type = 'button';
+    this.classicBtn.dataset.testid = 'viewport-classic';
+    this.classicBtn.setAttribute('aria-pressed', 'false');
+
+    modeToggleGroup.append(this.widescreenBtn, this.classicBtn);
+
+    this.viewportResBadgeEl = createEl('span', 'stat-pill stat-pill--gold', '1067 × 600 Extended');
+    this.viewportResBadgeEl.dataset.testid = 'viewport-resolution';
+
+    viewportRow.append(modeToggleGroup, this.viewportResBadgeEl);
+
+    const viewportNote = createEl(
+      'div',
+      'save-status-note',
+      'Widescreen Extended reveals extra horizontal terrain across the viewport; Classic 4:3 restores the original 800 × 600 stage frame.',
+    );
+
+    viewportSection.append(viewportRow, viewportNote);
+
+    // Play Panel -> Audio Section
+    const audioSection = createEl('section', 'play-section');
+    audioSection.appendChild(createEl('h3', 'section-heading', 'Audio'));
+
+    const audioRow = createEl('div', 'play-control-row');
+    audioRow.appendChild(createEl('span', undefined, 'Master Volume'));
+
+    const audioControl = createEl('div', 'audio-control');
+    audioControl.style.flex = '1';
+    audioControl.style.maxWidth = '270px';
+
+    this.muteBtn = createEl('button', 'icon-btn');
+    this.muteBtn.type = 'button';
+    this.muteBtn.dataset.testid = 'btn-mute';
+    this.muteBtn.title = 'Mute / Unmute (M)';
+    this.muteBtn.setAttribute('aria-label', 'Mute audio');
+    this.muteBtn.setAttribute('aria-pressed', 'false');
+    this.muteBtn.appendChild(createSvgIcon(SHAPES_VOLUME_ON));
+
+    this.volumeSlider = createEl('input', 'volume-slider');
+    this.volumeSlider.type = 'range';
+    this.volumeSlider.dataset.testid = 'volume-slider';
+    this.volumeSlider.min = '0';
+    this.volumeSlider.max = '100';
+    this.volumeSlider.step = '1';
+    this.volumeSlider.value = '85';
+    this.volumeSlider.style.flex = '1';
+    this.volumeSlider.setAttribute('aria-label', 'Master volume');
+
+    this.volumeReadout = createEl('span', 'volume-readout', '85%');
+    this.volumeReadout.dataset.testid = 'volume-readout';
+
+    audioControl.append(this.muteBtn, this.volumeSlider, this.volumeReadout);
+    audioRow.appendChild(audioControl);
+    audioSection.appendChild(audioRow);
+
+    // Play Panel -> Display & Input Section
+    const displaySection = createEl('section', 'play-section');
+    displaySection.appendChild(createEl('h3', 'section-heading', 'Display & Input'));
+
+    const qualityRow = createEl('div', 'play-control-row');
+    qualityRow.appendChild(createEl('span', undefined, 'Flash Quality'));
+
+    this.qualitySelect = createEl('select', 'quality-select');
+    this.qualitySelect.dataset.testid = 'quality-select';
+    this.qualitySelect.title = 'Flash rendering quality';
+    this.qualitySelect.setAttribute('aria-label', 'Rendering quality');
+    for (const optionDef of QUALITY_OPTIONS) {
+      const opt = createEl('option', undefined, optionDef.label);
+      opt.value = optionDef.value;
+      if (optionDef.value === 'high') {
+        opt.selected = true;
+      }
+      this.qualitySelect.appendChild(opt);
+    }
+    qualityRow.appendChild(this.qualitySelect);
+
+    const actionsGrid = createEl('div', 'trainer-quick-grid');
+
+    this.fullscreenBtn = this.createCommandButton(
+      'btn-fullscreen',
+      SHAPES_FULLSCREEN,
+      'Fullscreen',
+      'Toggle Fullscreen',
+    );
+    this.fullscreenBtn.setAttribute('aria-pressed', 'false');
+
+    this.touchBtn = this.createCommandButton(
+      'btn-touch',
+      SHAPES_TOUCH,
+      'Touch Pad',
+      'Toggle On-Screen Touch Controls',
+    );
+    this.touchBtn.setAttribute('aria-pressed', 'false');
+
+    this.reloadBtn = this.createCommandButton(
+      'btn-reload',
+      SHAPES_RELOAD,
+      'Reload Game',
+      'Reload Flash Runtime',
+    );
+    this.reloadBtn.classList.add('cmd-btn--accent');
+    this.reloadBtn.style.gridColumn = 'span 2';
+
+    actionsGrid.append(this.fullscreenBtn, this.touchBtn, this.reloadBtn);
+    displaySection.append(qualityRow, actionsGrid);
+
+    playPanel.append(viewportSection, audioSection, displaySection);
+
+    // Mountable slot panels for Trainer, Profiles, Controls, Codex
+    const trainerPanelSlot = createEl('div', 'hub-panel');
+    trainerPanelSlot.dataset.testid = 'hub-panel-trainer';
+    trainerPanelSlot.setAttribute('role', 'tabpanel');
+    trainerPanelSlot.hidden = true;
+
+    const profilesPanelSlot = createEl('div', 'hub-panel');
+    profilesPanelSlot.dataset.testid = 'hub-panel-profiles';
+    profilesPanelSlot.setAttribute('role', 'tabpanel');
+    profilesPanelSlot.hidden = true;
+
+    const controlsPanelSlot = createEl('div', 'hub-panel');
+    controlsPanelSlot.dataset.testid = 'hub-panel-controls';
+    controlsPanelSlot.setAttribute('role', 'tabpanel');
+    controlsPanelSlot.hidden = true;
+
+    const codexPanelSlot = createEl('div', 'hub-panel');
+    codexPanelSlot.dataset.testid = 'hub-panel-codex';
+    codexPanelSlot.setAttribute('role', 'tabpanel');
+    codexPanelSlot.hidden = true;
+
+    this.hubPanels.set('play', playPanel);
+    this.hubPanels.set('trainer', trainerPanelSlot);
+    this.hubPanels.set('profiles', profilesPanelSlot);
+    this.hubPanels.set('controls', controlsPanelSlot);
+    this.hubPanels.set('codex', codexPanelSlot);
+
+    this.hubBodyEl.append(
+      playPanel,
+      trainerPanelSlot,
+      profilesPanelSlot,
+      controlsPanelSlot,
+      codexPanelSlot,
+    );
+
+    const hubFooter = createEl('footer', 'hub-footer');
+    hubFooter.dataset.testid = 'hub-footer';
+    const sponsorLink = document.createElement('a');
+    sponsorLink.className = 'hub-footer-link';
+    sponsorLink.href = 'https://anhducad1111.github.io';
+    sponsorLink.target = '_blank';
+    sponsorLink.rel = 'noopener noreferrer';
+    sponsorLink.textContent = 'Duke Nguyen (anhducad1111)';
+    hubFooter.append(
+      createEl('span', undefined, 'Web Edition by '),
+      sponsorLink,
+      createEl('span', undefined, ' · Original game by SoulGame Studio'),
+    );
+
+    this.hubDrawerEl.append(hubHeader, hubTabsBar, this.hubBodyEl, hubFooter);
+
+    // 4. Toast Container
+    this.toastContainerEl = createEl('div', 'toast-container');
+    this.toastContainerEl.dataset.testid = 'toast-container';
+    this.toastContainerEl.setAttribute('aria-live', 'polite');
+    this.toastContainerEl.setAttribute('aria-atomic', 'false');
+
+    this.shellEl.append(
+      this.stageViewportEl,
+      this.menuFabEl,
+      this.hubBackdropEl,
+      this.hubDrawerEl,
+      this.toastContainerEl,
+    );
+    this.root.replaceChildren(this.shellEl);
+
+    this.bindEvents();
+    this.setLoading(true, 'Loading Rogue Soul 2...');
+  }
+
+  public getMountElement(): HTMLElement {
+    return this.ruffleMountEl;
+  }
+
+  public getFullscreenTarget(): HTMLElement {
+    return this.shellEl;
+  }
+
+  public setHubOpen(open: boolean): void {
+    if (this.hubOpen === open) {
+      return;
+    }
+    this.hubOpen = open;
+    this.hubBackdropEl.classList.toggle('is-open', open);
+    this.hubBackdropEl.setAttribute('aria-hidden', String(!open));
+    this.hubDrawerEl.classList.toggle('is-open', open);
+    this.hubDrawerEl.setAttribute('aria-hidden', String(!open));
+    this.menuFabEl.classList.toggle('is-open', open);
+    this.menuFabEl.setAttribute('aria-expanded', String(open));
+    this.callbacks.onHubOpenChange(open);
+  }
+
+  public isHubOpen(): boolean {
+    return this.hubOpen;
+  }
+
+  public setActiveHubTab(tab: HubTabId): void {
+    const changed = this.activeHubTab !== tab;
+    this.activeHubTab = tab;
+
+    for (const [id, btn] of this.hubTabButtons.entries()) {
+      const isSelected = id === tab;
+      btn.classList.toggle('is-active', isSelected);
+      btn.setAttribute('aria-selected', String(isSelected));
+    }
+
+    for (const [id, panel] of this.hubPanels.entries()) {
+      panel.hidden = id !== tab;
+    }
+
+    this.hubBodyEl.scrollTop = 0;
+    if (changed) {
+      this.callbacks.onHubTabChange(tab);
+    }
+  }
+
+  public getActiveHubTab(): HubTabId {
+    return this.activeHubTab;
+  }
+
+  public setActiveGameDisplay(game: GameId): void {
+    this.activeGame = game;
+    const isRs1 = game === 'rs1';
+
+    this.fabGameEl.textContent = isRs1 ? 'RS1' : 'RS2';
+
+    this.switchRs1Btn.classList.toggle('is-active', isRs1);
+    this.switchRs1Btn.setAttribute('aria-pressed', String(isRs1));
+    this.switchRs2Btn.classList.toggle('is-active', !isRs1);
+    this.switchRs2Btn.setAttribute('aria-pressed', String(!isRs1));
+  }
+
+  public setActiveProfileDisplay(name: string): void {
+    const trimmed = name.trim();
+    this.fabProfileEl.textContent = trimmed;
+    this.fabProfileEl.title = trimmed.length > 0 ? `Active profile: ${trimmed}` : '';
+  }
+
+  public setCheatIndicator(active: boolean): void {
+    this.fabCheatDotEl.classList.toggle('is-hidden', !active);
+    this.fabCheatDotEl.title = active ? 'Trainer cheats active' : '';
+  }
+
+  public setWidescreenDisplay(enabled: boolean, viewWidth?: number): void {
+    this.widescreenBtn.classList.toggle('is-active', enabled);
+    this.widescreenBtn.setAttribute('aria-pressed', String(enabled));
+    this.classicBtn.classList.toggle('is-active', !enabled);
+    this.classicBtn.setAttribute('aria-pressed', String(!enabled));
+    this.stageFrameEl.classList.toggle('is-classic-43', !enabled);
+
+    const resolvedWidth =
+      viewWidth !== undefined && Number.isFinite(viewWidth) && viewWidth > 0
+        ? Math.round(viewWidth)
+        : enabled
+          ? 1067
+          : 800;
+
+    this.viewportResBadgeEl.textContent = enabled
+      ? `${resolvedWidth} × 600 Extended`
+      : `${resolvedWidth} × 600 Classic 4:3`;
+  }
+
+  public setVolumeDisplay(volume: number, muted: boolean): void {
+    const pct = muted ? 0 : Math.round(clampUnit(volume) * 100);
+    const effectivelyMuted = muted || pct === 0;
+
+    this.volumeSlider.value = String(pct);
+    this.volumeReadout.textContent = `${pct}%`;
+
+    this.muteBtn.classList.toggle('is-muted', effectivelyMuted);
+    this.muteBtn.setAttribute('aria-pressed', String(muted));
+    this.muteBtn.setAttribute('aria-label', muted ? 'Unmute audio' : 'Mute audio');
+    this.muteBtn.replaceChildren(
+      createSvgIcon(effectivelyMuted ? SHAPES_VOLUME_MUTED : SHAPES_VOLUME_ON),
+    );
+  }
+
+  public setQualityDisplay(quality: RuffleQuality): void {
+    this.qualitySelect.value = quality;
+  }
+
+  public setTouchButtonActive(active: boolean): void {
+    this.touchBtn.classList.toggle('is-active', active);
+    this.touchBtn.setAttribute('aria-pressed', String(active));
+  }
+
+  public setGamepadConnected(connected: boolean): void {
+    this.gamepadDotEl.classList.toggle('is-connected', connected);
+    this.gamepadDotEl.title = connected ? 'Gamepad connected' : 'No gamepad connected';
+    const controlsTabBtn = this.hubTabButtons.get('controls');
+    if (controlsTabBtn) {
+      controlsTabBtn.title = connected
+        ? 'Controls & Gamepad (Controller connected)'
+        : 'Controls & Gamepad';
+    }
+  }
+
+  public attachTrainerPanel(el: HTMLElement): void {
+    if (this.trainerPanelEl && this.trainerPanelEl !== el) {
+      this.trainerPanelEl.remove();
+    }
+    this.trainerPanelEl = el;
+    this.hubPanels.get('trainer')?.replaceChildren(el);
+  }
+
+  public attachProfilesPanel(el: HTMLElement): void {
+    if (this.profilesPanelEl && this.profilesPanelEl !== el) {
+      this.profilesPanelEl.remove();
+    }
+    this.profilesPanelEl = el;
+    this.hubPanels.get('profiles')?.replaceChildren(el);
+  }
+
+  public attachControlsPanel(el: HTMLElement): void {
+    if (this.controlsPanelEl && this.controlsPanelEl !== el) {
+      this.controlsPanelEl.remove();
+    }
+    this.controlsPanelEl = el;
+    this.hubPanels.get('controls')?.replaceChildren(el);
+  }
+
+  public attachCodexPanel(el: HTMLElement): void {
+    if (this.codexPanelEl && this.codexPanelEl !== el) {
+      this.codexPanelEl.remove();
+    }
+    this.codexPanelEl = el;
+    el.style.position = 'static';
+    el.style.width = '100%';
+    this.hubPanels.get('codex')?.replaceChildren(el);
+  }
+
+  public attachTouchOverlay(el: HTMLElement): void {
+    if (this.touchOverlayEl && this.touchOverlayEl !== el) {
+      this.touchOverlayEl.remove();
+    }
+    this.touchOverlayEl = el;
+    this.stageViewportEl.appendChild(el);
+  }
+
+  public setLoading(loading: boolean, message = 'Loading Rogue Soul 2...'): void {
+    if (!loading) {
+      this.stageOverlayEl.hidden = true;
+      this.stageOverlayEl.replaceChildren();
+      return;
+    }
+
+    const spinner = createEl('div', 'stage-spinner');
+    spinner.setAttribute('aria-hidden', 'true');
+
+    const statusText = createEl('div', 'stage-status-text', message);
+
+    this.stageOverlayEl.replaceChildren(spinner, statusText);
+    this.stageOverlayEl.hidden = false;
+  }
+
+  public setError(message: string): void {
+    const card = createEl('div', 'stage-error-card');
+    card.dataset.testid = 'stage-error-card';
+
+    const heading = createEl('div', 'section-heading', 'Runtime Load Failed');
+
+    const detail = createEl('p', undefined, message);
+    detail.style.margin = '0 0 14px';
+    detail.style.fontSize = '13px';
+
+    const retryBtn = createEl('button', 'btn btn-primary', 'Retry');
+    retryBtn.type = 'button';
+    retryBtn.dataset.testid = 'btn-retry-load';
+    retryBtn.addEventListener('click', () => {
+      retryBtn.blur();
+      this.callbacks.onReloadGame();
+    });
+
+    card.append(heading, detail, retryBtn);
+    this.stageOverlayEl.replaceChildren(card);
+    this.stageOverlayEl.hidden = false;
+  }
+
+  public showToast(message: string, variant: ToastVariant = 'info'): void {
+    while (this.toastContainerEl.childElementCount >= MAX_VISIBLE_TOASTS) {
+      this.toastContainerEl.firstElementChild?.remove();
+    }
+
+    const toast = createEl('div', `toast toast--${variant}`, message);
+    toast.dataset.testid = 'toast';
+
+    this.toastContainerEl.appendChild(toast);
+
+    window.requestAnimationFrame(() => {
+      toast.classList.add('is-visible');
+    });
+
+    const hideTimer = window.setTimeout(() => {
+      this.toastTimers.delete(hideTimer);
+      toast.classList.remove('is-visible');
+
+      const removeTimer = window.setTimeout(() => {
+        this.toastTimers.delete(removeTimer);
+        toast.remove();
+      }, TOAST_EXIT_MS);
+
+      this.toastTimers.add(removeTimer);
+    }, TOAST_DURATION_MS);
+
+    this.toastTimers.add(hideTimer);
+  }
+
+  public destroy(): void {
+    document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
+
+    for (const timerId of this.toastTimers) {
+      window.clearTimeout(timerId);
+    }
+    this.toastTimers.clear();
+
+    this.touchOverlayEl?.remove();
+    this.touchOverlayEl = null;
+
+    this.trainerPanelEl?.remove();
+    this.trainerPanelEl = null;
+
+    this.profilesPanelEl?.remove();
+    this.profilesPanelEl = null;
+
+    this.controlsPanelEl?.remove();
+    this.controlsPanelEl = null;
+
+    this.codexPanelEl?.remove();
+    this.codexPanelEl = null;
+
+    this.shellEl.remove();
+  }
+
+  private bindEvents(): void {
+    this.menuFabEl.addEventListener('click', () => {
+      this.menuFabEl.blur();
+      this.setHubOpen(!this.hubOpen);
+    });
+
+    this.hubBackdropEl.addEventListener('click', () => {
+      this.setHubOpen(false);
+    });
+
+    this.hubCloseBtn.addEventListener('click', () => {
+      this.hubCloseBtn.blur();
+      this.setHubOpen(false);
+    });
+
+    this.switchRs1Btn.addEventListener('click', () => {
+      this.switchRs1Btn.blur();
+      if (this.activeGame !== 'rs1') {
+        this.callbacks.onSwitchGame('rs1');
+      }
+    });
+
+    this.switchRs2Btn.addEventListener('click', () => {
+      this.switchRs2Btn.blur();
+      if (this.activeGame !== 'rs2') {
+        this.callbacks.onSwitchGame('rs2');
+      }
+    });
+
+    this.widescreenBtn.addEventListener('click', () => {
+      this.widescreenBtn.blur();
+      this.callbacks.onWidescreenChange(true);
+    });
+
+    this.classicBtn.addEventListener('click', () => {
+      this.classicBtn.blur();
+      this.callbacks.onWidescreenChange(false);
+    });
+
+    this.muteBtn.addEventListener('click', () => {
+      this.muteBtn.blur();
+      this.callbacks.onMuteToggle();
+    });
+
+    this.volumeSlider.addEventListener('input', () => {
+      const raw = Number(this.volumeSlider.value);
+      this.callbacks.onVolumeChange(clampUnit(raw / 100));
+    });
+
+    this.volumeSlider.addEventListener('change', () => {
+      this.volumeSlider.blur();
+    });
+
+    this.qualitySelect.addEventListener('change', () => {
+      const selected = this.qualitySelect.value;
+      this.qualitySelect.blur();
+      if (isRuffleQuality(selected)) {
+        this.callbacks.onQualityChange(selected);
+      }
+    });
+
+    this.fullscreenBtn.addEventListener('click', () => {
+      this.fullscreenBtn.blur();
+      this.callbacks.onToggleFullscreen();
+    });
+
+    this.touchBtn.addEventListener('click', () => {
+      this.touchBtn.blur();
+      this.callbacks.onToggleTouch();
+    });
+
+    this.reloadBtn.addEventListener('click', () => {
+      this.reloadBtn.blur();
+      this.callbacks.onReloadGame();
+    });
+
+    this.stageViewportEl.addEventListener('click', (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (target && !this.stageOverlayEl.hidden && this.stageOverlayEl.contains(target)) {
+        return;
+      }
+      if (target && this.touchOverlayEl && this.touchOverlayEl.contains(target)) {
+        return;
+      }
+      this.callbacks.onStageClick();
+    });
+
+    document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+  }
+
+  private createCommandButton(
+    testId: string,
+    iconShapes: readonly SvgShapeSpec[],
+    label: string,
+    title: string,
+  ): HTMLButtonElement {
+    const button = createEl('button', 'cmd-btn');
+    button.type = 'button';
+    button.dataset.testid = testId;
+    button.title = title;
+    button.append(createSvgIcon(iconShapes), createEl('span', undefined, label));
+    return button;
+  }
+}

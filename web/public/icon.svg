@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Rogue Soul 2 Emblem">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#171c27" />
+      <stop offset="100%" stop-color="#0b0d12" />
+    </linearGradient>
+    <linearGradient id="crimsonShield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dc2626" />
+      <stop offset="55%" stop-color="#b91c1c" />
+      <stop offset="100%" stop-color="#7f1d1d" />
+    </linearGradient>
+    <linearGradient id="goldTrim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7dfaa" />
+      <stop offset="50%" stop-color="#e2b368" />
+      <stop offset="100%" stop-color="#a88246" />
+    </linearGradient>
+    <linearGradient id="bladeLight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fff8e7" />
+      <stop offset="100%" stop-color="#f2cf8e" />
+    </linearGradient>
+    <linearGradient id="bladeShadow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#d5a354" />
+      <stop offset="100%" stop-color="#9e7434" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed obsidian backdrop for maskable safe zones -->
+  <rect width="512" height="512" rx="96" fill="url(#bgGrad)" />
+
+  <!-- Subtle radial aura -->
+  <circle cx="256" cy="236" r="184" fill="#dc2626" fill-opacity="0.14" />
+
+  <!-- Medieval heraldic shield crest -->
+  <path
+    d="M256 66 L410 112 V252 C410 344 345 412 256 448 C167 412 102 344 102 252 V112 Z"
+    fill="url(#crimsonShield)"
+    stroke="url(#goldTrim)"
+    stroke-width="14"
+    stroke-linejoin="round"
+  />
+
+  <!-- Inner gold filigree frame -->
+  <path
+    d="M256 88 L388 128 V248 C388 328 332 387 256 420 C180 387 124 328 124 248 V128 Z"
+    fill="none"
+    stroke="#f2cf8e"
+    stroke-opacity="0.35"
+    stroke-width="4"
+    stroke-linejoin="round"
+  />
+
+  <!-- Medieval rogue dagger -->
+  <g>
+    <!-- Blade left bevel -->
+    <polygon points="256,104 224,254 256,282" fill="url(#bladeLight)" />
+    <!-- Blade right bevel -->
+    <polygon points="256,104 288,254 256,282" fill="url(#bladeShadow)" />
+    <!-- Blade fuller groove -->
+    <line x1="256" y1="138" x2="256" y2="254" stroke="#7f1d1d" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round" />
+
+    <!-- Curved crossguard -->
+    <path
+      d="M196 266 Q256 286 316 266 L306 288 Q256 302 206 288 Z"
+      fill="url(#goldTrim)"
+      stroke="#0b0d12"
+      stroke-width="5"
+      stroke-linejoin="round"
+    />
+
+    <!-- Grip -->
+    <rect x="242" y="286" width="28" height="46" rx="8" fill="#1b2130" stroke="#e2b368" stroke-width="4" />
+    <line x1="244" y1="301" x2="268" y2="309" stroke="#e2b368" stroke-width="3" />
+    <line x1="244" y1="316" x2="268" y2="324" stroke="#e2b368" stroke-width="3" />
+
+    <!-- Pommel jewel -->
+    <circle cx="256" cy="342" r="14" fill="url(#goldTrim)" stroke="#0b0d12" stroke-width="4" />
+    <circle cx="256" cy="342" r="5" fill="#dc2626" />
+  </g>
+
+  <!-- RS2 crest banner -->
+  <rect x="166" y="366" width="180" height="52" rx="12" fill="#0b0d12" fill-opacity="0.9" stroke="url(#goldTrim)" stroke-width="4" />
+  <text
+    x="256"
+    y="404"
+    text-anchor="middle"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="38"
+    font-weight="700"
+    letter-spacing="5"
+    fill="#f2cf8e"
+  >RS2</text>
+</svg>

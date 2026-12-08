@@ -1,0 +1,946 @@
+{
+  "meta": {
+    "title": "Rogue Soul 2",
+    "developer": "SoulGame Studio",
+    "stage": {
+      "width": 800,
+      "height": 600,
+      "fps": 30
+    },
+    "swfVersion": 15,
+    "completionPointsMax": 174,
+    "starsMax": 108,
+    "totalShopCost": 223396
+  },
+  "controls": {
+    "arrows": {
+      "forwards": 39,
+      "backwards": 37,
+      "jump": 38,
+      "dropDown": 40,
+      "slide": 90,
+      "projectile": 88
+    },
+    "wasd": {
+      "forwards": 68,
+      "backwards": 65,
+      "jump": 87,
+      "dropDown": 83,
+      "slide": 75,
+      "projectile": 74
+    },
+    "system": {
+      "pause": [80, 27],
+      "confirm": [13, 32],
+      "debugShow": 107,
+      "debugHide": 109
+    },
+    "validRebindKeyCodes": {
+      "ranges": [
+        { "label": "Arrow Keys", "min": 37, "max": 40 },
+        { "label": "Digits (0-9)", "min": 48, "max": 57 },
+        { "label": "Letters (A-Z)", "min": 65, "max": 90 }
+      ],
+      "singles": [
+        { "label": "Backspace", "code": 8 },
+        { "label": "Shift", "code": 16 },
+        { "label": "Ctrl", "code": 17 },
+        { "label": "Space", "code": 32 }
+      ]
+    }
+  },
+  "physics": {
+    "groundY": 560,
+    "gravity": 2.8,
+    "gravityProj": 1.4,
+    "maxSpeedY": 40,
+    "maxSpeedX": 30,
+    "xDeath": -170,
+    "yDeath": 730,
+    "baseSpeedX": 2.15,
+    "projSpeedBase": 18,
+    "glideCostBase": 3.15,
+    "jumpImpulse": -24,
+    "doubleJumpImpulse": -21.6,
+    "coyoteFrames": 5,
+    "staminaMax": 130,
+    "staminaRegenPerFrame": 0.65,
+    "glideTerminalFall": 2.5,
+    "invulnFrames": 45,
+    "comboBaseFrames": 120,
+    "comboBonusPerKill": 0.3
+  },
+  "powerups": {
+    "amuletBonusSec": 5,
+    "items": [
+      {
+        "id": "infiniteProj",
+        "title": "INFINITE AMMO",
+        "durationSec": 12,
+        "description": "Throw unlimited projectiles without consuming ammunition."
+      },
+      {
+        "id": "invincible",
+        "title": "INVINCIBLE",
+        "durationSec": 10,
+        "description": "Grants full immunity to enemy attacks while glowing bright white."
+      },
+      {
+        "id": "magnet",
+        "title": "MAGNET",
+        "durationSec": 20,
+        "description": "Automatically pulls nearby Soulons and treasures toward the Rogue."
+      },
+      {
+        "id": "doubleCoin",
+        "title": "DOUBLE SOULONS",
+        "durationSec": 20,
+        "description": "Doubles all Soulons gained from loot pickups and enemy kills."
+      }
+    ]
+  },
+  "zones": [
+    {
+      "id": 0,
+      "name": "Tutorial",
+      "biome": "ruins",
+      "lengthMeters": 140,
+      "startSpeed": 5,
+      "maxSpeed": 5,
+      "skillUnlock": null,
+      "boss": null,
+      "badgeReward": 0,
+      "missions": []
+    },
+    {
+      "id": 1,
+      "name": "Zone 1",
+      "biome": "ruins",
+      "lengthMeters": 240,
+      "startSpeed": 5.2,
+      "maxSpeed": 9.5,
+      "skillUnlock": null,
+      "boss": null,
+      "badgeReward": 200,
+      "missions": [
+        { "index": 0, "instruction": "Beat 8 enemies", "event": "awardEnemyKilled", "target": 8 },
+        { "index": 1, "instruction": "Bounce 8 times on mushrooms", "event": "awardBounce", "target": 8 },
+        { "index": 2, "instruction": "Beat 3 enemies while sliding", "event": "awardEnemyKilledTackle", "target": 3 }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Zone 2",
+      "biome": "town",
+      "lengthMeters": 280,
+      "startSpeed": 5.4,
+      "maxSpeed": 10,
+      "skillUnlock": "stomp",
+      "boss": null,
+      "badgeReward": 300,
+      "missions": [
+        { "index": 0, "instruction": "Perform 4 stomps", "event": "awardStomped", "target": 4 },
+        { "index": 1, "instruction": "Beat 12 enemies", "event": "awardEnemyKilled", "target": 12 },
+        { "index": 2, "instruction": "Shoot 4 enemies with projectiles", "event": "awardEnemyKilledProj", "target": 4 }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Zone 3",
+      "biome": "village",
+      "lengthMeters": 325,
+      "startSpeed": 5.6,
+      "maxSpeed": 10.5,
+      "skillUnlock": "doubleJump",
+      "boss": null,
+      "badgeReward": 400,
+      "missions": [
+        { "index": 0, "instruction": "Offer a flower to a Soulette", "event": "awardFlowerGave", "target": 1 },
+        { "index": 1, "instruction": "Reach a x5 Combo", "event": "awardComboX5", "target": 1 },
+        { "index": 2, "instruction": "Pick up a gold cup", "event": "awardCupGot", "target": 1 }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Zone 4",
+      "biome": "ruins",
+      "lengthMeters": 350,
+      "startSpeed": 5.8,
+      "maxSpeed": 11,
+      "skillUnlock": "glide",
+      "boss": "The Black Captain",
+      "badgeReward": 500,
+      "missions": [
+        { "index": 0, "instruction": "Beat 5 enemies from behind", "event": "awardEnemyBack", "target": 5 },
+        { "index": 1, "instruction": "Beat 4 Mages", "event": "awardMageKilled", "target": 4 },
+        { "index": 2, "instruction": "Glide for a total of 6 seconds", "event": "awardParachuteTime6", "target": 1 }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Zone 5",
+      "biome": "town",
+      "lengthMeters": 375,
+      "startSpeed": 6,
+      "maxSpeed": 11.5,
+      "skillUnlock": null,
+      "boss": null,
+      "badgeReward": 600,
+      "missions": [
+        { "index": 0, "instruction": "Pick up 3 gold helmet", "event": "awardHelmetGot", "target": 3 },
+        { "index": 1, "instruction": "Loot the chest at the windmill", "event": "awardWindmillChest", "target": 1 },
+        { "index": 2, "instruction": "Don't hurt anyone", "event": "awardPercentKilled0", "target": 1 }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Zone 6",
+      "biome": "village",
+      "lengthMeters": 400,
+      "startSpeed": 6.2,
+      "maxSpeed": 12,
+      "skillUnlock": "runWall",
+      "boss": null,
+      "badgeReward": 700,
+      "missions": [
+        { "index": 0, "instruction": "Beat 25 enemies", "event": "awardEnemyKilled", "target": 25 },
+        { "index": 1, "instruction": "Beat 1 enemy from very far", "event": "awardEnemyKilledFar", "target": 1 },
+        { "index": 2, "instruction": "Stay above the ground for 20s", "event": "awardTimeOnRoof20", "target": 1 }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Zone 7",
+      "biome": "ruins",
+      "lengthMeters": 425,
+      "startSpeed": 6.4,
+      "maxSpeed": 12.5,
+      "skillUnlock": null,
+      "boss": "The Engineer",
+      "badgeReward": 800,
+      "missions": [
+        { "index": 0, "instruction": "Shoot 3 enemies while in air", "event": "awardEnemyKilledProjAir", "target": 3 },
+        { "index": 1, "instruction": "Pick up 5 sapphire", "event": "awardSapphireGot", "target": 5 },
+        { "index": 2, "instruction": "Reach a x12 Combo", "event": "awardComboX12", "target": 1 }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Zone 8",
+      "biome": "town",
+      "lengthMeters": 450,
+      "startSpeed": 6.6,
+      "maxSpeed": 13,
+      "skillUnlock": null,
+      "boss": null,
+      "badgeReward": 900,
+      "missions": [
+        { "index": 0, "instruction": "Beat 2 Elite Spearmen", "event": "awardGuardEliteKilled", "target": 2 },
+        { "index": 1, "instruction": "Jump beyond the top of the screen", "event": "awardBeyondTopScreen", "target": 1 },
+        { "index": 2, "instruction": "Use only projectiles to beat enemies", "event": "awardNoCloseKill", "target": 1 }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Zone 9",
+      "biome": "village",
+      "lengthMeters": 475,
+      "startSpeed": 6.8,
+      "maxSpeed": 13.5,
+      "skillUnlock": null,
+      "boss": null,
+      "badgeReward": 1000,
+      "missions": [
+        { "index": 0, "instruction": "Pick up 3 rubies", "event": "awardRubyGot", "target": 3 },
+        { "index": 1, "instruction": "Don't throw a single projectile", "event": "awardNoProjKill", "target": 1 },
+        { "index": 2, "instruction": "Reach a x25 Combo", "event": "awardComboX25", "target": 1 }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Zone 10",
+      "biome": "ruins",
+      "lengthMeters": 550,
+      "startSpeed": 7,
+      "maxSpeed": 14,
+      "skillUnlock": null,
+      "boss": "Dark Zoul",
+      "badgeReward": 1100,
+      "missions": [
+        { "index": 0, "instruction": "Pick up the Sacred Cross", "event": "awardCrossGot", "target": 1 },
+        { "index": 1, "instruction": "Beat 5 Cultists", "event": "awardCultistKilled", "target": 5 },
+        { "index": 2, "instruction": "Stay above the ground for 35s", "event": "awardTimeOnRoof35", "target": 1 }
+      ]
+    }
+  ],
+  "enemies": [
+    {
+      "id": "bandit",
+      "name": "Bandit",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 5,
+      "firstZone": 0,
+      "description": "A very common \"Your money or your life!\" kind of guy.",
+      "defenses": "None; ruins/village variant of Soldier.",
+      "counterplay": "Strike with any melee attack, slide, or projectile."
+    },
+    {
+      "id": "soldier",
+      "name": "Soldier",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 5,
+      "firstZone": 2,
+      "description": "The typical weak and sweet combo fodder.",
+      "defenses": "None; town/village sword infantry.",
+      "counterplay": "Approach directly for melee combo chains or throw a projectile."
+    },
+    {
+      "id": "marauder",
+      "name": "Marauder",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 5,
+      "firstZone": 1,
+      "description": "Marauders are basically Spearmen who went bad.",
+      "defenses": "Long forward spear thrust; ruins/village variant of Spearman.",
+      "counterplay": "Jump over and stomp or fall onto him (speedY > 3 cancels the thrust hitbox), or shoot from range."
+    },
+    {
+      "id": "guard",
+      "name": "Spearman",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 5,
+      "firstZone": 2,
+      "description": "The poor guy obviously forgot his towel.",
+      "defenses": "Extended horizontal spear reach.",
+      "counterplay": "Drop down from above (speedY > 3 disables the attack hitbox) or defeat with a projectile."
+    },
+    {
+      "id": "archer",
+      "name": "Archer",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 7,
+      "firstZone": 2,
+      "description": "Archers are quite poor at aiming and have only two arrows in their quiver. Well, they don't even have a quiver.",
+      "defenses": "Fires arcing gravity-affected arrows as soon as he enters screen view.",
+      "counterplay": "Duck under or step past the arrow arc and close in for an easy melee or ranged kill."
+    },
+    {
+      "id": "captain",
+      "name": "Captain",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 10,
+      "firstZone": 3,
+      "description": "This gold-plated warrior has a quick and deadly slash. Don't get caught by surprise: stay away from screen edge.",
+      "defenses": "High-speed 200px horizontal lunge slash triggered early at long range.",
+      "counterplay": "Jump over his dash slash and strike from behind, or eliminate him early with a projectile."
+    },
+    {
+      "id": "mage",
+      "name": "Mage",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 10,
+      "firstZone": 4,
+      "description": "From the woods they came\nFireballs they cast\nBeware of their blasts\nThey shall end your game.",
+      "defenses": "Dodges slide attacks automatically; casts repeated horizontal fireballs.",
+      "counterplay": "Never slide into a Mage; jump over the fireball and hit with standing/aerial melee or a projectile."
+    },
+    {
+      "id": "brute",
+      "name": "Brute",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 10,
+      "firstZone": 5,
+      "description": "His wide and sudden attack puts him in the dangerous category. We would suggest sliding forwards.",
+      "defenses": "Two-stage trigger with a wide overhead axe cleave.",
+      "counterplay": "Slide directly underneath his raised axe before the swing lands, or snipe with a projectile."
+    },
+    {
+      "id": "soldierelite",
+      "name": "Elite Soldier",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 20,
+      "firstZone": 6,
+      "description": "Just back from the soldiers' academy, he has finally learnt how to use his shield.",
+      "defenses": "Blocks all projectiles while waiting in guard stance; performs a double slash in close range.",
+      "counterplay": "Bait his attack animation so his shield drops, or strike cleanly with melee or a timed slide."
+    },
+    {
+      "id": "berserker",
+      "name": "Berserker",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 30,
+      "firstZone": 7,
+      "description": "Take a Brute, remove the brain, make it run, you've got a Berserker.",
+      "defenses": "Completely immune to projectiles; charges at high speed across the entire screen.",
+      "counterplay": "Jump over his charge and land a melee hit from behind or above."
+    },
+    {
+      "id": "assassin",
+      "name": "Assassin",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 15,
+      "firstZone": 7,
+      "description": "This one is a nasty fellow... But if you avoid his projectile, he might hit one of his own colleagues!",
+      "defenses": "Ambushes via leap or low slide depending on Rogue altitude, then throws a fast dagger.",
+      "counterplay": "Evade the ambush and let his dagger pierce enemies behind you, or counter-hit during appearance."
+    },
+    {
+      "id": "guardelite",
+      "name": "Elite Spearman",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 25,
+      "firstZone": 8,
+      "description": "Tired to count for nothing, he turned himself into a war machine. Now he's back and he's angry.",
+      "defenses": "Multi-react double-bladed polearm with both horizontal double sweep and downward thrust.",
+      "counterplay": "Descend with speedY > 3 to cancel his polearm hitbox, or defeat him at range with projectiles."
+    },
+    {
+      "id": "cultist",
+      "name": "Cultist",
+      "isBoss": false,
+      "hp": 1,
+      "soulons": 30,
+      "firstZone": 10,
+      "description": "Beware, Cultists handle powerful magic. But if you read this, it means you've already beaten one, so you actually know.",
+      "defenses": "Inherits Mage slide dodge; fires large expanding DarkBlast magic waves.",
+      "counterplay": "Avoid sliding; leap past the DarkBlast and finish with aerial melee or a projectile."
+    },
+    {
+      "id": "knight",
+      "name": "The Black Captain",
+      "isBoss": true,
+      "hp": 4,
+      "soulons": 0,
+      "firstZone": 4,
+      "description": "This black suited captain looks quite impressive but don't worry the guy doesn't even know two techniques.",
+      "defenses": "Immune to projectiles; invulnerable during back-jumps and screen-wide dash slash.",
+      "counterplay": "Jump over the ground shockwave and strike him during his multi-slash windup; jump his return dash."
+    },
+    {
+      "id": "engineer",
+      "name": "The Engineer",
+      "isBoss": true,
+      "hp": 4,
+      "soulons": 0,
+      "firstZone": 7,
+      "description": "Big glasses, crazy look, vicious tactics... The Engineer is just one more stereotypical goblin.",
+      "defenses": "Immune to projectiles; invulnerable during ground charge and dynamite shower (5 HP in Arena 5).",
+      "counterplay": "Dodge lobbed dynamite, leap over his alerted ground charge, then climb spawned platforms to strike him."
+    },
+    {
+      "id": "wizard",
+      "name": "Dark Zoul",
+      "isBoss": true,
+      "hp": 11,
+      "soulons": 0,
+      "firstZone": 10,
+      "description": "Master of the occult forces, he used his power to rule this land and enslave citizens. But that was before you kicked his butt.",
+      "defenses": "Phase 1 (4 HP, transitions at 1 HP) + Phase 2 (8 HP, 11 total hits); repels close contact with magic shield except while exhausted.",
+      "counterplay": "Survive teleport fireballs and ground bolts, glide over his beam to hit him while weak; in Phase 2 intercept glowing PearlStaff orbs to reflect damage back."
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "Agility",
+      "title": "AGILITY",
+      "maxLevel": 3,
+      "baseCost": 300,
+      "levelCosts": [300, 600, 1200],
+      "totalCost": 2100,
+      "description": "Increases your speed.",
+      "effectFormula": "+0.34 horizontal speed per level (base 2.15)"
+    },
+    {
+      "id": "Ammunition",
+      "title": "AMMUNITION",
+      "maxLevel": 5,
+      "baseCost": 550,
+      "levelCosts": [550, 1100, 2200, 3300, 4400],
+      "totalCost": 11550,
+      "description": "Increases your maximum and your starting number of projectiles.",
+      "effectFormula": "start = level, max = 5 + 3 * level"
+    },
+    {
+      "id": "Armor",
+      "title": "ARMOR",
+      "maxLevel": 1,
+      "baseCost": 2000,
+      "levelCosts": [2000],
+      "totalCost": 2000,
+      "description": "Increases armor resistance.",
+      "effectFormula": "armor hits = 1 + level (up to 2 armor points)"
+    },
+    {
+      "id": "Dexterity",
+      "title": "DEXTERITY",
+      "maxLevel": 4,
+      "baseCost": 450,
+      "levelCosts": [450, 900, 1800, 2700],
+      "totalCost": 5850,
+      "description": "Makes you throw projectiles faster.",
+      "effectFormula": "throw start frame = 2 + level; projectile speed = 18 + 2 * level"
+    },
+    {
+      "id": "Dodge",
+      "title": "DODGE",
+      "maxLevel": 5,
+      "baseCost": 750,
+      "levelCosts": [750, 1500, 3000, 4500, 6000],
+      "totalCost": 15750,
+      "description": "Grants you a chance to dodge attacks.",
+      "effectFormula": "2% dodge chance per level (max 10%)"
+    },
+    {
+      "id": "Luck",
+      "title": "LUCK",
+      "maxLevel": 5,
+      "baseCost": 650,
+      "levelCosts": [650, 1300, 2600, 3900, 5200],
+      "totalCost": 13650,
+      "description": "Increases chances to find items. (armors, flowers and projectiles).",
+      "effectFormula": "+4% item drop rate per level (max +20%)"
+    },
+    {
+      "id": "Parachute",
+      "title": "GLIDING",
+      "maxLevel": 5,
+      "baseCost": 600,
+      "levelCosts": [600, 1200, 2400, 3600, 4800],
+      "totalCost": 12600,
+      "description": "Increases glide duration.",
+      "effectFormula": "glide stamina cost = 3.15 - 0.37 * level per frame (~1.5s + 1s per level)"
+    },
+    {
+      "id": "Piercing",
+      "title": "PIERCING",
+      "maxLevel": 5,
+      "baseCost": 450,
+      "levelCosts": [450, 900, 1800, 2700, 3600],
+      "totalCost": 9450,
+      "description": "Increases chances that your projectile passes through an enemy.",
+      "effectFormula": "4% pierce chance per level (max 20%)"
+    },
+    {
+      "id": "Soulons",
+      "title": "PROSPECT",
+      "maxLevel": 5,
+      "baseCost": 380,
+      "levelCosts": [380, 760, 1520, 2280, 3040],
+      "totalCost": 7980,
+      "description": "Increases total Soulons earned at the end of the game.",
+      "effectFormula": "multiplier = 100% + 10% * level (max 150%)"
+    }
+  ],
+  "shopItems": [
+    {
+      "id": "MoveDrop",
+      "title": "DROP KICK",
+      "category": "move",
+      "cost": 1000,
+      "detail": "Unlocks attack animation a6",
+      "description": "A dirty but effective street fighting move."
+    },
+    {
+      "id": "MoveFlip",
+      "title": "BACK FLIP",
+      "category": "move",
+      "cost": 1000,
+      "detail": "Unlocks attack animation a8",
+      "description": "A stylish way to beat your enemies while boasting about your acrobatic skills."
+    },
+    {
+      "id": "MoveHeadbutt",
+      "title": "HEADBUTT",
+      "category": "move",
+      "cost": 1000,
+      "detail": "Unlocks attack animation a7",
+      "description": "Someone insulted your mother? Strike back!"
+    },
+    {
+      "id": "MoveStab",
+      "title": "STAB",
+      "category": "move",
+      "cost": 1000,
+      "detail": "Unlocks attack animation a5",
+      "description": "Basically, just strike in front of you, it should work."
+    },
+    {
+      "id": "MoveUpSlash",
+      "title": "UP SLASH",
+      "category": "move",
+      "cost": 1000,
+      "detail": "Unlocks attack animation a9",
+      "description": "A large slash which will reveal the whole magnificence of your weapon."
+    },
+    {
+      "id": "Amulet",
+      "title": "SKULLPTED AMULET",
+      "category": "luxe",
+      "cost": 4300,
+      "detail": "+ 5 sec Powers-ups duration",
+      "description": "An ancient amulet so ugly that it will increase the Power-ups duration by 5 seconds, making you ludicrously powerful."
+    },
+    {
+      "id": "Gauntlet",
+      "title": "CURSED GAUNTLET",
+      "category": "luxe",
+      "cost": 6666,
+      "detail": "+ 1 sec Combos duration",
+      "description": "Equipped with this cursed gauntlet, your Combo duration will be awesomely increased by 1 second. Worst curse ever."
+    },
+    {
+      "id": "Arena",
+      "title": "ARENA",
+      "category": "luxe",
+      "cost": 100000,
+      "detail": "Unlocks Boss Arena mode on the map",
+      "description": "Step into the ring and confront bosses during insane fights! Plus, you'll support the country economy by financing local projects."
+    },
+    {
+      "id": "Springs",
+      "title": "SPRINGS BOOTS",
+      "category": "luxe",
+      "cost": 3500,
+      "detail": "Prevents 1 death by falling into pits",
+      "description": "A pleasant way to avoid death by falling into pits, but once per level only... It needs to be wound after each use!"
+    },
+    {
+      "id": "Statue",
+      "title": "STATUES",
+      "category": "luxe",
+      "cost": 18000,
+      "detail": "12% chance per zone to spawn a Rogue statue sequence",
+      "description": "What could possibly be better for the morale than passing by a gorgeous statue of yourself?"
+    },
+    {
+      "id": "Talisman",
+      "title": "BROKEN SOULON",
+      "category": "luxe",
+      "cost": 5000,
+      "detail": "Lets you attack while recovering",
+      "description": "This old talisman belonged to your ancestor blah, blah, long story short: it will allow you to hit enemies even when you're recovering."
+    }
+  ],
+  "skins": {
+    "tierGates": [0, 0, 25, 60],
+    "items": [
+      { "id": "CostDefault", "label": "default", "name": "Old Suit", "category": "costume", "starCost": 0, "order": 1, "note": "Starter costume" },
+      { "id": "CostHobo", "label": "hobo", "name": "Like a Hobo", "category": "costume", "starCost": 3, "order": 2, "note": "" },
+      { "id": "CostAssassin", "label": "assassin", "name": "Assassin", "category": "costume", "starCost": 3, "order": 3, "note": "" },
+      { "id": "CostSoldier", "label": "soldier", "name": "Soldier", "category": "costume", "starCost": 3, "order": 4, "note": "" },
+      { "id": "CostHood", "label": "hood", "name": "Borin Hood", "category": "costume", "starCost": 3, "order": 5, "note": "" },
+      { "id": "CostBig", "label": "big", "name": "Barbare", "category": "costume", "starCost": 3, "order": 6, "note": "" },
+      { "id": "CostDeath", "label": "death", "name": "Avenger", "category": "costume", "starCost": 3, "order": 7, "note": "" },
+      { "id": "CostGentleman", "label": "gentleman", "name": "Gentleman", "category": "costume", "starCost": 3, "order": 8, "note": "" },
+      { "id": "CostBlack", "label": "black", "name": "Wizard", "category": "costume", "starCost": 3, "order": 9, "note": "" },
+      { "id": "CostGold", "label": "gold", "name": "Goldy", "category": "costume", "starCost": 3, "order": 10, "note": "" },
+
+      { "id": "WeapDefault", "label": "default", "name": "Rusty Dagger", "category": "weapon", "starCost": 0, "order": 1, "note": "Starter weapon" },
+      { "id": "WeapSword2", "label": "sword2", "name": "Orc's Blade", "category": "weapon", "starCost": 2, "order": 2, "note": "" },
+      { "id": "WeapSpear", "label": "spear", "name": "Trainning Spear", "category": "weapon", "starCost": 2, "order": 3, "note": "" },
+      { "id": "WeapCimitar1", "label": "cimitar1", "name": "Captain Cimitar", "category": "weapon", "starCost": 2, "order": 4, "note": "" },
+      { "id": "WeapCane", "label": "cane", "name": "Cane", "category": "weapon", "starCost": 3, "order": 5, "note": "Uses blunt melee hit SFX" },
+      { "id": "WeapDagger1", "label": "dagger1", "name": "Sharp Dagger", "category": "weapon", "starCost": 3, "order": 6, "note": "" },
+      { "id": "WeapAxe", "label": "axe", "name": "Iron Axe", "category": "weapon", "starCost": 3, "order": 7, "note": "" },
+      { "id": "WeapCimitar2", "label": "cimitar2", "name": "Double Spear", "category": "weapon", "starCost": 3, "order": 8, "note": "" },
+      { "id": "WeapUmbrella", "label": "umbrella", "name": "Umbrella", "category": "weapon", "starCost": 3, "order": 9, "note": "" },
+      { "id": "WeapBone", "label": "bone", "name": "Bone", "category": "weapon", "starCost": 3, "order": 10, "note": "Uses blunt melee hit SFX" },
+      { "id": "WeapClaymore", "label": "claymore", "name": "Claymore", "category": "weapon", "starCost": 3, "order": 11, "note": "" },
+      { "id": "WeapShovel", "label": "shovel", "name": "Shovel", "category": "weapon", "starCost": 3, "order": 12, "note": "Uses unique shovel clang SFX" },
+      { "id": "WeapHammer", "label": "hammer", "name": "Heavy Hammer", "category": "weapon", "starCost": 3, "order": 13, "note": "" },
+      { "id": "WeapScepter", "label": "scepter", "name": "Golden Scepter", "category": "weapon", "starCost": 3, "order": 14, "note": "Uses blunt melee hit SFX" },
+      { "id": "WeapStaff", "label": "staff", "name": "Staff", "category": "weapon", "starCost": 3, "order": 15, "note": "Uses magic melee hit SFX" },
+      { "id": "WeapClaymore2", "label": "claymore2", "name": "Cloudy Sword", "category": "weapon", "starCost": 3, "order": 16, "note": "" },
+
+      { "id": "ProjDefault", "label": "default", "name": "Dagger", "category": "projectile", "starCost": 0, "order": 1, "note": "Starter projectile" },
+      { "id": "ProjApple", "label": "apple", "name": "Apple", "category": "projectile", "starCost": 3, "order": 2, "note": "Uses soft impact SFX" },
+      { "id": "ProjShuriken", "label": "shuriken", "name": "Shuriken", "category": "projectile", "starCost": 3, "order": 3, "note": "" },
+      { "id": "ProjAxe", "label": "axe", "name": "Throwing Axe", "category": "projectile", "starCost": 3, "order": 4, "note": "Plays spinning flight loop SFX" },
+      { "id": "ProjJavelin", "label": "javelin", "name": "Javelin", "category": "projectile", "starCost": 3, "order": 5, "note": "Uses unique overhand throw animation" },
+      { "id": "ProjBomb", "label": "bomb", "name": "Bomb", "category": "projectile", "starCost": 3, "order": 6, "note": "Triggers explosion particles and blast SFX on impact" },
+      { "id": "ProjDuck", "label": "duck", "name": "Plastic Duck", "category": "projectile", "starCost": 3, "order": 7, "note": "Plays squeaky duck hit SFX" },
+      { "id": "ProjBow", "label": "bow", "name": "Short Bow", "category": "projectile", "starCost": 3, "order": 8, "note": "Uses bow draw animation and bowstring SFX" },
+
+      { "id": "ParaDefault", "label": "default", "name": "Sand Parachute", "category": "parachute", "starCost": 0, "order": 1, "note": "Starter parachute" },
+      { "id": "ParaHarlequin", "label": "harlequin", "name": "Harlequin Glider", "category": "parachute", "starCost": 3, "order": 2, "note": "" },
+      { "id": "ParaSoulgame", "label": "soulgame", "name": "SoulGame Balloon", "category": "parachute", "starCost": 3, "order": 3, "note": "" },
+      { "id": "ParaUmbrella", "label": "umbrella", "name": "Umbrella", "category": "parachute", "starCost": 3, "order": 4, "note": "" },
+      { "id": "ParaLeaf", "label": "leaf", "name": "Giant Leaf", "category": "parachute", "starCost": 3, "order": 5, "note": "" },
+      { "id": "ParaGolden", "label": "golden", "name": "Golden Parachute", "category": "parachute", "starCost": 3, "order": 6, "note": "" },
+      { "id": "ParaJet", "label": "jet", "name": "Jetpack", "category": "parachute", "starCost": 3, "order": 7, "note": "Uses custom jetpack glide animations and thruster loop SFX" }
+    ]
+  },
+  "challenges": [
+    {
+      "id": 1,
+      "title": "Collector I",
+      "type": "collector",
+      "infinite": false,
+      "biome": "village",
+      "prereq": "Zone 5 complete",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [400, 600, 800],
+      "description": "Collect all Soulons coins on your way."
+    },
+    {
+      "id": 2,
+      "title": "Collector II",
+      "type": "collector",
+      "infinite": false,
+      "biome": "village",
+      "prereq": "3 stars in Collector I",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [600, 800, 1200],
+      "description": "Collect all Soulons coins on your way."
+    },
+    {
+      "id": 3,
+      "title": "Collector III",
+      "type": "collector",
+      "infinite": false,
+      "biome": "village",
+      "prereq": "3 stars in Collector II",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [800, 1200, 2000],
+      "description": "Collect all Soulons coins on your way."
+    },
+    {
+      "id": 4,
+      "title": "Hunter I",
+      "type": "hunter",
+      "infinite": false,
+      "biome": "ruins",
+      "prereq": "Zone 5 complete",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [400, 600, 800],
+      "description": "Beat an entire enemy's camp. None shall stand."
+    },
+    {
+      "id": 5,
+      "title": "Hunter II",
+      "type": "hunter",
+      "infinite": false,
+      "biome": "ruins",
+      "prereq": "3 stars in Hunter I",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [600, 800, 1200],
+      "description": "Beat an entire enemy's camp. None shall stand."
+    },
+    {
+      "id": 6,
+      "title": "Hunter III",
+      "type": "hunter",
+      "infinite": false,
+      "biome": "ruins",
+      "prereq": "3 stars in Hunter II",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [800, 1200, 2000],
+      "description": "Beat an entire enemy's camp. None shall stand."
+    },
+    {
+      "id": 7,
+      "title": "Acrobat I",
+      "type": "acrobat",
+      "infinite": false,
+      "biome": "ruins",
+      "prereq": "Zone 5 complete",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [400, 600, 800],
+      "description": "Perform crazy tricks and collect feathers."
+    },
+    {
+      "id": 8,
+      "title": "Acrobat II",
+      "type": "acrobat",
+      "infinite": false,
+      "biome": "ruins",
+      "prereq": "3 stars in Acrobat I",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [600, 800, 1200],
+      "description": "Perform crazy tricks and collect feathers."
+    },
+    {
+      "id": 9,
+      "title": "Acrobat III",
+      "type": "acrobat",
+      "infinite": false,
+      "biome": "ruins",
+      "prereq": "3 stars in Acrobat II",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [800, 1200, 2000],
+      "description": "Perform crazy tricks and collect feathers."
+    },
+    {
+      "id": 10,
+      "title": "Marksman I",
+      "type": "marksman",
+      "infinite": false,
+      "biome": "town",
+      "prereq": "Zone 5 complete",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [400, 600, 800],
+      "description": "Hit as many targets as you can using projectiles."
+    },
+    {
+      "id": 11,
+      "title": "Marksman II",
+      "type": "marksman",
+      "infinite": false,
+      "biome": "town",
+      "prereq": "3 stars in Marksman I",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [600, 800, 1200],
+      "description": "Hit as many targets as you can using projectiles."
+    },
+    {
+      "id": 12,
+      "title": "Marksman III",
+      "type": "marksman",
+      "infinite": false,
+      "biome": "town",
+      "prereq": "3 stars in Marksman II",
+      "scoreThresholds": [500, 750, 1000],
+      "starRewards": [800, 1200, 2000],
+      "description": "Hit as many targets as you can using projectiles."
+    },
+    {
+      "id": 13,
+      "title": "Endless Collector",
+      "type": "collector",
+      "infinite": true,
+      "biome": "village",
+      "prereq": "3 stars in Collector III",
+      "scoreThresholds": [5000, 7500, 10000],
+      "starRewards": [1200, 2500, 4000],
+      "description": "Get greedy: collect coins until your pockets burst!"
+    },
+    {
+      "id": 14,
+      "title": "Endless Hunter",
+      "type": "hunter",
+      "infinite": true,
+      "biome": "ruins",
+      "prereq": "3 stars in Hunter III",
+      "scoreThresholds": [5000, 7500, 10000],
+      "starRewards": [1200, 2500, 4000],
+      "description": "Even with astonishing skill, at last you will die."
+    },
+    {
+      "id": 15,
+      "title": "Endless Acrobat",
+      "type": "acrobat",
+      "infinite": true,
+      "biome": "ruins",
+      "prereq": "3 stars in Acrobat III",
+      "scoreThresholds": [5000, 7500, 10000],
+      "starRewards": [1200, 2500, 4000],
+      "description": "Never heard about Tarsoul? Well, that's a shame."
+    },
+    {
+      "id": 16,
+      "title": "Endless Marksman",
+      "type": "marksman",
+      "infinite": true,
+      "biome": "town",
+      "prereq": "3 stars in Marksman III",
+      "scoreThresholds": [5000, 7500, 10000],
+      "starRewards": [1200, 2500, 4000],
+      "description": "Take a deep breath and show us your accuracy."
+    }
+  ],
+  "arenas": [
+    {
+      "id": 1,
+      "title": "Boss Rush",
+      "bosses": ["The Black Captain", "The Engineer", "Dark Zoul"],
+      "spawnMode": "sequential",
+      "description": "Beat all bosses in a row without dying."
+    },
+    {
+      "id": 2,
+      "title": "Sword & Bombs",
+      "bosses": ["The Black Captain", "The Engineer"],
+      "spawnMode": "simultaneous",
+      "description": "Fight The Black Captain and The Engineer together."
+    },
+    {
+      "id": 3,
+      "title": "Darksom Duo",
+      "bosses": ["The Black Captain", "Dark Zoul"],
+      "spawnMode": "simultaneous",
+      "description": "Fight Dark Zoul and The Black Captain together."
+    },
+    {
+      "id": 4,
+      "title": "Under Fire",
+      "bosses": ["The Engineer", "Dark Zoul"],
+      "spawnMode": "simultaneous",
+      "description": "Fight The Engineer and Dark Zoul together."
+    },
+    {
+      "id": 5,
+      "title": "Ultimate Fight",
+      "bosses": ["The Black Captain", "The Engineer", "Dark Zoul"],
+      "spawnMode": "simultaneous",
+      "description": "Beat all bosses together in an epic Royal Rumble!"
+    }
+  ],
+  "survival": {
+    "hardcoreZone": 6,
+    "firstDiveMeters": 280,
+    "intervalBaseMeters": 320,
+    "intervalStepMeters": 60,
+    "distanceTrophies": [500, 1500, 2500, 4000],
+    "scoreTrophies": [3000, 7000, 20000, 50000]
+  },
+  "quirks": [
+    {
+      "id": "debug-overlay",
+      "title": "Debug FPS / Memory / Speed Overlay",
+      "source": "Main._debug / HudManager.displayInfo",
+      "summary": "Press Numpad + (keyCode 107) during gameplay to reveal live FPS, memory usage, and scrolling speed counters; press Numpad - (keyCode 109) to hide them. On the preloader, Numpad + prints Kongregate and domain status."
+    },
+    {
+      "id": "pearl-staff-reflect",
+      "title": "PearlStaff Reflection Against Dark Zoul",
+      "source": "Projectile._collide / EnemyAttack._manageCollision",
+      "summary": "During Dark Zoul's Phase 2 orb barrage, every 5th projectile is a glowing PearlStaff. Touching it does not damage the Rogue; instead it triggers an automatic melee counter that reflects the orb straight back into Dark Zoul for 1 HP."
+    },
+    {
+      "id": "guard-stomp-cancel",
+      "title": "Guard Aerial Stomp Hitbox Cancel",
+      "source": "EnemyAttack._manageCollision / GuardAttack",
+      "summary": "Spearman, Marauder, and Elite Spearman attack hitboxes set disabledByFoot = true. If the Rogue hits their weapon hitbox while descending with speedY > 3, the enemy attack hitbox disables itself without hurting the Rogue."
+    },
+    {
+      "id": "assassin-friendly-fire",
+      "title": "Assassin Friendly-Fire Dagger",
+      "source": "Assassin._endAttack / Enemy._manageCollision",
+      "summary": "Assassins throw daggers with canHitEnemy = true. Dodging an Assassin's dagger allows it to travel forward and kill other enemies in its path."
+    },
+    {
+      "id": "springs-boots-pit-save",
+      "title": "Springs Boots Pit Rescue Launch",
+      "source": "Rogue._manageOutScreen",
+      "summary": "Once per run, falling past y = 730 while owning Springs Boots teleports the Rogue to y = 550 and launches upward at max vertical velocity (-50 clamped to -40), resetting parachute state."
+    },
+    {
+      "id": "free-soulons-bonus",
+      "title": "Free Soulons External Link Bonus",
+      "source": "ButtonExtLink._activateState / Menu._winBonus",
+      "summary": "Clicking an unclicked Free Soulons promotional button on the map waits 180 frames (6 seconds at 30 FPS), then dispatches EXT_LINK_BONUS_CLICKED to grant +500 Soulons once per button ID."
+    }
+  ]
+}

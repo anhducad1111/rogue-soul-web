@@ -1,0 +1,6260 @@
+{
+  "file": "rogue-soul-2-game.swf",
+  "sha256": "a8adc1fc99ea96c2f5a07f3acaf1df307d04813bbf8cdfdcf3dd99cb263f8b15",
+  "compressedBytes": 9452142,
+  "uncompressedBytes": 12013394,
+  "signature": "CWS",
+  "swfVersion": 15,
+  "stageWidth": 800.0,
+  "stageHeight": 600.0,
+  "fps": 30.0,
+  "frameCount": 2,
+  "backgroundColor": "#ffffff",
+  "fileAttributes": {
+    "raw": "0x00000008",
+    "useDirectBlit": false,
+    "useGPU": false,
+    "hasMetadata": false,
+    "actionScript3": true,
+    "useNetwork": false
+  },
+  "tagCounts": {
+    "FileAttributes": 1,
+    "SetBackgroundColor": 1,
+    "EnableDebugger2": 1,
+    "DefineSceneAndFrameLabelData": 1,
+    "SoundStreamHead2": 1,
+    "DefineShape": 123,
+    "DefineShape4": 689,
+    "DefineSprite": 1216,
+    "DefineScalingGrid": 92,
+    "DefineFont3": 10,
+    "DefineFontAlignZones": 10,
+    "DefineFontName": 10,
+    "DefineEditText": 255,
+    "CSMTextSettings": 316,
+    "DefineText": 61,
+    "DefineMorphShape": 138,
+    "DefineShape3": 121,
+    "DefineButton2": 5,
+    "PlaceObject2": 1,
+    "DoABC": 2,
+    "SymbolClass": 2,
+    "ShowFrame": 2,
+    "DefineSound": 176,
+    "DefineMorphShape2": 63,
+    "DefineShape2": 38,
+    "DefineBitsLossless2": 6,
+    "JPEGTables": 1,
+    "DefineBits": 1,
+    "End": 1
+  },
+  "abcBlocks": [
+    {
+      "name": "",
+      "flags": 1,
+      "byteLength": 1096979
+    },
+    {
+      "name": "",
+      "flags": 1,
+      "byteLength": 97055
+    }
+  ],
+  "fonts": [
+    {
+      "id": 10,
+      "name": "Mouse Memoirs",
+      "copyright": "Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved\rFont Name \"Mouse Memoirs\"",
+      "symbol": "Mouse"
+    },
+    {
+      "id": 17,
+      "name": "Arial Bold",
+      "copyright": "\u00a9 2014 The Monotype Corporation. All Rights Reserved.",
+      "symbol": ""
+    },
+    {
+      "id": 31,
+      "name": "Verdana",
+      "copyright": "\u00a9 2011 Microsoft Corporation. All Rights Reserved.",
+      "symbol": "Verdana"
+    },
+    {
+      "id": 40,
+      "name": "Arial Black",
+      "copyright": "\u00a9 2008 The Monotype Corporation. All Rights Reserved.",
+      "symbol": "ArialBlack"
+    },
+    {
+      "id": 41,
+      "name": "Verdana Bold",
+      "copyright": "\u00a9 2010 Microsoft Corporation. All Rights Reserved.",
+      "symbol": "VerdanaBold"
+    },
+    {
+      "id": 42,
+      "name": "DHF Semangat 2012 Demo Bold",
+      "copyright": "Copyright \u00a9 2012 by Dexsar Harry Anugrah. All rights reserved.",
+      "symbol": "DHF"
+    },
+    {
+      "id": 43,
+      "name": "Finger Paint",
+      "copyright": "Copyright (c) 2011 by Ralph du Carrois, with Reserved Font Name 'Finger Paint'",
+      "symbol": "Finger"
+    },
+    {
+      "id": 44,
+      "name": "Estrangelo Edessa",
+      "copyright": "\u00a9 2006 Microsoft Corporation, portions \u00a9 2000 Syriac Computing Institute. All Rights Reserved.",
+      "symbol": "EstrangeloEdessa"
+    },
+    {
+      "id": 45,
+      "name": "Jolly Lodger",
+      "copyright": "Copyright (c) 2012 by Font Diner, Inc (diner@fontdiner.com) with Reseved Font Name \"Jolly Lodger\"",
+      "symbol": "Jolly"
+    },
+    {
+      "id": 1418,
+      "name": "Huxtable-Regular",
+      "copyright": "(c) 2001 Ray Larabie. See attached license agreement for more information. If EULA is missing, visit www.larabiefonts.com for an updated version of this font.",
+      "symbol": ""
+    }
+  ],
+  "soundCount": 176,
+  "sounds": [
+    {
+      "id": 46,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 72576,
+      "payloadBytes": 13730,
+      "symbol": "BridgeBreak"
+    },
+    {
+      "id": 47,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 368333,
+      "payloadBytes": 67186,
+      "symbol": "Wind"
+    },
+    {
+      "id": 48,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 3456,
+      "payloadBytes": 1250,
+      "symbol": "TypedLetter"
+    },
+    {
+      "id": 49,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 72725,
+      "payloadBytes": 13730,
+      "symbol": "Tsoing"
+    },
+    {
+      "id": 50,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17280,
+      "payloadBytes": 4552,
+      "symbol": "TrapBite"
+    },
+    {
+      "id": 51,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 89856,
+      "payloadBytes": 16850,
+      "symbol": "Tink"
+    },
+    {
+      "id": 52,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 118656,
+      "payloadBytes": 22050,
+      "symbol": "ThunderStrike"
+    },
+    {
+      "id": 53,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 44104,
+      "payloadBytes": 8530,
+      "symbol": "ThunderCharge"
+    },
+    {
+      "id": 54,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 10368,
+      "payloadBytes": 2498,
+      "symbol": "ThrowProjectile"
+    },
+    {
+      "id": 55,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 16300,
+      "payloadBytes": 3538,
+      "symbol": "ThrowHeavy"
+    },
+    {
+      "id": 56,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 49761,
+      "payloadBytes": 9570,
+      "symbol": "Teleport"
+    },
+    {
+      "id": 57,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17736,
+      "payloadBytes": 3954,
+      "symbol": "TakeProjectile"
+    },
+    {
+      "id": 58,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 11520,
+      "payloadBytes": 3252,
+      "symbol": "TakeParachut"
+    },
+    {
+      "id": 59,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 12496,
+      "payloadBytes": 2914,
+      "symbol": "TakeFlower"
+    },
+    {
+      "id": 60,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 67730,
+      "payloadBytes": 12898,
+      "symbol": "TakeFeatherEagle"
+    },
+    {
+      "id": 61,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 67730,
+      "payloadBytes": 12898,
+      "symbol": "TakeFeather"
+    },
+    {
+      "id": 62,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 66142,
+      "payloadBytes": 12690,
+      "symbol": "TakeBonus"
+    },
+    {
+      "id": 63,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 26051,
+      "payloadBytes": 5410,
+      "symbol": "TakeArmor"
+    },
+    {
+      "id": 64,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 85800,
+      "payloadBytes": 20022,
+      "symbol": "SwordEchoe"
+    },
+    {
+      "id": 65,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 26496,
+      "payloadBytes": 5410,
+      "symbol": "SwooshLarge"
+    },
+    {
+      "id": 66,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 2456,
+      "payloadBytes": 1172,
+      "symbol": "Swoosh2"
+    },
+    {
+      "id": 67,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 4597,
+      "payloadBytes": 1692,
+      "symbol": "Swoosh1"
+    },
+    {
+      "id": 68,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 119808,
+      "payloadBytes": 22258,
+      "symbol": "Success2"
+    },
+    {
+      "id": 69,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 90720,
+      "payloadBytes": 17058,
+      "symbol": "Success1"
+    },
+    {
+      "id": 70,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 58932,
+      "payloadBytes": 11234,
+      "symbol": "StompSound"
+    },
+    {
+      "id": 71,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 9792,
+      "payloadBytes": 2862,
+      "symbol": "SoundLetter"
+    },
+    {
+      "id": 72,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17118,
+      "payloadBytes": 4422,
+      "symbol": "SoulonsCount"
+    },
+    {
+      "id": 73,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 10781,
+      "payloadBytes": 2992,
+      "symbol": "SouletteLaugh3"
+    },
+    {
+      "id": 74,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 15928,
+      "payloadBytes": 4162,
+      "symbol": "SouletteLaugh2"
+    },
+    {
+      "id": 75,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17500,
+      "payloadBytes": 4552,
+      "symbol": "SouletteLaugh1"
+    },
+    {
+      "id": 76,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 28800,
+      "payloadBytes": 5826,
+      "symbol": "Sliding"
+    },
+    {
+      "id": 77,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 65664,
+      "payloadBytes": 12482,
+      "symbol": "Silence"
+    },
+    {
+      "id": 78,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 30157,
+      "payloadBytes": 7412,
+      "symbol": "ShineBlade"
+    },
+    {
+      "id": 79,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 222336,
+      "payloadBytes": 40770,
+      "symbol": "RopeHang"
+    },
+    {
+      "id": 80,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 26051,
+      "payloadBytes": 5410,
+      "symbol": "PutArmor"
+    },
+    {
+      "id": 81,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 18624,
+      "payloadBytes": 3954,
+      "symbol": "ProjStick"
+    },
+    {
+      "id": 82,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 4383,
+      "payloadBytes": 1562,
+      "symbol": "ProjFly"
+    },
+    {
+      "id": 83,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 27752,
+      "payloadBytes": 5618,
+      "symbol": "PrisonerThanks"
+    },
+    {
+      "id": 84,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 18528,
+      "payloadBytes": 3954,
+      "symbol": "PrisonerHey"
+    },
+    {
+      "id": 85,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 61056,
+      "payloadBytes": 11650,
+      "symbol": "PrisonBreak"
+    },
+    {
+      "id": 86,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 7952,
+      "payloadBytes": 2082,
+      "symbol": "Pop"
+    },
+    {
+      "id": 87,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 15574,
+      "payloadBytes": 4162,
+      "symbol": "Parried"
+    },
+    {
+      "id": 88,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 19806,
+      "payloadBytes": 5072,
+      "symbol": "ParachuteOpen"
+    },
+    {
+      "id": 89,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 75140,
+      "payloadBytes": 17552,
+      "symbol": "ParachuteFloat"
+    },
+    {
+      "id": 90,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 15298,
+      "payloadBytes": 4032,
+      "symbol": "Notification"
+    },
+    {
+      "id": 91,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 91015,
+      "payloadBytes": 17058,
+      "symbol": "NewRecord"
+    },
+    {
+      "id": 92,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 69120,
+      "payloadBytes": 13106,
+      "symbol": "NewPath"
+    },
+    {
+      "id": 93,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 27648,
+      "payloadBytes": 5618,
+      "symbol": "Completion"
+    },
+    {
+      "id": 94,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 105840,
+      "payloadBytes": 19554,
+      "symbol": "NewData"
+    },
+    {
+      "id": 95,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 4293504,
+      "payloadBytes": 775842,
+      "symbol": "MusicVillage"
+    },
+    {
+      "id": 96,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 226944,
+      "payloadBytes": 41602,
+      "symbol": "MusicVictory"
+    },
+    {
+      "id": 97,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 1524088,
+      "payloadBytes": 275810,
+      "symbol": "MusicTutorial"
+    },
+    {
+      "id": 98,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 4525848,
+      "payloadBytes": 817858,
+      "symbol": "MusicTown"
+    },
+    {
+      "id": 99,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 1838592,
+      "payloadBytes": 332594,
+      "symbol": "MusicTitle"
+    },
+    {
+      "id": 100,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 3875328,
+      "payloadBytes": 700338,
+      "symbol": "MusicRuins"
+    },
+    {
+      "id": 101,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 1058392,
+      "payloadBytes": 191778,
+      "symbol": "MusicLoots"
+    },
+    {
+      "id": 102,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 319629,
+      "payloadBytes": 58450,
+      "symbol": "MusicGameOver2"
+    },
+    {
+      "id": 103,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 319629,
+      "payloadBytes": 58450,
+      "symbol": "MusicGameOver1"
+    },
+    {
+      "id": 104,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 3379968,
+      "payloadBytes": 610898,
+      "symbol": "MusicBoss"
+    },
+    {
+      "id": 105,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 332928,
+      "payloadBytes": 60738,
+      "symbol": "Music100Complete"
+    },
+    {
+      "id": 106,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 36362,
+      "payloadBytes": 7282,
+      "symbol": "MiniExplo"
+    },
+    {
+      "id": 107,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 12133,
+      "payloadBytes": 2914,
+      "symbol": "MenuTock"
+    },
+    {
+      "id": 108,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 61440,
+      "payloadBytes": 11650,
+      "symbol": "MagicCultist"
+    },
+    {
+      "id": 109,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 77577,
+      "payloadBytes": 18072,
+      "symbol": "SoundLogo"
+    },
+    {
+      "id": 110,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 95879,
+      "payloadBytes": 17890,
+      "symbol": "LoadMagic"
+    },
+    {
+      "id": 111,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 12051,
+      "payloadBytes": 2914,
+      "symbol": "Jump3"
+    },
+    {
+      "id": 112,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 8907,
+      "payloadBytes": 2290,
+      "symbol": "Jump2"
+    },
+    {
+      "id": 113,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 10243,
+      "payloadBytes": 2498,
+      "symbol": "Jump1"
+    },
+    {
+      "id": 114,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 13087,
+      "payloadBytes": 3512,
+      "symbol": "JetStart"
+    },
+    {
+      "id": 115,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 36415,
+      "payloadBytes": 8842,
+      "symbol": "JetLoop"
+    },
+    {
+      "id": 116,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 13784,
+      "payloadBytes": 3772,
+      "symbol": "HugeImpact"
+    },
+    {
+      "id": 117,
+      "format": "MP3",
+      "rateHz": 11025,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 6315,
+      "payloadBytes": 2082,
+      "symbol": "HitVoice"
+    },
+    {
+      "id": 118,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 8880,
+      "payloadBytes": 2602,
+      "symbol": "HitScreen"
+    },
+    {
+      "id": 119,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17109,
+      "payloadBytes": 3746,
+      "symbol": "DuckHit"
+    },
+    {
+      "id": 120,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 8064,
+      "payloadBytes": 2082,
+      "symbol": "HitDagger"
+    },
+    {
+      "id": 121,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 24768,
+      "payloadBytes": 6242,
+      "symbol": "BombHit"
+    },
+    {
+      "id": 122,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 7765,
+      "payloadBytes": 2342,
+      "symbol": "HitBody"
+    },
+    {
+      "id": 123,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 7430,
+      "payloadBytes": 2342,
+      "symbol": "HitArmor"
+    },
+    {
+      "id": 124,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 25344,
+      "payloadBytes": 5202,
+      "symbol": "Hit14"
+    },
+    {
+      "id": 125,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 25344,
+      "payloadBytes": 5202,
+      "symbol": "Hit13"
+    },
+    {
+      "id": 126,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 26496,
+      "payloadBytes": 5410,
+      "symbol": "Hit12"
+    },
+    {
+      "id": 127,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 28800,
+      "payloadBytes": 5826,
+      "symbol": "Hit11"
+    },
+    {
+      "id": 128,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 8231,
+      "payloadBytes": 2472,
+      "symbol": "Hit10"
+    },
+    {
+      "id": 129,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 6212,
+      "payloadBytes": 1822,
+      "symbol": "Hit9"
+    },
+    {
+      "id": 130,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 31488,
+      "payloadBytes": 6242,
+      "symbol": "Hit8"
+    },
+    {
+      "id": 131,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 15360,
+      "payloadBytes": 3330,
+      "symbol": "Hit7"
+    },
+    {
+      "id": 132,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 10368,
+      "payloadBytes": 2498,
+      "symbol": "Hit6"
+    },
+    {
+      "id": 133,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 14976,
+      "payloadBytes": 3330,
+      "symbol": "Hit5"
+    },
+    {
+      "id": 134,
+      "format": "MP3",
+      "rateHz": 11025,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 2893,
+      "payloadBytes": 1302,
+      "symbol": "Hit4"
+    },
+    {
+      "id": 135,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17280,
+      "payloadBytes": 3746,
+      "symbol": "Hit3"
+    },
+    {
+      "id": 136,
+      "format": "MP3",
+      "rateHz": 11025,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 4129,
+      "payloadBytes": 1562,
+      "symbol": "Hit2"
+    },
+    {
+      "id": 137,
+      "format": "MP3",
+      "rateHz": 11025,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 3233,
+      "payloadBytes": 1302,
+      "symbol": "Hit1"
+    },
+    {
+      "id": 138,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 49536,
+      "payloadBytes": 9570,
+      "symbol": "HayStep"
+    },
+    {
+      "id": 139,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 64544,
+      "payloadBytes": 12274,
+      "symbol": "GoblinTalk2"
+    },
+    {
+      "id": 140,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 63539,
+      "payloadBytes": 12066,
+      "symbol": "GoblinTalk"
+    },
+    {
+      "id": 141,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 36261,
+      "payloadBytes": 7282,
+      "symbol": "GoblinScream"
+    },
+    {
+      "id": 142,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 50425,
+      "payloadBytes": 9778,
+      "symbol": "GoblinEheh"
+    },
+    {
+      "id": 143,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 14646,
+      "payloadBytes": 3902,
+      "symbol": "GetTired"
+    },
+    {
+      "id": 144,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 1721,
+      "payloadBytes": 1042,
+      "symbol": "Foot4"
+    },
+    {
+      "id": 145,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 2151,
+      "payloadBytes": 1042,
+      "symbol": "Foot3"
+    },
+    {
+      "id": 146,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 4991,
+      "payloadBytes": 1692,
+      "symbol": "Foot2"
+    },
+    {
+      "id": 147,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 4130,
+      "payloadBytes": 1562,
+      "symbol": "Foot1"
+    },
+    {
+      "id": 148,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 16979,
+      "payloadBytes": 4422,
+      "symbol": "Flip"
+    },
+    {
+      "id": 149,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 74880,
+      "payloadBytes": 14146,
+      "symbol": "FlashCharge"
+    },
+    {
+      "id": 150,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 95616,
+      "payloadBytes": 17890,
+      "symbol": "Flash"
+    },
+    {
+      "id": 151,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 48384,
+      "payloadBytes": 9362,
+      "symbol": "FireballSound"
+    },
+    {
+      "id": 152,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 76182,
+      "payloadBytes": 14354,
+      "symbol": "FireballEchoe"
+    },
+    {
+      "id": 153,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 27648,
+      "payloadBytes": 5618,
+      "symbol": "Failure"
+    },
+    {
+      "id": 154,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 46562,
+      "payloadBytes": 9154,
+      "symbol": "SoundError"
+    },
+    {
+      "id": 155,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 20735,
+      "payloadBytes": 4370,
+      "symbol": "EngineerAlert"
+    },
+    {
+      "id": 156,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 45715,
+      "payloadBytes": 8946,
+      "symbol": "EnemyPop"
+    },
+    {
+      "id": 157,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 86781,
+      "payloadBytes": 16226,
+      "symbol": "Eagle"
+    },
+    {
+      "id": 158,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 6563,
+      "payloadBytes": 2082,
+      "symbol": "DodgeGasp"
+    },
+    {
+      "id": 159,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 135936,
+      "payloadBytes": 25170,
+      "symbol": "CrowdCheer"
+    },
+    {
+      "id": 160,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 58160,
+      "payloadBytes": 13782,
+      "symbol": "Crowd"
+    },
+    {
+      "id": 161,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 1058392,
+      "payloadBytes": 191778,
+      "symbol": "MusicCredits"
+    },
+    {
+      "id": 162,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 32391,
+      "payloadBytes": 6450,
+      "symbol": "ContentUnlock"
+    },
+    {
+      "id": 163,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 143935,
+      "payloadBytes": 26626,
+      "symbol": "Confirmation"
+    },
+    {
+      "id": 164,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 23201,
+      "payloadBytes": 4786,
+      "symbol": "CollectCoin"
+    },
+    {
+      "id": 165,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17280,
+      "payloadBytes": 3746,
+      "symbol": "ClothPickUp"
+    },
+    {
+      "id": 166,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 8157,
+      "payloadBytes": 2472,
+      "symbol": "Clang"
+    },
+    {
+      "id": 167,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 70272,
+      "payloadBytes": 13314,
+      "symbol": "ChargeGrowl"
+    },
+    {
+      "id": 168,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 2360448,
+      "payloadBytes": 426818,
+      "symbol": "MusicChallenge2"
+    },
+    {
+      "id": 169,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 2118909,
+      "payloadBytes": 383138,
+      "symbol": "MusicChallenge"
+    },
+    {
+      "id": 170,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 203205,
+      "payloadBytes": 37442,
+      "symbol": "MusicChallengeEnd"
+    },
+    {
+      "id": 171,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 56814,
+      "payloadBytes": 10818,
+      "symbol": "Chains"
+    },
+    {
+      "id": 172,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 96768,
+      "payloadBytes": 18098,
+      "symbol": "Cawing"
+    },
+    {
+      "id": 173,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 3378,
+      "payloadBytes": 1432,
+      "symbol": "CatchGrip"
+    },
+    {
+      "id": 174,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 36352,
+      "payloadBytes": 7282,
+      "symbol": "BuySkin"
+    },
+    {
+      "id": 175,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 45139,
+      "payloadBytes": 8738,
+      "symbol": "BuyUpgrade"
+    },
+    {
+      "id": 176,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 3444,
+      "payloadBytes": 1250,
+      "symbol": "ButtonOver"
+    },
+    {
+      "id": 177,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 6453,
+      "payloadBytes": 2082,
+      "symbol": "ButtonClick"
+    },
+    {
+      "id": 178,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 148146,
+      "payloadBytes": 27458,
+      "symbol": "Burning"
+    },
+    {
+      "id": 179,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 104832,
+      "payloadBytes": 19554,
+      "symbol": "BrokenGlass"
+    },
+    {
+      "id": 180,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 13137,
+      "payloadBytes": 3382,
+      "symbol": "BowShoot"
+    },
+    {
+      "id": 181,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 3701,
+      "payloadBytes": 1432,
+      "symbol": "BowPull"
+    },
+    {
+      "id": 182,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 21160,
+      "payloadBytes": 4370,
+      "symbol": "Bow"
+    },
+    {
+      "id": 183,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 28800,
+      "payloadBytes": 5826,
+      "symbol": "BounceStall"
+    },
+    {
+      "id": 184,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 32803,
+      "payloadBytes": 6658,
+      "symbol": "BounceSign"
+    },
+    {
+      "id": 185,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 72725,
+      "payloadBytes": 13730,
+      "symbol": "BossGetHit"
+    },
+    {
+      "id": 186,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 15791,
+      "payloadBytes": 4162,
+      "symbol": "BombFuse"
+    },
+    {
+      "id": 187,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 102528,
+      "payloadBytes": 19138,
+      "symbol": "BombFall"
+    },
+    {
+      "id": 188,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 50688,
+      "payloadBytes": 9778,
+      "symbol": "Boing"
+    },
+    {
+      "id": 189,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 94464,
+      "payloadBytes": 17682,
+      "symbol": "Birds"
+    },
+    {
+      "id": 190,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 49536,
+      "payloadBytes": 9570,
+      "symbol": "BattleStart"
+    },
+    {
+      "id": 191,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 98214,
+      "payloadBytes": 18306,
+      "symbol": "BattleClash"
+    },
+    {
+      "id": 192,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 84096,
+      "payloadBytes": 15810,
+      "symbol": "BadgeWon4"
+    },
+    {
+      "id": 193,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 41280,
+      "payloadBytes": 8114,
+      "symbol": "BadgeWon3"
+    },
+    {
+      "id": 194,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 41280,
+      "payloadBytes": 8114,
+      "symbol": "BadgeWon2"
+    },
+    {
+      "id": 195,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 41280,
+      "payloadBytes": 8114,
+      "symbol": "BadgeWon1"
+    },
+    {
+      "id": 196,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 19584,
+      "payloadBytes": 4162,
+      "symbol": "AxeHit"
+    },
+    {
+      "id": 197,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 41472,
+      "payloadBytes": 8114,
+      "symbol": "AtkSword2"
+    },
+    {
+      "id": 198,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 21312,
+      "payloadBytes": 5462,
+      "symbol": "AtkSword1"
+    },
+    {
+      "id": 199,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 42379,
+      "payloadBytes": 8322,
+      "symbol": "AtkShovel2"
+    },
+    {
+      "id": 200,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 40658,
+      "payloadBytes": 7906,
+      "symbol": "AtkShovel1"
+    },
+    {
+      "id": 201,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 6703,
+      "payloadBytes": 2082,
+      "symbol": "AtkPunch"
+    },
+    {
+      "id": 202,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 12672,
+      "payloadBytes": 2914,
+      "symbol": "AtkOther"
+    },
+    {
+      "id": 203,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 42081,
+      "payloadBytes": 8322,
+      "symbol": "AtkMagic2"
+    },
+    {
+      "id": 204,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 46280,
+      "payloadBytes": 8946,
+      "symbol": "AtkMagic1"
+    },
+    {
+      "id": 205,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 13431,
+      "payloadBytes": 3122,
+      "symbol": "AtkFoot"
+    },
+    {
+      "id": 206,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 20392,
+      "payloadBytes": 4370,
+      "symbol": "AtkDrop"
+    },
+    {
+      "id": 207,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17754,
+      "payloadBytes": 3954,
+      "symbol": "AtkBlunt2"
+    },
+    {
+      "id": 208,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 17484,
+      "payloadBytes": 3746,
+      "symbol": "AtkBlunt1"
+    },
+    {
+      "id": 209,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 19584,
+      "payloadBytes": 4162,
+      "symbol": "AtkBack"
+    },
+    {
+      "id": 210,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 926208,
+      "payloadBytes": 167858,
+      "symbol": "AmbienceForest"
+    },
+    {
+      "id": 211,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 81792,
+      "payloadBytes": 15394,
+      "symbol": "TakeCross"
+    },
+    {
+      "id": 212,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 71424,
+      "payloadBytes": 13522,
+      "symbol": "TakeRuby"
+    },
+    {
+      "id": 213,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 48384,
+      "payloadBytes": 9362,
+      "symbol": "TakeEmerald"
+    },
+    {
+      "id": 214,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 41472,
+      "payloadBytes": 8114,
+      "symbol": "TakeSapphire"
+    },
+    {
+      "id": 215,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 13780,
+      "payloadBytes": 3772,
+      "symbol": "TakePearl"
+    },
+    {
+      "id": 216,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 24502,
+      "payloadBytes": 6112,
+      "symbol": "OpenChest"
+    },
+    {
+      "id": 217,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 27648,
+      "payloadBytes": 6892,
+      "symbol": "TakeHelmet"
+    },
+    {
+      "id": 218,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 51840,
+      "payloadBytes": 9986,
+      "symbol": "TakeLamp"
+    },
+    {
+      "id": 219,
+      "format": "MP3",
+      "rateHz": 22050,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 9238,
+      "payloadBytes": 2732,
+      "symbol": "TakePurse"
+    },
+    {
+      "id": 220,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 44928,
+      "payloadBytes": 8738,
+      "symbol": "TakeSoulons2"
+    },
+    {
+      "id": 221,
+      "format": "MP3",
+      "rateHz": 44100,
+      "bits": 16,
+      "channels": 1,
+      "sampleCount": 40320,
+      "payloadBytes": 7906,
+      "symbol": "TakeSoulons1"
+    }
+  ],
+  "symbolCount": 1092,
+  "symbols": [
+    {
+      "id": 39,
+      "className": "interfaces.Preloader"
+    },
+    {
+      "id": 31,
+      "className": "Verdana"
+    },
+    {
+      "id": 24,
+      "className": "notDopplerLogoLink"
+    },
+    {
+      "id": 22,
+      "className": "RogueSoul2_fla.introFlash_9"
+    },
+    {
+      "id": 10,
+      "className": "Mouse"
+    },
+    {
+      "id": 8,
+      "className": "RogueSoul2_fla.mainFrame_4"
+    },
+    {
+      "id": 0,
+      "className": "src.Main"
+    },
+    {
+      "id": 2902,
+      "className": "ButtonEnding"
+    },
+    {
+      "id": 2900,
+      "className": "Cloud0"
+    },
+    {
+      "id": 2899,
+      "className": "Cloud1"
+    },
+    {
+      "id": 2898,
+      "className": "SunEffect"
+    },
+    {
+      "id": 2895,
+      "className": "LightEffect"
+    },
+    {
+      "id": 2893,
+      "className": "boyAnime"
+    },
+    {
+      "id": 2892,
+      "className": "girlAnime"
+    },
+    {
+      "id": 2891,
+      "className": "scientist"
+    },
+    {
+      "id": 2884,
+      "className": "Boy"
+    },
+    {
+      "id": 2883,
+      "className": "FatSoulette"
+    },
+    {
+      "id": 2882,
+      "className": "Girl"
+    },
+    {
+      "id": 2881,
+      "className": "OldSoul"
+    },
+    {
+      "id": 2880,
+      "className": "Ranger"
+    },
+    {
+      "id": 2879,
+      "className": "SickSoul"
+    },
+    {
+      "id": 2878,
+      "className": "Soulette1"
+    },
+    {
+      "id": 2877,
+      "className": "Soulette2"
+    },
+    {
+      "id": 2876,
+      "className": "WeirdSoul"
+    },
+    {
+      "id": 2875,
+      "className": "Bg0"
+    },
+    {
+      "id": 2873,
+      "className": "bgRuinLoop0"
+    },
+    {
+      "id": 2867,
+      "className": "arenaLoop0"
+    },
+    {
+      "id": 2864,
+      "className": "bgTownLoop0"
+    },
+    {
+      "id": 2859,
+      "className": "RogueRunFast"
+    },
+    {
+      "id": 2858,
+      "className": "Bg1"
+    },
+    {
+      "id": 2857,
+      "className": "bgRuinLoop1"
+    },
+    {
+      "id": 2855,
+      "className": "bgTownLoop1"
+    },
+    {
+      "id": 2823,
+      "className": "Bg2"
+    },
+    {
+      "id": 2822,
+      "className": "bgRuinLoop2"
+    },
+    {
+      "id": 2820,
+      "className": "bgTownLoop2"
+    },
+    {
+      "id": 2815,
+      "className": "Bg3"
+    },
+    {
+      "id": 2811,
+      "className": "Ground"
+    },
+    {
+      "id": 2810,
+      "className": "groundTownLoop"
+    },
+    {
+      "id": 2802,
+      "className": "wall_ruins"
+    },
+    {
+      "id": 2801,
+      "className": "tower"
+    },
+    {
+      "id": 2800,
+      "className": "ArcadeWood"
+    },
+    {
+      "id": 2799,
+      "className": "archFore"
+    },
+    {
+      "id": 2798,
+      "className": "casteFore"
+    },
+    {
+      "id": 2796,
+      "className": "glassFore"
+    },
+    {
+      "id": 2795,
+      "className": "pillarRuinFore3"
+    },
+    {
+      "id": 2793,
+      "className": "plankCrossFore"
+    },
+    {
+      "id": 2792,
+      "className": "ruinsPillarFore"
+    },
+    {
+      "id": 2791,
+      "className": "Cloth0"
+    },
+    {
+      "id": 2789,
+      "className": "Cloth1"
+    },
+    {
+      "id": 2787,
+      "className": "Cloth2"
+    },
+    {
+      "id": 2785,
+      "className": "Cloth3"
+    },
+    {
+      "id": 2783,
+      "className": "Cloth4"
+    },
+    {
+      "id": 2781,
+      "className": "Cloth5"
+    },
+    {
+      "id": 2779,
+      "className": "Cloth6"
+    },
+    {
+      "id": 2777,
+      "className": "Cloth7"
+    },
+    {
+      "id": 2775,
+      "className": "Cloth8"
+    },
+    {
+      "id": 2773,
+      "className": "Cloth9"
+    },
+    {
+      "id": 2772,
+      "className": "Clothspin"
+    },
+    {
+      "id": 2769,
+      "className": "signAttention"
+    },
+    {
+      "id": 2767,
+      "className": "signZone"
+    },
+    {
+      "id": 2766,
+      "className": "fence"
+    },
+    {
+      "id": 2765,
+      "className": "Grid"
+    },
+    {
+      "id": 2763,
+      "className": "GridMask"
+    },
+    {
+      "id": 2761,
+      "className": "HolyBridge"
+    },
+    {
+      "id": 2759,
+      "className": "brambles"
+    },
+    {
+      "id": 2757,
+      "className": "ArmorLost"
+    },
+    {
+      "id": 2756,
+      "className": "FlowerLost"
+    },
+    {
+      "id": 2755,
+      "className": "GuardAttack"
+    },
+    {
+      "id": 2754,
+      "className": "GuardAttackDouble"
+    },
+    {
+      "id": 2753,
+      "className": "GuardAttackDown"
+    },
+    {
+      "id": 2752,
+      "className": "GuardAttackEnd"
+    },
+    {
+      "id": 2751,
+      "className": "GuardDie1"
+    },
+    {
+      "id": 2750,
+      "className": "GuardDie2"
+    },
+    {
+      "id": 2749,
+      "className": "GuardDieSlide"
+    },
+    {
+      "id": 2748,
+      "className": "GuardPrepare"
+    },
+    {
+      "id": 2747,
+      "className": "GuardRun"
+    },
+    {
+      "id": 2746,
+      "className": "GuardWait"
+    },
+    {
+      "id": 2745,
+      "className": "SoldierAttack"
+    },
+    {
+      "id": 2744,
+      "className": "SoldierAttackDouble"
+    },
+    {
+      "id": 2743,
+      "className": "SoldierAttackEnd"
+    },
+    {
+      "id": 2742,
+      "className": "SoldierDie1"
+    },
+    {
+      "id": 2741,
+      "className": "SoldierDie2"
+    },
+    {
+      "id": 2740,
+      "className": "SoldierDieSlide"
+    },
+    {
+      "id": 2739,
+      "className": "SoldierWait"
+    },
+    {
+      "id": 2738,
+      "className": "SoldierWaitBlock"
+    },
+    {
+      "id": 2737,
+      "className": "ArcherDie1"
+    },
+    {
+      "id": 2736,
+      "className": "ArcherDie2"
+    },
+    {
+      "id": 2735,
+      "className": "ArcherDieSlide"
+    },
+    {
+      "id": 2734,
+      "className": "ArcherAttackEnd"
+    },
+    {
+      "id": 2733,
+      "className": "ArcherNotch"
+    },
+    {
+      "id": 2732,
+      "className": "ArcherShoot"
+    },
+    {
+      "id": 2731,
+      "className": "ArcherWait"
+    },
+    {
+      "id": 2730,
+      "className": "AimingPart"
+    },
+    {
+      "id": 2729,
+      "className": "ArrowGraph"
+    },
+    {
+      "id": 2728,
+      "className": "BruteAttack"
+    },
+    {
+      "id": 2727,
+      "className": "BruteDie1"
+    },
+    {
+      "id": 2726,
+      "className": "BruteDie2"
+    },
+    {
+      "id": 2725,
+      "className": "BruteDieSlide"
+    },
+    {
+      "id": 2724,
+      "className": "BrutePrepare"
+    },
+    {
+      "id": 2723,
+      "className": "BruteWait"
+    },
+    {
+      "id": 2722,
+      "className": "CaptainAttack"
+    },
+    {
+      "id": 2718,
+      "className": "weapCaptain"
+    },
+    {
+      "id": 2717,
+      "className": "CaptainDie1"
+    },
+    {
+      "id": 2716,
+      "className": "CaptainDie2"
+    },
+    {
+      "id": 2715,
+      "className": "CaptainDieSlide"
+    },
+    {
+      "id": 2714,
+      "className": "AssassinAppear"
+    },
+    {
+      "id": 2713,
+      "className": "AssassinAttack"
+    },
+    {
+      "id": 2712,
+      "className": "AssassinAttackEnd"
+    },
+    {
+      "id": 2711,
+      "className": "AssassinDie"
+    },
+    {
+      "id": 2710,
+      "className": "AssassinJump"
+    },
+    {
+      "id": 2709,
+      "className": "AssassinSlide"
+    },
+    {
+      "id": 2708,
+      "className": "EnemyDagger"
+    },
+    {
+      "id": 2707,
+      "className": "MageAttack"
+    },
+    {
+      "id": 2706,
+      "className": "MageAttackCircle"
+    },
+    {
+      "id": 2705,
+      "className": "MageDie1"
+    },
+    {
+      "id": 2704,
+      "className": "MageDodge"
+    },
+    {
+      "id": 2703,
+      "className": "MageRun"
+    },
+    {
+      "id": 2702,
+      "className": "DarkBlast"
+    },
+    {
+      "id": 2701,
+      "className": "Fireball"
+    },
+    {
+      "id": 2700,
+      "className": "BerserkerDie"
+    },
+    {
+      "id": 2699,
+      "className": "BerserkerWait"
+    },
+    {
+      "id": 2696,
+      "className": "KnightAttackEnd"
+    },
+    {
+      "id": 2695,
+      "className": "KnightAttackMulti"
+    },
+    {
+      "id": 2690,
+      "className": "KnightAttackSlash"
+    },
+    {
+      "id": 2675,
+      "className": "KnightAttackWave"
+    },
+    {
+      "id": 2670,
+      "className": "KnightDie1"
+    },
+    {
+      "id": 2669,
+      "className": "KnightJumpBack"
+    },
+    {
+      "id": 2668,
+      "className": "KnightJumpSalto"
+    },
+    {
+      "id": 2667,
+      "className": "KnightPreHigh"
+    },
+    {
+      "id": 2666,
+      "className": "Shockwave"
+    },
+    {
+      "id": 2660,
+      "className": "EngineerAttack"
+    },
+    {
+      "id": 2659,
+      "className": "EngineerCharge"
+    },
+    {
+      "id": 2655,
+      "className": "EngineerDie1"
+    },
+    {
+      "id": 2654,
+      "className": "EngineerGetHit"
+    },
+    {
+      "id": 2653,
+      "className": "EngineerPreAttack"
+    },
+    {
+      "id": 2652,
+      "className": "EngineerPreSpecial"
+    },
+    {
+      "id": 2651,
+      "className": "EngineerSpecial"
+    },
+    {
+      "id": 2650,
+      "className": "Dynamite"
+    },
+    {
+      "id": 2649,
+      "className": "SmokeExplosion"
+    },
+    {
+      "id": 2648,
+      "className": "DynamiteAnime"
+    },
+    {
+      "id": 2647,
+      "className": "MageAttackBeam"
+    },
+    {
+      "id": 2646,
+      "className": "MageAttackLarge"
+    },
+    {
+      "id": 2645,
+      "className": "MageAttackMulti"
+    },
+    {
+      "id": 2644,
+      "className": "MageAttackSpecial"
+    },
+    {
+      "id": 2643,
+      "className": "MageAttackThunder"
+    },
+    {
+      "id": 2642,
+      "className": "Thunder"
+    },
+    {
+      "id": 2641,
+      "className": "thunderAnime"
+    },
+    {
+      "id": 2638,
+      "className": "WizardDie"
+    },
+    {
+      "id": 2637,
+      "className": "MageFly"
+    },
+    {
+      "id": 2636,
+      "className": "MageGetHit"
+    },
+    {
+      "id": 2635,
+      "className": "MageGetWeak"
+    },
+    {
+      "id": 2634,
+      "className": "stun"
+    },
+    {
+      "id": 2633,
+      "className": "MageTeleportIn"
+    },
+    {
+      "id": 2632,
+      "className": "MageTeleportOut"
+    },
+    {
+      "id": 2631,
+      "className": "MageWaitWeak"
+    },
+    {
+      "id": 2626,
+      "className": "MageWeakToWait"
+    },
+    {
+      "id": 2625,
+      "className": "FireballBig"
+    },
+    {
+      "id": 2624,
+      "className": "FireBallBigAnime"
+    },
+    {
+      "id": 2623,
+      "className": "FireballMedium"
+    },
+    {
+      "id": 2622,
+      "className": "fireBallAnime"
+    },
+    {
+      "id": 2621,
+      "className": "MagicShield"
+    },
+    {
+      "id": 2617,
+      "className": "ThunderBolt"
+    },
+    {
+      "id": 2616,
+      "className": "HomingBoltAnime"
+    },
+    {
+      "id": 2614,
+      "className": "RogueAttack1"
+    },
+    {
+      "id": 2613,
+      "className": "RogueAttack2"
+    },
+    {
+      "id": 2612,
+      "className": "RogueAttack3"
+    },
+    {
+      "id": 2608,
+      "className": "RogueAttack4"
+    },
+    {
+      "id": 2605,
+      "className": "RogueAttack10"
+    },
+    {
+      "id": 2604,
+      "className": "RogueAttackBack"
+    },
+    {
+      "id": 2600,
+      "className": "RogueGlide"
+    },
+    {
+      "id": 2599,
+      "className": "ParachuteAnime"
+    },
+    {
+      "id": 2598,
+      "className": "RogueGlideJet"
+    },
+    {
+      "id": 2597,
+      "className": "RogueStartGlide"
+    },
+    {
+      "id": 2596,
+      "className": "RogueStartGlideJet"
+    },
+    {
+      "id": 2595,
+      "className": "RogueStopGlide"
+    },
+    {
+      "id": 2594,
+      "className": "paraRogue"
+    },
+    {
+      "id": 2593,
+      "className": "RogueStopGlideJet"
+    },
+    {
+      "id": 2591,
+      "className": "RogueDie"
+    },
+    {
+      "id": 2590,
+      "className": "RogueDive"
+    },
+    {
+      "id": 2589,
+      "className": "RogueDive2"
+    },
+    {
+      "id": 2588,
+      "className": "RogueDive3"
+    },
+    {
+      "id": 2587,
+      "className": "RogueDodge"
+    },
+    {
+      "id": 2586,
+      "className": "RogueDoubleJump"
+    },
+    {
+      "id": 2585,
+      "className": "RogueHang"
+    },
+    {
+      "id": 2584,
+      "className": "RogueHit"
+    },
+    {
+      "id": 2583,
+      "className": "RogueJump"
+    },
+    {
+      "id": 2582,
+      "className": "RogueBackFlip"
+    },
+    {
+      "id": 2581,
+      "className": "RogueKillBoss"
+    },
+    {
+      "id": 2580,
+      "className": "RogueLeaveHay"
+    },
+    {
+      "id": 2579,
+      "className": "RogueRunWall"
+    },
+    {
+      "id": 2578,
+      "className": "RogueSlide"
+    },
+    {
+      "id": 2577,
+      "className": "RogueStep"
+    },
+    {
+      "id": 2576,
+      "className": "RogueStomp"
+    },
+    {
+      "id": 2573,
+      "className": "RogueStop"
+    },
+    {
+      "id": 2572,
+      "className": "RogueStumble"
+    },
+    {
+      "id": 2571,
+      "className": "RogueSwing"
+    },
+    {
+      "id": 2570,
+      "className": "RogueThrow"
+    },
+    {
+      "id": 2569,
+      "className": "RogueThrowBow"
+    },
+    {
+      "id": 2568,
+      "className": "RogueThrowJavelin"
+    },
+    {
+      "id": 2567,
+      "className": "RogueWalk"
+    },
+    {
+      "id": 2566,
+      "className": "RogueWin"
+    },
+    {
+      "id": 2565,
+      "className": "RogueProjectile"
+    },
+    {
+      "id": 2564,
+      "className": "projRogue"
+    },
+    {
+      "id": 2563,
+      "className": "javelinAnime"
+    },
+    {
+      "id": 2562,
+      "className": "BombAnime"
+    },
+    {
+      "id": 2561,
+      "className": "AxeAnime"
+    },
+    {
+      "id": 2560,
+      "className": "ShurikenAnime"
+    },
+    {
+      "id": 2559,
+      "className": "DuckAnime"
+    },
+    {
+      "id": 2558,
+      "className": "AppleAnime"
+    },
+    {
+      "id": 2552,
+      "className": "CreditSecret"
+    },
+    {
+      "id": 2522,
+      "className": "BruteRun"
+    },
+    {
+      "id": 2521,
+      "className": "BerserkerRun"
+    },
+    {
+      "id": 2520,
+      "className": "EngineerRun"
+    },
+    {
+      "id": 2519,
+      "className": "MageWait"
+    },
+    {
+      "id": 2518,
+      "className": "SoldierRun"
+    },
+    {
+      "id": 2517,
+      "className": "CaptainWait"
+    },
+    {
+      "id": 2516,
+      "className": "ArcherRun"
+    },
+    {
+      "id": 2513,
+      "className": "RogueRunSlow"
+    },
+    {
+      "id": 2512,
+      "className": "hanLGuard"
+    },
+    {
+      "id": 2511,
+      "className": "weapGuard"
+    },
+    {
+      "id": 2510,
+      "className": "helmGuard"
+    },
+    {
+      "id": 2509,
+      "className": "faceGuard"
+    },
+    {
+      "id": 2508,
+      "className": "neckGuard"
+    },
+    {
+      "id": 2507,
+      "className": "bodyGuard"
+    },
+    {
+      "id": 2506,
+      "className": "footGuard"
+    },
+    {
+      "id": 2505,
+      "className": "hanRGuard"
+    },
+    {
+      "id": 2502,
+      "className": "Intro"
+    },
+    {
+      "id": 2490,
+      "className": "shouSoldier"
+    },
+    {
+      "id": 2489,
+      "className": "shieSoldier"
+    },
+    {
+      "id": 2487,
+      "className": "IntroBoss1"
+    },
+    {
+      "id": 2486,
+      "className": "KnightWait"
+    },
+    {
+      "id": 2485,
+      "className": "IntroBoss2"
+    },
+    {
+      "id": 2474,
+      "className": "IntroBoss3"
+    },
+    {
+      "id": 2455,
+      "className": "MagicBeam"
+    },
+    {
+      "id": 2442,
+      "className": "Outro"
+    },
+    {
+      "id": 2433,
+      "className": "OutroBoss1"
+    },
+    {
+      "id": 2431,
+      "className": "OutroBoss2"
+    },
+    {
+      "id": 2424,
+      "className": "OutroBoss3"
+    },
+    {
+      "id": 2418,
+      "className": "interfaces.TextFieldComp"
+    },
+    {
+      "id": 2416,
+      "className": "PearlStaff"
+    },
+    {
+      "id": 2411,
+      "className": "headMage"
+    },
+    {
+      "id": 2410,
+      "className": "RogueWait"
+    },
+    {
+      "id": 2406,
+      "className": "SparkParticle"
+    },
+    {
+      "id": 2404,
+      "className": "Ray"
+    },
+    {
+      "id": 2400,
+      "className": "BombParticle"
+    },
+    {
+      "id": 2398,
+      "className": "BombDarkParticle"
+    },
+    {
+      "id": 2396,
+      "className": "DarkParticle"
+    },
+    {
+      "id": 2394,
+      "className": "DustParticle"
+    },
+    {
+      "id": 2393,
+      "className": "FireParticle"
+    },
+    {
+      "id": 2391,
+      "className": "GroundParticle"
+    },
+    {
+      "id": 2389,
+      "className": "ItemParticle"
+    },
+    {
+      "id": 2387,
+      "className": "ParticleLight"
+    },
+    {
+      "id": 2385,
+      "className": "ShineParticle"
+    },
+    {
+      "id": 2383,
+      "className": "ShineMiniParticle"
+    },
+    {
+      "id": 2381,
+      "className": "StarParticle"
+    },
+    {
+      "id": 2379,
+      "className": "Star2Particle"
+    },
+    {
+      "id": 2377,
+      "className": "effects.BlackScreen"
+    },
+    {
+      "id": 2376,
+      "className": "effects.Dust"
+    },
+    {
+      "id": 2374,
+      "className": "EffectAttract"
+    },
+    {
+      "id": 2348,
+      "className": "effects.FlashScreen"
+    },
+    {
+      "id": 2346,
+      "className": "GlassExplosion"
+    },
+    {
+      "id": 2275,
+      "className": "src.interactiveBoxes.BoucingPlatform"
+    },
+    {
+      "id": 2274,
+      "className": "TooltipBox"
+    },
+    {
+      "id": 2272,
+      "className": "MedalBronze"
+    },
+    {
+      "id": 2270,
+      "className": "MedalPlatinum"
+    },
+    {
+      "id": 2268,
+      "className": "MedalSilver"
+    },
+    {
+      "id": 2266,
+      "className": "NewSkillAlert"
+    },
+    {
+      "id": 2265,
+      "className": "shineSpark"
+    },
+    {
+      "id": 2263,
+      "className": "ScreensMask"
+    },
+    {
+      "id": 2262,
+      "className": "ButtonSoulGame"
+    },
+    {
+      "id": 2261,
+      "className": "ButtonArrow"
+    },
+    {
+      "id": 2259,
+      "className": "ButtonBackToMap"
+    },
+    {
+      "id": 2257,
+      "className": "ButtonRestart"
+    },
+    {
+      "id": 2254,
+      "className": "ButtonSkip"
+    },
+    {
+      "id": 2252,
+      "className": "ButtonValidate"
+    },
+    {
+      "id": 2250,
+      "className": "ButtonArenas"
+    },
+    {
+      "id": 2248,
+      "className": "ButtonChallenges"
+    },
+    {
+      "id": 2246,
+      "className": "ButtonShop"
+    },
+    {
+      "id": 2243,
+      "className": "ButtonSkins"
+    },
+    {
+      "id": 2240,
+      "className": "ButtonSoulBook"
+    },
+    {
+      "id": 2237,
+      "className": "ButtonSurvival"
+    },
+    {
+      "id": 2235,
+      "className": "ButtonKeysArrows"
+    },
+    {
+      "id": 2232,
+      "className": "ButtonKeysWASD"
+    },
+    {
+      "id": 2224,
+      "className": "CostAssassin"
+    },
+    {
+      "id": 2223,
+      "className": "CostBig"
+    },
+    {
+      "id": 2222,
+      "className": "CostBlack"
+    },
+    {
+      "id": 2217,
+      "className": "CostDeath"
+    },
+    {
+      "id": 2216,
+      "className": "CostDefault"
+    },
+    {
+      "id": 2215,
+      "className": "CostGentleman"
+    },
+    {
+      "id": 2214,
+      "className": "CostGold"
+    },
+    {
+      "id": 2213,
+      "className": "CostHobo"
+    },
+    {
+      "id": 2205,
+      "className": "CostHood"
+    },
+    {
+      "id": 2204,
+      "className": "CostSoldier"
+    },
+    {
+      "id": 2203,
+      "className": "ParaGolden"
+    },
+    {
+      "id": 2200,
+      "className": "ParaHarlequin"
+    },
+    {
+      "id": 2197,
+      "className": "ParaJet"
+    },
+    {
+      "id": 2196,
+      "className": "ParaLeaf"
+    },
+    {
+      "id": 2193,
+      "className": "ParaSoulgame"
+    },
+    {
+      "id": 2190,
+      "className": "ParaUmbrella"
+    },
+    {
+      "id": 2187,
+      "className": "ProjApple"
+    },
+    {
+      "id": 2186,
+      "className": "ProjAxe"
+    },
+    {
+      "id": 2185,
+      "className": "ProjBomb"
+    },
+    {
+      "id": 2183,
+      "className": "ProjBow"
+    },
+    {
+      "id": 2182,
+      "className": "ProjDefault"
+    },
+    {
+      "id": 2181,
+      "className": "ProjDuck"
+    },
+    {
+      "id": 2180,
+      "className": "ProjJavelin"
+    },
+    {
+      "id": 2179,
+      "className": "ProjShuriken"
+    },
+    {
+      "id": 2178,
+      "className": "WeapAxe"
+    },
+    {
+      "id": 2177,
+      "className": "WeapBone"
+    },
+    {
+      "id": 2176,
+      "className": "WeapCane"
+    },
+    {
+      "id": 2175,
+      "className": "WeapCimitar1"
+    },
+    {
+      "id": 2174,
+      "className": "WeapCimitar2"
+    },
+    {
+      "id": 2173,
+      "className": "WeapClaymore"
+    },
+    {
+      "id": 2172,
+      "className": "WeapClaymore2"
+    },
+    {
+      "id": 2171,
+      "className": "WeapDagger1"
+    },
+    {
+      "id": 2170,
+      "className": "WeapDefault"
+    },
+    {
+      "id": 2169,
+      "className": "WeapHammer"
+    },
+    {
+      "id": 2168,
+      "className": "WeapScepter"
+    },
+    {
+      "id": 2167,
+      "className": "WeapShovel"
+    },
+    {
+      "id": 2166,
+      "className": "WeapSpear"
+    },
+    {
+      "id": 2165,
+      "className": "WeapStaff"
+    },
+    {
+      "id": 2162,
+      "className": "WeapSword2"
+    },
+    {
+      "id": 2161,
+      "className": "WeapUmbrella"
+    },
+    {
+      "id": 2160,
+      "className": "ButtonBasic"
+    },
+    {
+      "id": 2159,
+      "className": "ButtonBig"
+    },
+    {
+      "id": 2158,
+      "className": "ButtonClear"
+    },
+    {
+      "id": 2155,
+      "className": "ButtonFreeSoulons"
+    },
+    {
+      "id": 2150,
+      "className": "ButtonGotIt"
+    },
+    {
+      "id": 2148,
+      "className": "ButtonGotItFlat"
+    },
+    {
+      "id": 2145,
+      "className": "ButtonMedium"
+    },
+    {
+      "id": 2144,
+      "className": "ButtonProgress"
+    },
+    {
+      "id": 2141,
+      "className": "ButtonPurchase"
+    },
+    {
+      "id": 2138,
+      "className": "ButtonSmall"
+    },
+    {
+      "id": 2137,
+      "className": "BonusDoubleCoin"
+    },
+    {
+      "id": 2136,
+      "className": "BonusInfiniteProj"
+    },
+    {
+      "id": 2134,
+      "className": "BonusInvincible"
+    },
+    {
+      "id": 2132,
+      "className": "BonusMagnet"
+    },
+    {
+      "id": 2124,
+      "className": "BossLife"
+    },
+    {
+      "id": 2119,
+      "className": "ComboBar"
+    },
+    {
+      "id": 2117,
+      "className": "DistanceCnt"
+    },
+    {
+      "id": 2115,
+      "className": "HudLeft"
+    },
+    {
+      "id": 2114,
+      "className": "RogueSoul2_fla.projEmptyEffect_884"
+    },
+    {
+      "id": 2112,
+      "className": "ChallengeLife"
+    },
+    {
+      "id": 2110,
+      "className": "RogueSoul2_fla.challengeLifeIcon_873"
+    },
+    {
+      "id": 2107,
+      "className": "RogueSoul2_fla.scoreSoulonIcon_880"
+    },
+    {
+      "id": 2103,
+      "className": "ProjectileIcon"
+    },
+    {
+      "id": 2100,
+      "className": "ArmorIcon"
+    },
+    {
+      "id": 2099,
+      "className": "SoulonIcon"
+    },
+    {
+      "id": 2097,
+      "className": "StaminaBar"
+    },
+    {
+      "id": 2093,
+      "className": "ScreenMap"
+    },
+    {
+      "id": 2086,
+      "className": "ButtonZoneStandard"
+    },
+    {
+      "id": 2083,
+      "className": "RogueSoul2_fla.starsLine_771"
+    },
+    {
+      "id": 2071,
+      "className": "ButtonTuto"
+    },
+    {
+      "id": 2067,
+      "className": "RogueSoul2_fla.road_893"
+    },
+    {
+      "id": 2028,
+      "className": "mapEffecs"
+    },
+    {
+      "id": 2022,
+      "className": "ScreenConfirmation"
+    },
+    {
+      "id": 2020,
+      "className": "ScreenConfirmBuySkin"
+    },
+    {
+      "id": 2016,
+      "className": "ScreenCongrats100"
+    },
+    {
+      "id": 2010,
+      "className": "ScreenFreeSoulons"
+    },
+    {
+      "id": 2007,
+      "className": "ButtonTwBonus"
+    },
+    {
+      "id": 2004,
+      "className": "ButtonFbBonus"
+    },
+    {
+      "id": 1997,
+      "className": "ScreenNewData"
+    },
+    {
+      "id": 1994,
+      "className": "ScreenNewMission"
+    },
+    {
+      "id": 1991,
+      "className": "ScreenNotification"
+    },
+    {
+      "id": 1990,
+      "className": "ScreenVictory"
+    },
+    {
+      "id": 1989,
+      "className": "ScreenArenaComplete"
+    },
+    {
+      "id": 1985,
+      "className": "hanLMage"
+    },
+    {
+      "id": 1984,
+      "className": "capFMage"
+    },
+    {
+      "id": 1983,
+      "className": "bodyMage"
+    },
+    {
+      "id": 1982,
+      "className": "capBMage"
+    },
+    {
+      "id": 1980,
+      "className": "weapMage"
+    },
+    {
+      "id": 1979,
+      "className": "hanRMage"
+    },
+    {
+      "id": 1934,
+      "className": "ScreenChallengeResult"
+    },
+    {
+      "id": 1933,
+      "className": "RogueSoul2_fla.challengeResultContent_920"
+    },
+    {
+      "id": 1925,
+      "className": "ScreenGameResult"
+    },
+    {
+      "id": 1915,
+      "className": "RogueSoul2_fla.frameResult_929"
+    },
+    {
+      "id": 1912,
+      "className": "ScreenSurvivalResult"
+    },
+    {
+      "id": 1911,
+      "className": "interfaces.ButtonFbShare"
+    },
+    {
+      "id": 1905,
+      "className": "RogueSoul2_fla.trophyScore_944"
+    },
+    {
+      "id": 1904,
+      "className": "RogueSoul2_fla.trophyDistance_943"
+    },
+    {
+      "id": 1894,
+      "className": "ScreenChallenges"
+    },
+    {
+      "id": 1893,
+      "className": "ButtonRound"
+    },
+    {
+      "id": 1891,
+      "className": "ButtonChallenge"
+    },
+    {
+      "id": 1888,
+      "className": "ButtonChallengeInfinite"
+    },
+    {
+      "id": 1877,
+      "className": "ScreenChallengesUnlocked"
+    },
+    {
+      "id": 1869,
+      "className": "ScreenControlsAlert"
+    },
+    {
+      "id": 1868,
+      "className": "ButtonCloseContinue"
+    },
+    {
+      "id": 1860,
+      "className": "ScreenCountdown"
+    },
+    {
+      "id": 1856,
+      "className": "ScreenCredits"
+    },
+    {
+      "id": 1839,
+      "className": "ScreenEnterArena"
+    },
+    {
+      "id": 1837,
+      "className": "src.interfaces.ButtonArena"
+    },
+    {
+      "id": 1834,
+      "className": "PadlockAnime"
+    },
+    {
+      "id": 1825,
+      "className": "ScreenEnterChallenge"
+    },
+    {
+      "id": 1816,
+      "className": "ScreenEnterSurvival"
+    },
+    {
+      "id": 1814,
+      "className": "RogueSoul2_fla.trophiesDistance_956"
+    },
+    {
+      "id": 1809,
+      "className": "DistancePlatinum"
+    },
+    {
+      "id": 1808,
+      "className": "DistanceSilver"
+    },
+    {
+      "id": 1807,
+      "className": "DistanceBronze"
+    },
+    {
+      "id": 1805,
+      "className": "RogueSoul2_fla.trophiesScore_955"
+    },
+    {
+      "id": 1800,
+      "className": "RewardPlatinum"
+    },
+    {
+      "id": 1799,
+      "className": "RewardSilver"
+    },
+    {
+      "id": 1798,
+      "className": "RewardBronze"
+    },
+    {
+      "id": 1789,
+      "className": "ScreenEnterZone"
+    },
+    {
+      "id": 1787,
+      "className": "RogueSoul2_fla.badge3_935"
+    },
+    {
+      "id": 1782,
+      "className": "RogueSoul2_fla.badge2_934"
+    },
+    {
+      "id": 1777,
+      "className": "RogueSoul2_fla.badge1_933"
+    },
+    {
+      "id": 1770,
+      "className": "ScreenGameContinueButtons"
+    },
+    {
+      "id": 1768,
+      "className": "ScreenGameFailedButtons"
+    },
+    {
+      "id": 1767,
+      "className": "ButtonTitle"
+    },
+    {
+      "id": 1765,
+      "className": "ScreenGameWonButtons"
+    },
+    {
+      "id": 1764,
+      "className": "ScreenKeysChoice"
+    },
+    {
+      "id": 1760,
+      "className": "ScreenNewItem"
+    },
+    {
+      "id": 1757,
+      "className": "ScreenNewSkill"
+    },
+    {
+      "id": 1753,
+      "className": "ScreenMissionsPause"
+    },
+    {
+      "id": 1751,
+      "className": "RogueSoul2_fla.prisoner_937"
+    },
+    {
+      "id": 1746,
+      "className": "ScreenOptions"
+    },
+    {
+      "id": 1738,
+      "className": "interfaces.KeyInputComp"
+    },
+    {
+      "id": 1736,
+      "className": "src.interfaces.ButtonFastMode"
+    },
+    {
+      "id": 1733,
+      "className": "interfaces.ButtonQuality"
+    },
+    {
+      "id": 1729,
+      "className": "ButtonTabSmall"
+    },
+    {
+      "id": 1725,
+      "className": "ButtonClose"
+    },
+    {
+      "id": 1723,
+      "className": "ScreenPause"
+    },
+    {
+      "id": 1720,
+      "className": "src.interfaces.ButtonHelp"
+    },
+    {
+      "id": 1716,
+      "className": "ScreenProgress"
+    },
+    {
+      "id": 1704,
+      "className": "MedalGold"
+    },
+    {
+      "id": 1696,
+      "className": "RewardGold"
+    },
+    {
+      "id": 1693,
+      "className": "DistanceGold"
+    },
+    {
+      "id": 1680,
+      "className": "RogueSoul2_fla.star_736"
+    },
+    {
+      "id": 1670,
+      "className": "ScreenSkins"
+    },
+    {
+      "id": 1665,
+      "className": "RogueSoul2_fla.tooltipTier3_1000"
+    },
+    {
+      "id": 1663,
+      "className": "RogueSoul2_fla.tooltipTier2_999"
+    },
+    {
+      "id": 1662,
+      "className": "interfaces.TooltipComp"
+    },
+    {
+      "id": 1656,
+      "className": "ScreenSurvivalUnlocked"
+    },
+    {
+      "id": 1646,
+      "className": "ScreenShop"
+    },
+    {
+      "id": 1641,
+      "className": "RogueSoul2_fla.slots2_1005"
+    },
+    {
+      "id": 1631,
+      "className": "ScreenShopLuxury"
+    },
+    {
+      "id": 1630,
+      "className": "ScreenShopMoves"
+    },
+    {
+      "id": 1629,
+      "className": "src.interfaces.ButtonShopItem"
+    },
+    {
+      "id": 1628,
+      "className": "ScreenShopUpgrades"
+    },
+    {
+      "id": 1627,
+      "className": "src.interfaces.ButtonUpgrade"
+    },
+    {
+      "id": 1626,
+      "className": "RogueSoul2_fla.iconsShop_747"
+    },
+    {
+      "id": 1625,
+      "className": "RogueAttack9"
+    },
+    {
+      "id": 1619,
+      "className": "RogueAttack8"
+    },
+    {
+      "id": 1608,
+      "className": "RogueAttack6"
+    },
+    {
+      "id": 1604,
+      "className": "RogueAttack7"
+    },
+    {
+      "id": 1599,
+      "className": "RogueAttack5"
+    },
+    {
+      "id": 1594,
+      "className": "weapRogueOut"
+    },
+    {
+      "id": 1585,
+      "className": "doubleLanceAnime"
+    },
+    {
+      "id": 1584,
+      "className": "CloakAnime"
+    },
+    {
+      "id": 1582,
+      "className": "cap1Rogue"
+    },
+    {
+      "id": 1556,
+      "className": "RogueSoul2_fla.slots1_760"
+    },
+    {
+      "id": 1553,
+      "className": "ScreenSoulbook"
+    },
+    {
+      "id": 1542,
+      "className": "Moregames"
+    },
+    {
+      "id": 1532,
+      "className": "ButtonClose2"
+    },
+    {
+      "id": 1528,
+      "className": "ScreenBookEnemy"
+    },
+    {
+      "id": 1527,
+      "className": "ButtonWikiEnemy"
+    },
+    {
+      "id": 1526,
+      "className": "RogueSoul2_fla.iconsEnemy_763"
+    },
+    {
+      "id": 1449,
+      "className": "ScreenBookHelp"
+    },
+    {
+      "id": 1444,
+      "className": "src.interfaces.ButtonWikiInfo"
+    },
+    {
+      "id": 1440,
+      "className": "RogueSoul2_fla.demoSkill_989"
+    },
+    {
+      "id": 1421,
+      "className": "RogueSoul2_fla.instructions_969"
+    },
+    {
+      "id": 1413,
+      "className": "weapSoldier"
+    },
+    {
+      "id": 1412,
+      "className": "headSoldier"
+    },
+    {
+      "id": 1410,
+      "className": "bodySoldier"
+    },
+    {
+      "id": 1407,
+      "className": "footSoldier"
+    },
+    {
+      "id": 1406,
+      "className": "hanRSoldier"
+    },
+    {
+      "id": 1370,
+      "className": "weapBrute"
+    },
+    {
+      "id": 1354,
+      "className": "hanLSoldier"
+    },
+    {
+      "id": 1339,
+      "className": "cap2Rogue"
+    },
+    {
+      "id": 1313,
+      "className": "hanRRogue"
+    },
+    {
+      "id": 1300,
+      "className": "fooRRogue"
+    },
+    {
+      "id": 1294,
+      "className": "headRogue"
+    },
+    {
+      "id": 1281,
+      "className": "fooLRogue"
+    },
+    {
+      "id": 1268,
+      "className": "ScreenBookLoot"
+    },
+    {
+      "id": 1267,
+      "className": "ButtonWikiLoot"
+    },
+    {
+      "id": 1266,
+      "className": "RogueSoul2_fla.iconsLoot_767"
+    },
+    {
+      "id": 1265,
+      "className": "ShineEffect2"
+    },
+    {
+      "id": 1260,
+      "className": "ScreenTitle"
+    },
+    {
+      "id": 1259,
+      "className": "src.interfaces.ButtonOptions"
+    },
+    {
+      "id": 1255,
+      "className": "interfaces.ButtonSounds"
+    },
+    {
+      "id": 1253,
+      "className": "interfaces.ButtonMusic"
+    },
+    {
+      "id": 1250,
+      "className": "titleAnime"
+    },
+    {
+      "id": 1249,
+      "className": "signTitle"
+    },
+    {
+      "id": 1244,
+      "className": "ButtonTab"
+    },
+    {
+      "id": 1243,
+      "className": "NewAlert"
+    },
+    {
+      "id": 1214,
+      "className": "ScreenTitleButtons2"
+    },
+    {
+      "id": 1213,
+      "className": "Moregame2"
+    },
+    {
+      "id": 1205,
+      "className": "ButtonTwitter"
+    },
+    {
+      "id": 1201,
+      "className": "ButtonFacebook"
+    },
+    {
+      "id": 1196,
+      "className": "NotdopplerTitle"
+    },
+    {
+      "id": 1195,
+      "className": "notDopplerLink2"
+    },
+    {
+      "id": 1189,
+      "className": "NotDopplerLogo"
+    },
+    {
+      "id": 1174,
+      "className": "logos.SoulGame2014"
+    },
+    {
+      "id": 1172,
+      "className": "E"
+    },
+    {
+      "id": 1170,
+      "className": "M"
+    },
+    {
+      "id": 1168,
+      "className": "A"
+    },
+    {
+      "id": 1166,
+      "className": "G"
+    },
+    {
+      "id": 1164,
+      "className": "L"
+    },
+    {
+      "id": 1162,
+      "className": "U"
+    },
+    {
+      "id": 1160,
+      "className": "O"
+    },
+    {
+      "id": 1158,
+      "className": "S"
+    },
+    {
+      "id": 1156,
+      "className": "RogueSoul2_fla.soulHead_1039"
+    },
+    {
+      "id": 1148,
+      "className": "RedDot"
+    },
+    {
+      "id": 1146,
+      "className": "ButtonRogueSoul1"
+    },
+    {
+      "id": 1142,
+      "className": "Ca1"
+    },
+    {
+      "id": 1141,
+      "className": "Ca2"
+    },
+    {
+      "id": 1140,
+      "className": "Ca3"
+    },
+    {
+      "id": 1139,
+      "className": "Ca4"
+    },
+    {
+      "id": 1138,
+      "className": "Ca5"
+    },
+    {
+      "id": 1137,
+      "className": "Ca6"
+    },
+    {
+      "id": 1136,
+      "className": "Ca7"
+    },
+    {
+      "id": 1135,
+      "className": "Ca8"
+    },
+    {
+      "id": 1134,
+      "className": "Ca9"
+    },
+    {
+      "id": 1133,
+      "className": "Ca10"
+    },
+    {
+      "id": 1132,
+      "className": "Ca11"
+    },
+    {
+      "id": 1131,
+      "className": "Ca12"
+    },
+    {
+      "id": 1130,
+      "className": "src.elements.BearTrap"
+    },
+    {
+      "id": 1129,
+      "className": "BearTrapAnime"
+    },
+    {
+      "id": 1126,
+      "className": "Feather"
+    },
+    {
+      "id": 1124,
+      "className": "Cc1"
+    },
+    {
+      "id": 1123,
+      "className": "Cc2"
+    },
+    {
+      "id": 1122,
+      "className": "Cc3"
+    },
+    {
+      "id": 1121,
+      "className": "Cc4"
+    },
+    {
+      "id": 1120,
+      "className": "Cc5"
+    },
+    {
+      "id": 1119,
+      "className": "Cc6"
+    },
+    {
+      "id": 1118,
+      "className": "Cc7"
+    },
+    {
+      "id": 1117,
+      "className": "Cc8"
+    },
+    {
+      "id": 1116,
+      "className": "Cc9"
+    },
+    {
+      "id": 1115,
+      "className": "Cc10"
+    },
+    {
+      "id": 1114,
+      "className": "Cc11"
+    },
+    {
+      "id": 1113,
+      "className": "Cc12"
+    },
+    {
+      "id": 1112,
+      "className": "Cc13"
+    },
+    {
+      "id": 1111,
+      "className": "Coin"
+    },
+    {
+      "id": 1110,
+      "className": "CoinFlip"
+    },
+    {
+      "id": 1086,
+      "className": "CCtest"
+    },
+    {
+      "id": 1085,
+      "className": "Ch1"
+    },
+    {
+      "id": 1084,
+      "className": "Ch2"
+    },
+    {
+      "id": 1083,
+      "className": "Ch3"
+    },
+    {
+      "id": 1082,
+      "className": "Ch4"
+    },
+    {
+      "id": 1081,
+      "className": "ruins_hole"
+    },
+    {
+      "id": 1079,
+      "className": "Ch5"
+    },
+    {
+      "id": 1078,
+      "className": "Ch6"
+    },
+    {
+      "id": 1077,
+      "className": "Ch7"
+    },
+    {
+      "id": 1076,
+      "className": "Ch8"
+    },
+    {
+      "id": 1075,
+      "className": "Ch9"
+    },
+    {
+      "id": 1074,
+      "className": "Ch10"
+    },
+    {
+      "id": 1073,
+      "className": "Ch11"
+    },
+    {
+      "id": 1072,
+      "className": "Ch12"
+    },
+    {
+      "id": 1071,
+      "className": "Ch13"
+    },
+    {
+      "id": 1070,
+      "className": "Ch14"
+    },
+    {
+      "id": 1069,
+      "className": "Ch15"
+    },
+    {
+      "id": 1068,
+      "className": "Cm1"
+    },
+    {
+      "id": 1067,
+      "className": "Cm2"
+    },
+    {
+      "id": 1066,
+      "className": "Cm3"
+    },
+    {
+      "id": 1064,
+      "className": "Cm4"
+    },
+    {
+      "id": 1063,
+      "className": "Cm5"
+    },
+    {
+      "id": 1062,
+      "className": "Cm6"
+    },
+    {
+      "id": 1061,
+      "className": "Cm7"
+    },
+    {
+      "id": 1060,
+      "className": "Cm8"
+    },
+    {
+      "id": 1059,
+      "className": "Cm9"
+    },
+    {
+      "id": 1058,
+      "className": "Target"
+    },
+    {
+      "id": 1056,
+      "className": "Cend"
+    },
+    {
+      "id": 1055,
+      "className": "signEnd"
+    },
+    {
+      "id": 1053,
+      "className": "C1"
+    },
+    {
+      "id": 1052,
+      "className": "C2"
+    },
+    {
+      "id": 1051,
+      "className": "Tuto1"
+    },
+    {
+      "id": 1046,
+      "className": "Tuto2"
+    },
+    {
+      "id": 1043,
+      "className": "Tuto3"
+    },
+    {
+      "id": 1039,
+      "className": "TutoSign"
+    },
+    {
+      "id": 1028,
+      "className": "KeyInfo"
+    },
+    {
+      "id": 1025,
+      "className": "KeyGraph"
+    },
+    {
+      "id": 1023,
+      "className": "SeqBossBg1"
+    },
+    {
+      "id": 1022,
+      "className": "SeqBossBg2"
+    },
+    {
+      "id": 1021,
+      "className": "SeqBossBg3"
+    },
+    {
+      "id": 1020,
+      "className": "SeqEngineer1"
+    },
+    {
+      "id": 1019,
+      "className": "SeqEngineer2"
+    },
+    {
+      "id": 1018,
+      "className": "SeqFlower"
+    },
+    {
+      "id": 1017,
+      "className": "SeqHardcore"
+    },
+    {
+      "id": 1012,
+      "className": "SeqLoot1"
+    },
+    {
+      "id": 1010,
+      "className": "SeqLoot2"
+    },
+    {
+      "id": 1009,
+      "className": "SeqLoot3"
+    },
+    {
+      "id": 1007,
+      "className": "SeqProj"
+    },
+    {
+      "id": 1006,
+      "className": "SeqStatue"
+    },
+    {
+      "id": 1004,
+      "className": "RogueSoul2_fla.statue_751"
+    },
+    {
+      "id": 997,
+      "className": "src.characters.RogueChest"
+    },
+    {
+      "id": 996,
+      "className": "bodARogue"
+    },
+    {
+      "id": 991,
+      "className": "bodURogue"
+    },
+    {
+      "id": 969,
+      "className": "weapRogueIn"
+    },
+    {
+      "id": 932,
+      "className": "src.characters.Hand"
+    },
+    {
+      "id": 931,
+      "className": "hanLRogue"
+    },
+    {
+      "id": 911,
+      "className": "SeqWizard"
+    },
+    {
+      "id": 910,
+      "className": "SeqZone"
+    },
+    {
+      "id": 909,
+      "className": "WidthPoint"
+    },
+    {
+      "id": 905,
+      "className": "Rp1"
+    },
+    {
+      "id": 904,
+      "className": "Rp2"
+    },
+    {
+      "id": 903,
+      "className": "Rp3"
+    },
+    {
+      "id": 902,
+      "className": "Rp4"
+    },
+    {
+      "id": 901,
+      "className": "Rp5"
+    },
+    {
+      "id": 900,
+      "className": "Rp6"
+    },
+    {
+      "id": 899,
+      "className": "Rp7"
+    },
+    {
+      "id": 898,
+      "className": "Rp8"
+    },
+    {
+      "id": 897,
+      "className": "Rp9"
+    },
+    {
+      "id": 896,
+      "className": "Rp10"
+    },
+    {
+      "id": 895,
+      "className": "SeqDiveRuins"
+    },
+    {
+      "id": 894,
+      "className": "BushDive"
+    },
+    {
+      "id": 893,
+      "className": "BushDiveAnime"
+    },
+    {
+      "id": 880,
+      "className": "R1"
+    },
+    {
+      "id": 879,
+      "className": "R2"
+    },
+    {
+      "id": 878,
+      "className": "R3"
+    },
+    {
+      "id": 877,
+      "className": "R4"
+    },
+    {
+      "id": 876,
+      "className": "R5"
+    },
+    {
+      "id": 875,
+      "className": "R6"
+    },
+    {
+      "id": 874,
+      "className": "R7"
+    },
+    {
+      "id": 873,
+      "className": "R8"
+    },
+    {
+      "id": 872,
+      "className": "R9"
+    },
+    {
+      "id": 871,
+      "className": "stone_large"
+    },
+    {
+      "id": 869,
+      "className": "R10"
+    },
+    {
+      "id": 868,
+      "className": "R11"
+    },
+    {
+      "id": 866,
+      "className": "building_large_r"
+    },
+    {
+      "id": 864,
+      "className": "R12"
+    },
+    {
+      "id": 863,
+      "className": "plank_grey2"
+    },
+    {
+      "id": 861,
+      "className": "building_hole_r"
+    },
+    {
+      "id": 859,
+      "className": "R13"
+    },
+    {
+      "id": 858,
+      "className": "wall_ruin_2_scalable"
+    },
+    {
+      "id": 856,
+      "className": "R14"
+    },
+    {
+      "id": 855,
+      "className": "stone_symbol"
+    },
+    {
+      "id": 853,
+      "className": "R15"
+    },
+    {
+      "id": 852,
+      "className": "R16"
+    },
+    {
+      "id": 851,
+      "className": "pilasterRuinFore"
+    },
+    {
+      "id": 850,
+      "className": "debris"
+    },
+    {
+      "id": 849,
+      "className": "debris2"
+    },
+    {
+      "id": 846,
+      "className": "R17"
+    },
+    {
+      "id": 845,
+      "className": "R18"
+    },
+    {
+      "id": 842,
+      "className": "moss2"
+    },
+    {
+      "id": 840,
+      "className": "Cross"
+    },
+    {
+      "id": 838,
+      "className": "R19"
+    },
+    {
+      "id": 837,
+      "className": "pillar_ruin"
+    },
+    {
+      "id": 835,
+      "className": "pillar_ruin2Fore"
+    },
+    {
+      "id": 834,
+      "className": "wall_ruins_scalable"
+    },
+    {
+      "id": 832,
+      "className": "pillar_ruin_2"
+    },
+    {
+      "id": 830,
+      "className": "debris1"
+    },
+    {
+      "id": 828,
+      "className": "R20"
+    },
+    {
+      "id": 827,
+      "className": "spikesSmall"
+    },
+    {
+      "id": 826,
+      "className": "pilasterRuin"
+    },
+    {
+      "id": 824,
+      "className": "platform_ruin"
+    },
+    {
+      "id": 822,
+      "className": "building_normal_r"
+    },
+    {
+      "id": 820,
+      "className": "R21"
+    },
+    {
+      "id": 819,
+      "className": "wall_stone"
+    },
+    {
+      "id": 817,
+      "className": "stoneLittle"
+    },
+    {
+      "id": 815,
+      "className": "stone_tall"
+    },
+    {
+      "id": 813,
+      "className": "ParaDefault"
+    },
+    {
+      "id": 811,
+      "className": "bushBerry2"
+    },
+    {
+      "id": 810,
+      "className": "R22"
+    },
+    {
+      "id": 809,
+      "className": "bushFore"
+    },
+    {
+      "id": 808,
+      "className": "waterlily"
+    },
+    {
+      "id": 806,
+      "className": "bushBerry3"
+    },
+    {
+      "id": 805,
+      "className": "tree_big"
+    },
+    {
+      "id": 803,
+      "className": "R23"
+    },
+    {
+      "id": 802,
+      "className": "pillar_woodFore"
+    },
+    {
+      "id": 800,
+      "className": "wall_wood"
+    },
+    {
+      "id": 798,
+      "className": "pillar_wood"
+    },
+    {
+      "id": 796,
+      "className": "tree_bigScale"
+    },
+    {
+      "id": 794,
+      "className": "bushBerry1"
+    },
+    {
+      "id": 783,
+      "className": "Tp1"
+    },
+    {
+      "id": 782,
+      "className": "Tp2"
+    },
+    {
+      "id": 781,
+      "className": "Tp3"
+    },
+    {
+      "id": 780,
+      "className": "Tp4"
+    },
+    {
+      "id": 779,
+      "className": "Tp5"
+    },
+    {
+      "id": 778,
+      "className": "signRight"
+    },
+    {
+      "id": 777,
+      "className": "Tp6"
+    },
+    {
+      "id": 776,
+      "className": "Tp7"
+    },
+    {
+      "id": 774,
+      "className": "Tp8"
+    },
+    {
+      "id": 773,
+      "className": "Tp9"
+    },
+    {
+      "id": 772,
+      "className": "SeqDiveTown"
+    },
+    {
+      "id": 771,
+      "className": "ArcadesForeGlass"
+    },
+    {
+      "id": 770,
+      "className": "glass"
+    },
+    {
+      "id": 768,
+      "className": "T1"
+    },
+    {
+      "id": 767,
+      "className": "T2"
+    },
+    {
+      "id": 766,
+      "className": "T3"
+    },
+    {
+      "id": 765,
+      "className": "T4"
+    },
+    {
+      "id": 764,
+      "className": "T5"
+    },
+    {
+      "id": 763,
+      "className": "T6"
+    },
+    {
+      "id": 762,
+      "className": "T7"
+    },
+    {
+      "id": 761,
+      "className": "WindmillAnime"
+    },
+    {
+      "id": 755,
+      "className": "T8"
+    },
+    {
+      "id": 754,
+      "className": "T9"
+    },
+    {
+      "id": 753,
+      "className": "T10"
+    },
+    {
+      "id": 752,
+      "className": "T11"
+    },
+    {
+      "id": 751,
+      "className": "T12"
+    },
+    {
+      "id": 749,
+      "className": "T13"
+    },
+    {
+      "id": 748,
+      "className": "T14"
+    },
+    {
+      "id": 747,
+      "className": "T15"
+    },
+    {
+      "id": 746,
+      "className": "T16"
+    },
+    {
+      "id": 745,
+      "className": "T17"
+    },
+    {
+      "id": 744,
+      "className": "T18"
+    },
+    {
+      "id": 743,
+      "className": "border_town"
+    },
+    {
+      "id": 741,
+      "className": "T19"
+    },
+    {
+      "id": 740,
+      "className": "T20"
+    },
+    {
+      "id": 738,
+      "className": "pilasterFore"
+    },
+    {
+      "id": 736,
+      "className": "wall_town"
+    },
+    {
+      "id": 734,
+      "className": "wallFore"
+    },
+    {
+      "id": 732,
+      "className": "src.elements.Gate"
+    },
+    {
+      "id": 731,
+      "className": "wall_town_scalable"
+    },
+    {
+      "id": 729,
+      "className": "pilaster"
+    },
+    {
+      "id": 727,
+      "className": "T21"
+    },
+    {
+      "id": 726,
+      "className": "nuage1Fore"
+    },
+    {
+      "id": 723,
+      "className": "window_arabican_town"
+    },
+    {
+      "id": 721,
+      "className": "window_large_town"
+    },
+    {
+      "id": 719,
+      "className": "building_large_town"
+    },
+    {
+      "id": 717,
+      "className": "T22"
+    },
+    {
+      "id": 716,
+      "className": "nuage2Fore"
+    },
+    {
+      "id": 713,
+      "className": "HoleShadow"
+    },
+    {
+      "id": 711,
+      "className": "sewer"
+    },
+    {
+      "id": 709,
+      "className": "T23"
+    },
+    {
+      "id": 708,
+      "className": "ivyFore"
+    },
+    {
+      "id": 707,
+      "className": "townPillarFore"
+    },
+    {
+      "id": 705,
+      "className": "palmLeaf"
+    },
+    {
+      "id": 704,
+      "className": "palmFore"
+    },
+    {
+      "id": 702,
+      "className": "arcadesFore"
+    },
+    {
+      "id": 701,
+      "className": "stonePillar"
+    },
+    {
+      "id": 699,
+      "className": "pillar"
+    },
+    {
+      "id": 697,
+      "className": "cactus2"
+    },
+    {
+      "id": 695,
+      "className": "cactus1"
+    },
+    {
+      "id": 693,
+      "className": "arcades"
+    },
+    {
+      "id": 691,
+      "className": "grass1"
+    },
+    {
+      "id": 689,
+      "className": "palm2"
+    },
+    {
+      "id": 687,
+      "className": "standardRoof"
+    },
+    {
+      "id": 685,
+      "className": "palm"
+    },
+    {
+      "id": 682,
+      "className": "bush1"
+    },
+    {
+      "id": 681,
+      "className": "T24"
+    },
+    {
+      "id": 680,
+      "className": "stoneRoof2"
+    },
+    {
+      "id": 678,
+      "className": "woodPillarRightFore"
+    },
+    {
+      "id": 676,
+      "className": "woodPillarLeftFore"
+    },
+    {
+      "id": 674,
+      "className": "window_square_town"
+    },
+    {
+      "id": 672,
+      "className": "door_wood_town"
+    },
+    {
+      "id": 670,
+      "className": "door_hole_town"
+    },
+    {
+      "id": 668,
+      "className": "building_normal_town"
+    },
+    {
+      "id": 666,
+      "className": "T25"
+    },
+    {
+      "id": 665,
+      "className": "cobbleStone"
+    },
+    {
+      "id": 663,
+      "className": "Helmet"
+    },
+    {
+      "id": 661,
+      "className": "palisade"
+    },
+    {
+      "id": 659,
+      "className": "signArrow"
+    },
+    {
+      "id": 658,
+      "className": "window_thin_town"
+    },
+    {
+      "id": 653,
+      "className": "door_metal_town"
+    },
+    {
+      "id": 651,
+      "className": "building_thin_town"
+    },
+    {
+      "id": 649,
+      "className": "Vp1"
+    },
+    {
+      "id": 648,
+      "className": "Vp2"
+    },
+    {
+      "id": 647,
+      "className": "Vp3"
+    },
+    {
+      "id": 646,
+      "className": "Vp4"
+    },
+    {
+      "id": 645,
+      "className": "Vp5"
+    },
+    {
+      "id": 644,
+      "className": "Vp6"
+    },
+    {
+      "id": 643,
+      "className": "Vp7"
+    },
+    {
+      "id": 640,
+      "className": "Vp8"
+    },
+    {
+      "id": 639,
+      "className": "Vp9"
+    },
+    {
+      "id": 638,
+      "className": "src.elements.Prisoner"
+    },
+    {
+      "id": 637,
+      "className": "prisonerAnime"
+    },
+    {
+      "id": 636,
+      "className": "HelpAlert"
+    },
+    {
+      "id": 628,
+      "className": "plank_town"
+    },
+    {
+      "id": 626,
+      "className": "treeFore"
+    },
+    {
+      "id": 625,
+      "className": "beamRuin"
+    },
+    {
+      "id": 623,
+      "className": "SeqDiveVillage"
+    },
+    {
+      "id": 622,
+      "className": "HayDive"
+    },
+    {
+      "id": 621,
+      "className": "HayDiveAnime"
+    },
+    {
+      "id": 610,
+      "className": "src.elements.DivePoint"
+    },
+    {
+      "id": 607,
+      "className": "V1"
+    },
+    {
+      "id": 606,
+      "className": "V2"
+    },
+    {
+      "id": 605,
+      "className": "V3"
+    },
+    {
+      "id": 604,
+      "className": "V4"
+    },
+    {
+      "id": 603,
+      "className": "branch1"
+    },
+    {
+      "id": 601,
+      "className": "trunk2"
+    },
+    {
+      "id": 599,
+      "className": "palisadeSmall"
+    },
+    {
+      "id": 597,
+      "className": "V5"
+    },
+    {
+      "id": 595,
+      "className": "treeFore1"
+    },
+    {
+      "id": 594,
+      "className": "root2"
+    },
+    {
+      "id": 592,
+      "className": "V6"
+    },
+    {
+      "id": 589,
+      "className": "BirdBlack"
+    },
+    {
+      "id": 586,
+      "className": "wingBlack"
+    },
+    {
+      "id": 580,
+      "className": "tailBlack"
+    },
+    {
+      "id": 576,
+      "className": "BirdWhite"
+    },
+    {
+      "id": 573,
+      "className": "tailWhite"
+    },
+    {
+      "id": 569,
+      "className": "wingWhite"
+    },
+    {
+      "id": 562,
+      "className": "flourBag"
+    },
+    {
+      "id": 560,
+      "className": "beamTree"
+    },
+    {
+      "id": 558,
+      "className": "V7"
+    },
+    {
+      "id": 556,
+      "className": "hay"
+    },
+    {
+      "id": 554,
+      "className": "V8"
+    },
+    {
+      "id": 553,
+      "className": "V9"
+    },
+    {
+      "id": 552,
+      "className": "V10"
+    },
+    {
+      "id": 551,
+      "className": "src.elements.BridgeFragile"
+    },
+    {
+      "id": 550,
+      "className": "BridgeAnime"
+    },
+    {
+      "id": 541,
+      "className": "V11"
+    },
+    {
+      "id": 540,
+      "className": "src.interactiveBoxes.ClothesBox"
+    },
+    {
+      "id": 537,
+      "className": "Roof_lean"
+    },
+    {
+      "id": 535,
+      "className": "pillarLeft"
+    },
+    {
+      "id": 533,
+      "className": "src.interactiveBoxes.Rope"
+    },
+    {
+      "id": 531,
+      "className": "src.interactiveBoxes.HitBox"
+    },
+    {
+      "id": 529,
+      "className": "V12"
+    },
+    {
+      "id": 528,
+      "className": "treeFore3"
+    },
+    {
+      "id": 527,
+      "className": "moss1"
+    },
+    {
+      "id": 525,
+      "className": "bone"
+    },
+    {
+      "id": 523,
+      "className": "root"
+    },
+    {
+      "id": 521,
+      "className": "V13"
+    },
+    {
+      "id": 520,
+      "className": "treeFore2"
+    },
+    {
+      "id": 519,
+      "className": "signSword"
+    },
+    {
+      "id": 516,
+      "className": "V14"
+    },
+    {
+      "id": 515,
+      "className": "bushTop"
+    },
+    {
+      "id": 513,
+      "className": "bushRoot"
+    },
+    {
+      "id": 511,
+      "className": "amphora"
+    },
+    {
+      "id": 507,
+      "className": "palisadeVSmall"
+    },
+    {
+      "id": 503,
+      "className": "straw"
+    },
+    {
+      "id": 501,
+      "className": "building_normal_v"
+    },
+    {
+      "id": 498,
+      "className": "roof_thick"
+    },
+    {
+      "id": 496,
+      "className": "V15"
+    },
+    {
+      "id": 495,
+      "className": "beamShort_town"
+    },
+    {
+      "id": 493,
+      "className": "spikes"
+    },
+    {
+      "id": 490,
+      "className": "Stall"
+    },
+    {
+      "id": 489,
+      "className": "stuffAnime"
+    },
+    {
+      "id": 480,
+      "className": "MerchantAnime"
+    },
+    {
+      "id": 475,
+      "className": "foliage2"
+    },
+    {
+      "id": 473,
+      "className": "foliage3"
+    },
+    {
+      "id": 471,
+      "className": "grass2"
+    },
+    {
+      "id": 469,
+      "className": "grass4"
+    },
+    {
+      "id": 467,
+      "className": "grass3"
+    },
+    {
+      "id": 465,
+      "className": "Champi"
+    },
+    {
+      "id": 464,
+      "className": "ChampiAnime"
+    },
+    {
+      "id": 457,
+      "className": "root3"
+    },
+    {
+      "id": 455,
+      "className": "trunk3"
+    },
+    {
+      "id": 453,
+      "className": "wall_village_scalable"
+    },
+    {
+      "id": 452,
+      "className": "pillarRight"
+    },
+    {
+      "id": 450,
+      "className": "ivy"
+    },
+    {
+      "id": 446,
+      "className": "bush2"
+    },
+    {
+      "id": 444,
+      "className": "branch3"
+    },
+    {
+      "id": 442,
+      "className": "ground_grass"
+    },
+    {
+      "id": 440,
+      "className": "V16"
+    },
+    {
+      "id": 439,
+      "className": "Soulon3"
+    },
+    {
+      "id": 437,
+      "className": "Lamp"
+    },
+    {
+      "id": 435,
+      "className": "platform_brick"
+    },
+    {
+      "id": 434,
+      "className": "brick2"
+    },
+    {
+      "id": 430,
+      "className": "signUp"
+    },
+    {
+      "id": 427,
+      "className": "beam_town"
+    },
+    {
+      "id": 425,
+      "className": "Purse"
+    },
+    {
+      "id": 423,
+      "className": "pillar_town"
+    },
+    {
+      "id": 421,
+      "className": "dangerSign"
+    },
+    {
+      "id": 420,
+      "className": "V17"
+    },
+    {
+      "id": 419,
+      "className": "plankFore"
+    },
+    {
+      "id": 418,
+      "className": "cratePulley"
+    },
+    {
+      "id": 414,
+      "className": "barrelBackground"
+    },
+    {
+      "id": 411,
+      "className": "crateBackground"
+    },
+    {
+      "id": 408,
+      "className": "V18"
+    },
+    {
+      "id": 407,
+      "className": "stone_deco2"
+    },
+    {
+      "id": 405,
+      "className": "barrel"
+    },
+    {
+      "id": 404,
+      "className": "src.elements.Chest"
+    },
+    {
+      "id": 403,
+      "className": "ChestAnime"
+    },
+    {
+      "id": 393,
+      "className": "crate"
+    },
+    {
+      "id": 391,
+      "className": "roof_thin"
+    },
+    {
+      "id": 387,
+      "className": "stone_deco1"
+    },
+    {
+      "id": 384,
+      "className": "window_round_village"
+    },
+    {
+      "id": 382,
+      "className": "signTuto"
+    },
+    {
+      "id": 380,
+      "className": "src.elements.Fan"
+    },
+    {
+      "id": 379,
+      "className": "src.interactiveBoxes.EnemyAttack"
+    },
+    {
+      "id": 378,
+      "className": "fanPart"
+    },
+    {
+      "id": 371,
+      "className": "door_plank"
+    },
+    {
+      "id": 370,
+      "className": "plank2"
+    },
+    {
+      "id": 368,
+      "className": "Sign"
+    },
+    {
+      "id": 366,
+      "className": "papers"
+    },
+    {
+      "id": 364,
+      "className": "building_large_v"
+    },
+    {
+      "id": 362,
+      "className": "plank3"
+    },
+    {
+      "id": 360,
+      "className": "V19"
+    },
+    {
+      "id": 359,
+      "className": "pot"
+    },
+    {
+      "id": 357,
+      "className": "plankFore2"
+    },
+    {
+      "id": 356,
+      "className": "ArmorItem"
+    },
+    {
+      "id": 353,
+      "className": "platform_wood"
+    },
+    {
+      "id": 351,
+      "className": "stoneRoof"
+    },
+    {
+      "id": 349,
+      "className": "wall_village"
+    },
+    {
+      "id": 347,
+      "className": "branch2"
+    },
+    {
+      "id": 345,
+      "className": "foliage1"
+    },
+    {
+      "id": 343,
+      "className": "root1"
+    },
+    {
+      "id": 341,
+      "className": "trunk1"
+    },
+    {
+      "id": 339,
+      "className": "plank_grey1"
+    },
+    {
+      "id": 337,
+      "className": "V20"
+    },
+    {
+      "id": 336,
+      "className": "Ruby"
+    },
+    {
+      "id": 334,
+      "className": "Pearl"
+    },
+    {
+      "id": 332,
+      "className": "Sapphire"
+    },
+    {
+      "id": 330,
+      "className": "Emerald"
+    },
+    {
+      "id": 328,
+      "className": "Cup"
+    },
+    {
+      "id": 326,
+      "className": "Soulon1"
+    },
+    {
+      "id": 324,
+      "className": "Soulon2"
+    },
+    {
+      "id": 321,
+      "className": "Crown"
+    },
+    {
+      "id": 320,
+      "className": "ShineEffect1"
+    },
+    {
+      "id": 316,
+      "className": "src.elements.SwingPoint"
+    },
+    {
+      "id": 313,
+      "className": "src.interactiveBoxes.EnemyBox"
+    },
+    {
+      "id": 312,
+      "className": "roof_solid"
+    },
+    {
+      "id": 310,
+      "className": "src.elements.Soulette"
+    },
+    {
+      "id": 300,
+      "className": "RogueSoul2_fla.projectilesBarrel_1077"
+    },
+    {
+      "id": 298,
+      "className": "ProjectileItem"
+    },
+    {
+      "id": 289,
+      "className": "Sparks"
+    },
+    {
+      "id": 271,
+      "className": "src.elements.Hole"
+    },
+    {
+      "id": 269,
+      "className": "StallEmpty"
+    },
+    {
+      "id": 268,
+      "className": "StallAnime"
+    },
+    {
+      "id": 251,
+      "className": "crack2"
+    },
+    {
+      "id": 249,
+      "className": "roof_triangle"
+    },
+    {
+      "id": 248,
+      "className": "BlockBox"
+    },
+    {
+      "id": 244,
+      "className": "brick1"
+    },
+    {
+      "id": 242,
+      "className": "plank1"
+    },
+    {
+      "id": 240,
+      "className": "window_door_village"
+    },
+    {
+      "id": 238,
+      "className": "crack1"
+    },
+    {
+      "id": 236,
+      "className": "building_thin_v"
+    },
+    {
+      "id": 234,
+      "className": "src.elements.Flower"
+    },
+    {
+      "id": 231,
+      "className": "wall_bg_town"
+    },
+    {
+      "id": 226,
+      "className": "ButtonBack"
+    },
+    {
+      "id": 221,
+      "className": "TakeSoulons1"
+    },
+    {
+      "id": 220,
+      "className": "TakeSoulons2"
+    },
+    {
+      "id": 219,
+      "className": "TakePurse"
+    },
+    {
+      "id": 218,
+      "className": "TakeLamp"
+    },
+    {
+      "id": 217,
+      "className": "TakeHelmet"
+    },
+    {
+      "id": 216,
+      "className": "OpenChest"
+    },
+    {
+      "id": 215,
+      "className": "TakePearl"
+    },
+    {
+      "id": 214,
+      "className": "TakeSapphire"
+    },
+    {
+      "id": 213,
+      "className": "TakeEmerald"
+    },
+    {
+      "id": 212,
+      "className": "TakeRuby"
+    },
+    {
+      "id": 211,
+      "className": "TakeCross"
+    },
+    {
+      "id": 210,
+      "className": "AmbienceForest"
+    },
+    {
+      "id": 209,
+      "className": "AtkBack"
+    },
+    {
+      "id": 208,
+      "className": "AtkBlunt1"
+    },
+    {
+      "id": 207,
+      "className": "AtkBlunt2"
+    },
+    {
+      "id": 206,
+      "className": "AtkDrop"
+    },
+    {
+      "id": 205,
+      "className": "AtkFoot"
+    },
+    {
+      "id": 204,
+      "className": "AtkMagic1"
+    },
+    {
+      "id": 203,
+      "className": "AtkMagic2"
+    },
+    {
+      "id": 202,
+      "className": "AtkOther"
+    },
+    {
+      "id": 201,
+      "className": "AtkPunch"
+    },
+    {
+      "id": 200,
+      "className": "AtkShovel1"
+    },
+    {
+      "id": 199,
+      "className": "AtkShovel2"
+    },
+    {
+      "id": 198,
+      "className": "AtkSword1"
+    },
+    {
+      "id": 197,
+      "className": "AtkSword2"
+    },
+    {
+      "id": 196,
+      "className": "AxeHit"
+    },
+    {
+      "id": 195,
+      "className": "BadgeWon1"
+    },
+    {
+      "id": 194,
+      "className": "BadgeWon2"
+    },
+    {
+      "id": 193,
+      "className": "BadgeWon3"
+    },
+    {
+      "id": 192,
+      "className": "BadgeWon4"
+    },
+    {
+      "id": 191,
+      "className": "BattleClash"
+    },
+    {
+      "id": 190,
+      "className": "BattleStart"
+    },
+    {
+      "id": 189,
+      "className": "Birds"
+    },
+    {
+      "id": 188,
+      "className": "Boing"
+    },
+    {
+      "id": 187,
+      "className": "BombFall"
+    },
+    {
+      "id": 186,
+      "className": "BombFuse"
+    },
+    {
+      "id": 185,
+      "className": "BossGetHit"
+    },
+    {
+      "id": 184,
+      "className": "BounceSign"
+    },
+    {
+      "id": 183,
+      "className": "BounceStall"
+    },
+    {
+      "id": 182,
+      "className": "Bow"
+    },
+    {
+      "id": 181,
+      "className": "BowPull"
+    },
+    {
+      "id": 180,
+      "className": "BowShoot"
+    },
+    {
+      "id": 179,
+      "className": "BrokenGlass"
+    },
+    {
+      "id": 178,
+      "className": "Burning"
+    },
+    {
+      "id": 177,
+      "className": "ButtonClick"
+    },
+    {
+      "id": 176,
+      "className": "ButtonOver"
+    },
+    {
+      "id": 175,
+      "className": "BuyUpgrade"
+    },
+    {
+      "id": 174,
+      "className": "BuySkin"
+    },
+    {
+      "id": 173,
+      "className": "CatchGrip"
+    },
+    {
+      "id": 172,
+      "className": "Cawing"
+    },
+    {
+      "id": 171,
+      "className": "Chains"
+    },
+    {
+      "id": 170,
+      "className": "MusicChallengeEnd"
+    },
+    {
+      "id": 169,
+      "className": "MusicChallenge"
+    },
+    {
+      "id": 168,
+      "className": "MusicChallenge2"
+    },
+    {
+      "id": 167,
+      "className": "ChargeGrowl"
+    },
+    {
+      "id": 166,
+      "className": "Clang"
+    },
+    {
+      "id": 165,
+      "className": "ClothPickUp"
+    },
+    {
+      "id": 164,
+      "className": "CollectCoin"
+    },
+    {
+      "id": 163,
+      "className": "Confirmation"
+    },
+    {
+      "id": 162,
+      "className": "ContentUnlock"
+    },
+    {
+      "id": 161,
+      "className": "MusicCredits"
+    },
+    {
+      "id": 160,
+      "className": "Crowd"
+    },
+    {
+      "id": 159,
+      "className": "CrowdCheer"
+    },
+    {
+      "id": 158,
+      "className": "DodgeGasp"
+    },
+    {
+      "id": 157,
+      "className": "Eagle"
+    },
+    {
+      "id": 156,
+      "className": "EnemyPop"
+    },
+    {
+      "id": 155,
+      "className": "EngineerAlert"
+    },
+    {
+      "id": 154,
+      "className": "SoundError"
+    },
+    {
+      "id": 153,
+      "className": "Failure"
+    },
+    {
+      "id": 152,
+      "className": "FireballEchoe"
+    },
+    {
+      "id": 151,
+      "className": "FireballSound"
+    },
+    {
+      "id": 150,
+      "className": "Flash"
+    },
+    {
+      "id": 149,
+      "className": "FlashCharge"
+    },
+    {
+      "id": 148,
+      "className": "Flip"
+    },
+    {
+      "id": 147,
+      "className": "Foot1"
+    },
+    {
+      "id": 146,
+      "className": "Foot2"
+    },
+    {
+      "id": 145,
+      "className": "Foot3"
+    },
+    {
+      "id": 144,
+      "className": "Foot4"
+    },
+    {
+      "id": 143,
+      "className": "GetTired"
+    },
+    {
+      "id": 142,
+      "className": "GoblinEheh"
+    },
+    {
+      "id": 141,
+      "className": "GoblinScream"
+    },
+    {
+      "id": 140,
+      "className": "GoblinTalk"
+    },
+    {
+      "id": 139,
+      "className": "GoblinTalk2"
+    },
+    {
+      "id": 138,
+      "className": "HayStep"
+    },
+    {
+      "id": 137,
+      "className": "Hit1"
+    },
+    {
+      "id": 136,
+      "className": "Hit2"
+    },
+    {
+      "id": 135,
+      "className": "Hit3"
+    },
+    {
+      "id": 134,
+      "className": "Hit4"
+    },
+    {
+      "id": 133,
+      "className": "Hit5"
+    },
+    {
+      "id": 132,
+      "className": "Hit6"
+    },
+    {
+      "id": 131,
+      "className": "Hit7"
+    },
+    {
+      "id": 130,
+      "className": "Hit8"
+    },
+    {
+      "id": 129,
+      "className": "Hit9"
+    },
+    {
+      "id": 128,
+      "className": "Hit10"
+    },
+    {
+      "id": 127,
+      "className": "Hit11"
+    },
+    {
+      "id": 126,
+      "className": "Hit12"
+    },
+    {
+      "id": 125,
+      "className": "Hit13"
+    },
+    {
+      "id": 124,
+      "className": "Hit14"
+    },
+    {
+      "id": 123,
+      "className": "HitArmor"
+    },
+    {
+      "id": 122,
+      "className": "HitBody"
+    },
+    {
+      "id": 121,
+      "className": "BombHit"
+    },
+    {
+      "id": 120,
+      "className": "HitDagger"
+    },
+    {
+      "id": 119,
+      "className": "DuckHit"
+    },
+    {
+      "id": 118,
+      "className": "HitScreen"
+    },
+    {
+      "id": 117,
+      "className": "HitVoice"
+    },
+    {
+      "id": 116,
+      "className": "HugeImpact"
+    },
+    {
+      "id": 115,
+      "className": "JetLoop"
+    },
+    {
+      "id": 114,
+      "className": "JetStart"
+    },
+    {
+      "id": 113,
+      "className": "Jump1"
+    },
+    {
+      "id": 112,
+      "className": "Jump2"
+    },
+    {
+      "id": 111,
+      "className": "Jump3"
+    },
+    {
+      "id": 110,
+      "className": "LoadMagic"
+    },
+    {
+      "id": 109,
+      "className": "SoundLogo"
+    },
+    {
+      "id": 108,
+      "className": "MagicCultist"
+    },
+    {
+      "id": 107,
+      "className": "MenuTock"
+    },
+    {
+      "id": 106,
+      "className": "MiniExplo"
+    },
+    {
+      "id": 105,
+      "className": "Music100Complete"
+    },
+    {
+      "id": 104,
+      "className": "MusicBoss"
+    },
+    {
+      "id": 103,
+      "className": "MusicGameOver1"
+    },
+    {
+      "id": 102,
+      "className": "MusicGameOver2"
+    },
+    {
+      "id": 101,
+      "className": "MusicLoots"
+    },
+    {
+      "id": 100,
+      "className": "MusicRuins"
+    },
+    {
+      "id": 99,
+      "className": "MusicTitle"
+    },
+    {
+      "id": 98,
+      "className": "MusicTown"
+    },
+    {
+      "id": 97,
+      "className": "MusicTutorial"
+    },
+    {
+      "id": 96,
+      "className": "MusicVictory"
+    },
+    {
+      "id": 95,
+      "className": "MusicVillage"
+    },
+    {
+      "id": 94,
+      "className": "NewData"
+    },
+    {
+      "id": 93,
+      "className": "Completion"
+    },
+    {
+      "id": 92,
+      "className": "NewPath"
+    },
+    {
+      "id": 91,
+      "className": "NewRecord"
+    },
+    {
+      "id": 90,
+      "className": "Notification"
+    },
+    {
+      "id": 89,
+      "className": "ParachuteFloat"
+    },
+    {
+      "id": 88,
+      "className": "ParachuteOpen"
+    },
+    {
+      "id": 87,
+      "className": "Parried"
+    },
+    {
+      "id": 86,
+      "className": "Pop"
+    },
+    {
+      "id": 85,
+      "className": "PrisonBreak"
+    },
+    {
+      "id": 84,
+      "className": "PrisonerHey"
+    },
+    {
+      "id": 83,
+      "className": "PrisonerThanks"
+    },
+    {
+      "id": 82,
+      "className": "ProjFly"
+    },
+    {
+      "id": 81,
+      "className": "ProjStick"
+    },
+    {
+      "id": 80,
+      "className": "PutArmor"
+    },
+    {
+      "id": 79,
+      "className": "RopeHang"
+    },
+    {
+      "id": 78,
+      "className": "ShineBlade"
+    },
+    {
+      "id": 77,
+      "className": "Silence"
+    },
+    {
+      "id": 76,
+      "className": "Sliding"
+    },
+    {
+      "id": 75,
+      "className": "SouletteLaugh1"
+    },
+    {
+      "id": 74,
+      "className": "SouletteLaugh2"
+    },
+    {
+      "id": 73,
+      "className": "SouletteLaugh3"
+    },
+    {
+      "id": 72,
+      "className": "SoulonsCount"
+    },
+    {
+      "id": 71,
+      "className": "SoundLetter"
+    },
+    {
+      "id": 70,
+      "className": "StompSound"
+    },
+    {
+      "id": 69,
+      "className": "Success1"
+    },
+    {
+      "id": 68,
+      "className": "Success2"
+    },
+    {
+      "id": 67,
+      "className": "Swoosh1"
+    },
+    {
+      "id": 66,
+      "className": "Swoosh2"
+    },
+    {
+      "id": 65,
+      "className": "SwooshLarge"
+    },
+    {
+      "id": 64,
+      "className": "SwordEchoe"
+    },
+    {
+      "id": 63,
+      "className": "TakeArmor"
+    },
+    {
+      "id": 62,
+      "className": "TakeBonus"
+    },
+    {
+      "id": 61,
+      "className": "TakeFeather"
+    },
+    {
+      "id": 60,
+      "className": "TakeFeatherEagle"
+    },
+    {
+      "id": 59,
+      "className": "TakeFlower"
+    },
+    {
+      "id": 58,
+      "className": "TakeParachut"
+    },
+    {
+      "id": 57,
+      "className": "TakeProjectile"
+    },
+    {
+      "id": 56,
+      "className": "Teleport"
+    },
+    {
+      "id": 55,
+      "className": "ThrowHeavy"
+    },
+    {
+      "id": 54,
+      "className": "ThrowProjectile"
+    },
+    {
+      "id": 53,
+      "className": "ThunderCharge"
+    },
+    {
+      "id": 52,
+      "className": "ThunderStrike"
+    },
+    {
+      "id": 51,
+      "className": "Tink"
+    },
+    {
+      "id": 50,
+      "className": "TrapBite"
+    },
+    {
+      "id": 49,
+      "className": "Tsoing"
+    },
+    {
+      "id": 48,
+      "className": "TypedLetter"
+    },
+    {
+      "id": 47,
+      "className": "Wind"
+    },
+    {
+      "id": 46,
+      "className": "BridgeBreak"
+    },
+    {
+      "id": 45,
+      "className": "Jolly"
+    },
+    {
+      "id": 44,
+      "className": "EstrangeloEdessa"
+    },
+    {
+      "id": 43,
+      "className": "Finger"
+    },
+    {
+      "id": 42,
+      "className": "DHF"
+    },
+    {
+      "id": 41,
+      "className": "VerdanaBold"
+    },
+    {
+      "id": 40,
+      "className": "ArialBlack"
+    }
+  ]
+}

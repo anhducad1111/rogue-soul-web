@@ -1,0 +1,1541 @@
+/**
+ * Unified Dual-Game Player Profiles & Live Save Inspector Panel for
+ * Rogue Soul 1 & Rogue Soul 2.
+ *
+ * Manages named dual-game profiles (create, switch, export, import, delete),
+ * live AMF3/AMF0 SharedObject telemetry for the active game (RS1 or RS2),
+ * RS2 sandbox presets and custom binary save patching, and guarded active-game
+ * save resets.
+ *
+ * Strictly decoupled from the Ruffle runtime adapter; all persistence flows
+ * through `PlayerProfileManager` and injected callback dependencies.
+ *
+ * Author: Duke Nguyen <duc.nguyen@onethesis.com>
+ */
+
+import { CODEX } from '../core/gameData';
+import {
+  VALID_PROFILE_AVATARS,
+  type PlayerProfileManager,
+  type PlayerProfileRecord,
+  type PlayerProfileSummary,
+  type ProfileAvatar,
+} from '../core/profileManager';
+import {
+  inspectRs1Saves,
+  RS1_MEDALS_MAX,
+  type RogueSoul1SaveSummary,
+} from '../core/rs1SaveInspector';
+import {
+  applySavePatchToBundle,
+  buildPresetSaveBundle,
+  type CustomSavePatch,
+  type SavePresetId,
+} from '../core/saveBuilder';
+import {
+  deriveDefaultStoragePrefix,
+  inspectRuffleSaves,
+  type RogueSoul2SaveSummary,
+} from '../core/saveInspector';
+import { exportRuffleSaveBundle, type GameId } from '../core/solCodec';
+
+export interface ProfilesPanelDeps {
+  profileManager: PlayerProfileManager;
+  getActiveGame: () => GameId;
+  rs1SwfPath: string;
+  rs2SwfPath: string;
+  onProfileSwitched: (profile: PlayerProfileRecord) => Promise<void>;
+  onGameReloadRequired: () => Promise<void>;
+  onSaveUpdated: () => void;
+  onToast: (message: string, variant?: 'info' | 'success' | 'warning' | 'error') => void;
+}
+
+interface AvatarStyleSpec {
+  readonly letter: string;
+  readonly label: string;
+  readonly borderColor: string;
+  readonly background: string;
+  readonly color: string;
+}
+
+interface PresetDescriptor {
+  readonly id: SavePresetId;
+  readonly label: string;
+  readonly detail: string;
+}
+
+interface ProfileButtonEntry {
+  readonly button: HTMLButtonElement;
+  readonly forceDisabled: boolean;
+}
+
+interface AvatarOptionEntry {
+  readonly avatar: ProfileAvatar;
+  readonly button: HTMLButtonElement;
+  readonly onClick: () => void;
+}
+
+const AVATAR_SPECS: Readonly<Record<ProfileAvatar, AvatarStyleSpec>> = {
+  rogue: {
+    letter: 'R',
+    label: 'Rogue',
+    borderColor: 'rgba(220, 38, 38, 0.58)',
+    background: 'radial-gradient(circle at 30% 30%, rgba(220, 38, 38, 0.36), rgba(15, 17, 24, 0.94))',
+    color: '#fecaca',
+  },
+  assassin: {
+    letter: 'A',
+    label: 'Assassin',
+    borderColor: 'rgba(34, 197, 94, 0.55)',
+    background: 'radial-gradient(circle at 30% 30%, rgba(34, 197, 94, 0.32), rgba(13, 20, 18, 0.94))',
+    color: '#bbf7d0',
+  },
+  knight: {
+    letter: 'K',
+    label: 'Knight',
+    borderColor: 'rgba(56, 189, 248, 0.55)',
+    background: 'radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.32), rgba(13, 19, 28, 0.94))',
+    color: '#bae6fd',
+  },
+  mage: {
+    letter: 'M',
+    label: 'Mage',
+    borderColor: 'rgba(168, 85, 247, 0.58)',
+    background: 'radial-gradient(circle at 30% 30%, rgba(168, 85, 247, 0.34), rgba(20, 14, 28, 0.94))',
+    color: '#e9d5ff',
+  },
+  gold: {
+    letter: 'G',
+    label: 'Gold',
+    borderColor: 'rgba(226, 179, 104, 0.72)',
+    background: 'radial-gradient(circle at 30% 30%, rgba(226, 179, 104, 0.38), rgba(24, 19, 11, 0.94))',
+    color: '#fde68a',
+  },
+};
+
+const RS2_SAVE_PRESETS: readonly PresetDescriptor[] = [
+  {
+    id: 'fresh',
+    label: 'Fresh Start',
+    detail: 'Clean 0% campaign reset',
+  },
+  {
+    id: 'allSkills',
+    label: 'All Skills (Zone 6)',
+    detail: 'All parkour skills, 25k Soulons, 30 ★',
+  },
+  {
+    id: 'bossRush',
+    label: 'Boss Rush / Arena',
+    detail: 'All zones, 5 Arenas, maxed upgrades',
+  },
+  {
+    id: 'survival',
+    label: 'Survival Mode',
+    detail: 'Survival unlocked, Black Market gear',
+  },
+  {
+    id: 'maxed100',
+    label: '100% Maxed Sandbox',
+    detail: '174/174 complete, all skins & upgrades',
+  },
+];
+
+const NUMBER_FORMATTER = new Intl.NumberFormat('en-US');
+
+const EMPTY_READ_STORAGE: Pick<Storage, 'length' | 'key' | 'getItem'> = {
+  length: 0,
+  key: () => null,
+  getItem: () => null,
+};
+
+function formatNumber(value: number): string {
+  return NUMBER_FORMATTER.format(Math.max(0, Math.round(value)));
+}
+
+function formatPlayTime(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  if (safeSeconds < 60) {
+    return `${safeSeconds}s`;
+  }
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const seconds = safeSeconds % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  }
+  return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
+}
+
+function toProfileSlug(name: string, fallbackId: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return slug.length > 0 ? slug : fallbackId;
+}
+
+function findPresetDescriptor(id: string | undefined): PresetDescriptor | null {
+  if (!id) {
+    return null;
+  }
+  return RS2_SAVE_PRESETS.find((preset) => preset.id === id) ?? null;
+}
+
+function getGameTitle(gameId: GameId): string {
+  return gameId === 'rs1' ? 'Rogue Soul 1' : 'Rogue Soul 2';
+}
+
+function createEl<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className !== undefined && className.length > 0) {
+    node.className = className;
+  }
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
+
+function applyAvatarStyles(el: HTMLElement, avatar: ProfileAvatar): void {
+  const spec = AVATAR_SPECS[avatar];
+  el.textContent = spec.letter;
+  el.style.borderColor = spec.borderColor;
+  el.style.background = spec.background;
+  el.style.color = spec.color;
+  el.style.fontFamily = 'var(--font-display)';
+  el.style.fontWeight = '800';
+}
+
+function getSafeReadStorage(): Pick<Storage, 'length' | 'key' | 'getItem'> {
+  try {
+    return window.localStorage;
+  } catch {
+    return EMPTY_READ_STORAGE;
+  }
+}
+
+export class ProfilesPanel {
+  private readonly deps: ProfilesPanelDeps;
+  private readonly root: HTMLDivElement;
+
+  // Section 1: Player Profiles
+  private readonly profileListEl: HTMLDivElement;
+  private readonly deleteConfirmBar: HTMLDivElement;
+  private readonly deleteConfirmText: HTMLSpanElement;
+  private readonly deleteConfirmCancelBtn: HTMLButtonElement;
+  private readonly deleteConfirmBtn: HTMLButtonElement;
+  private readonly createFormEl: HTMLFormElement;
+  private readonly newNameInput: HTMLInputElement;
+  private readonly createBtn: HTMLButtonElement;
+  private readonly importProfileBtn: HTMLButtonElement;
+  private readonly importFileInput: HTMLInputElement;
+  private readonly avatarOptions: AvatarOptionEntry[] = [];
+  private profileActionButtons: ProfileButtonEntry[] = [];
+  private cachedProfiles: PlayerProfileSummary[] = [];
+  private selectedAvatar: ProfileAvatar = 'rogue';
+  private pendingDeleteProfileId: string | null = null;
+
+  // Section 2: Active Game Save Inspector & Tools
+  private readonly inspectorHeadingEl: HTMLHeadingElement;
+  private readonly refreshBtn: HTMLButtonElement;
+  private readonly telemetryContainerEl: HTMLDivElement;
+
+  // RS2-only tools (presets + custom patcher)
+  private readonly rs2ToolsContainerEl: HTMLDivElement;
+  private readonly presetGridEl: HTMLDivElement;
+  private readonly presetButtons: HTMLButtonElement[] = [];
+  private readonly soulonsInput: HTMLInputElement;
+  private readonly starsInput: HTMLInputElement;
+  private readonly zonesCheckbox: HTMLInputElement;
+  private readonly skillsCheckbox: HTMLInputElement;
+  private readonly upgradesCheckbox: HTMLInputElement;
+  private readonly arenaCheckbox: HTMLInputElement;
+  private readonly challengesCheckbox: HTMLInputElement;
+  private readonly survivalCheckbox: HTMLInputElement;
+  private readonly skinsCheckbox: HTMLInputElement;
+  private readonly sandboxApplyBtn: HTMLButtonElement;
+
+  // Clear Active Game Save
+  private readonly resetBtn: HTMLButtonElement;
+  private readonly resetConfirmBar: HTMLDivElement;
+  private readonly resetConfirmText: HTMLSpanElement;
+  private readonly resetConfirmCancelBtn: HTMLButtonElement;
+  private readonly resetConfirmBtn: HTMLButtonElement;
+
+  private lastRenderedGame: GameId | null = null;
+  private busy = false;
+  private destroyed = false;
+
+  public constructor(deps: ProfilesPanelDeps) {
+    this.deps = deps;
+
+    this.root = createEl('div', 'hub-panel');
+    this.root.dataset.testid = 'profiles-panel';
+
+    // =========================================================================
+    // Section 1: Player Profiles (Dual-Game RS1 + RS2)
+    // =========================================================================
+    const profilesSection = createEl('section');
+    profilesSection.style.display = 'flex';
+    profilesSection.style.flexDirection = 'column';
+    profilesSection.style.gap = '10px';
+    profilesSection.appendChild(
+      createEl('h3', 'section-heading', 'Player Profiles (RS1 & RS2)'),
+    );
+
+    this.profileListEl = createEl('div', 'profile-list');
+    this.profileListEl.dataset.testid = 'profile-list';
+    profilesSection.appendChild(this.profileListEl);
+
+    // Inline profile delete confirmation bar
+    this.deleteConfirmBar = createEl('div', 'confirm-bar');
+    this.deleteConfirmBar.hidden = true;
+    this.deleteConfirmBar.dataset.testid = 'profile-delete-confirm-bar';
+    this.deleteConfirmBar.setAttribute('role', 'alert');
+
+    this.deleteConfirmText = createEl('span', 'confirm-bar-text');
+    const deleteConfirmActions = createEl('div', 'confirm-bar-actions');
+
+    this.deleteConfirmCancelBtn = createEl('button', 'btn btn-sm btn-ghost', 'Cancel');
+    this.deleteConfirmCancelBtn.type = 'button';
+    this.deleteConfirmCancelBtn.dataset.testid = 'profile-delete-cancel';
+
+    this.deleteConfirmBtn = createEl('button', 'btn btn-sm btn-danger', 'Confirm Delete');
+    this.deleteConfirmBtn.type = 'button';
+    this.deleteConfirmBtn.dataset.testid = 'profile-delete-confirm';
+
+    deleteConfirmActions.append(this.deleteConfirmCancelBtn, this.deleteConfirmBtn);
+    this.deleteConfirmBar.append(this.deleteConfirmText, deleteConfirmActions);
+    profilesSection.appendChild(this.deleteConfirmBar);
+
+    // Create New Profile Form
+    this.createFormEl = createEl('form', 'profile-create-form');
+    this.createFormEl.dataset.testid = 'profile-create-form';
+
+    this.newNameInput = createEl('input', 'profile-input');
+    this.newNameInput.type = 'text';
+    this.newNameInput.placeholder = 'New player name...';
+    this.newNameInput.maxLength = 48;
+    this.newNameInput.autocomplete = 'off';
+    this.newNameInput.dataset.testid = 'profile-new-name';
+    this.newNameInput.setAttribute('aria-label', 'New player name');
+
+    const avatarRow = createEl('div', 'profile-avatar-picker');
+    avatarRow.setAttribute('role', 'group');
+    avatarRow.setAttribute('aria-label', 'Profile avatar');
+
+    const avatarLabel = createEl('span', 'metric-label', 'Avatar');
+    avatarLabel.style.marginRight = '4px';
+    avatarRow.appendChild(avatarLabel);
+
+    for (const avatar of VALID_PROFILE_AVATARS) {
+      const spec = AVATAR_SPECS[avatar];
+      const optBtn = createEl('button', 'profile-avatar-opt');
+      optBtn.type = 'button';
+      optBtn.dataset.testid = `profile-avatar-${avatar}`;
+      optBtn.dataset.avatar = avatar;
+      optBtn.title = spec.label;
+      optBtn.setAttribute('aria-label', `${spec.label} avatar`);
+      optBtn.setAttribute('aria-pressed', avatar === this.selectedAvatar ? 'true' : 'false');
+      applyAvatarStyles(optBtn, avatar);
+      optBtn.style.fontSize = '14px';
+      if (avatar === this.selectedAvatar) {
+        optBtn.classList.add('is-selected');
+      }
+
+      const onClick = (): void => {
+        if (this.destroyed || this.busy) {
+          return;
+        }
+        this.selectAvatar(avatar);
+      };
+      optBtn.addEventListener('click', onClick);
+      avatarRow.appendChild(optBtn);
+      this.avatarOptions.push({ avatar, button: optBtn, onClick });
+    }
+
+    const createActionsRow = createEl('div', 'save-actions');
+
+    this.createBtn = createEl('button', 'btn btn-sm btn-primary', 'Create & Switch');
+    this.createBtn.type = 'submit';
+    this.createBtn.dataset.testid = 'profile-create-btn';
+
+    this.importProfileBtn = createEl(
+      'button',
+      'btn btn-sm btn-secondary',
+      'Import Profile (.json)',
+    );
+    this.importProfileBtn.type = 'button';
+    this.importProfileBtn.dataset.testid = 'profile-import-btn';
+
+    this.importFileInput = createEl('input', 'save-file-input');
+    this.importFileInput.type = 'file';
+    this.importFileInput.accept = '.json,application/json';
+    this.importFileInput.dataset.testid = 'profile-import-input';
+
+    createActionsRow.append(this.createBtn, this.importProfileBtn, this.importFileInput);
+    this.createFormEl.append(this.newNameInput, avatarRow, createActionsRow);
+    profilesSection.appendChild(this.createFormEl);
+    this.root.appendChild(profilesSection);
+
+    this.root.appendChild(createEl('hr', 'divider'));
+
+    // =========================================================================
+    // Section 2: Active Game Save Inspector & Tools
+    // =========================================================================
+    const inspectorSection = createEl('section');
+    inspectorSection.style.display = 'flex';
+    inspectorSection.style.flexDirection = 'column';
+    inspectorSection.style.gap = '12px';
+
+    const inspectorHeader = createEl('div');
+    inspectorHeader.style.display = 'flex';
+    inspectorHeader.style.alignItems = 'center';
+    inspectorHeader.style.justifyContent = 'space-between';
+    inspectorHeader.style.gap = '8px';
+
+    this.inspectorHeadingEl = createEl(
+      'h3',
+      'section-heading',
+      `Live Save Telemetry — ${getGameTitle(this.deps.getActiveGame())}`,
+    );
+    this.inspectorHeadingEl.style.marginBottom = '0';
+    this.inspectorHeadingEl.dataset.testid = 'save-inspector-heading';
+
+    this.refreshBtn = createEl('button', 'btn btn-sm btn-secondary', 'Refresh');
+    this.refreshBtn.type = 'button';
+    this.refreshBtn.dataset.testid = 'save-refresh';
+
+    inspectorHeader.append(this.inspectorHeadingEl, this.refreshBtn);
+    inspectorSection.appendChild(inspectorHeader);
+
+    // Dynamic telemetry metrics container
+    this.telemetryContainerEl = createEl('div');
+    this.telemetryContainerEl.style.display = 'flex';
+    this.telemetryContainerEl.style.flexDirection = 'column';
+    this.telemetryContainerEl.style.gap = '10px';
+    inspectorSection.appendChild(this.telemetryContainerEl);
+
+    // RS2-only tools container (Sandbox Presets + Custom Save Patcher)
+    this.rs2ToolsContainerEl = createEl('div');
+    this.rs2ToolsContainerEl.dataset.testid = 'rs2-save-tools';
+    this.rs2ToolsContainerEl.style.display = 'flex';
+    this.rs2ToolsContainerEl.style.flexDirection = 'column';
+    this.rs2ToolsContainerEl.style.gap = '12px';
+
+    // 2a. RS2 Sandbox Presets
+    const presetsWrap = createEl('div');
+    presetsWrap.appendChild(createEl('h4', 'section-heading', 'RS2 Sandbox Presets'));
+
+    this.presetGridEl = createEl('div', 'preset-grid');
+    for (const preset of RS2_SAVE_PRESETS) {
+      const chip = createEl('button', 'preset-chip');
+      chip.type = 'button';
+      chip.dataset.testid = `preset-save-${preset.id}`;
+      chip.dataset.presetId = preset.id;
+
+      const chipTitle = createEl('span', undefined, preset.label);
+      const chipDetail = createEl('span', 'modal-subtitle', preset.detail);
+      chip.append(chipTitle, chipDetail);
+
+      this.presetButtons.push(chip);
+      this.presetGridEl.appendChild(chip);
+    }
+    presetsWrap.appendChild(this.presetGridEl);
+    this.rs2ToolsContainerEl.appendChild(presetsWrap);
+
+    // 2b. Custom RS2 Save Patcher
+    const patcherWrap = createEl('div');
+    patcherWrap.appendChild(createEl('h4', 'section-heading', 'Custom RS2 Save Patcher'));
+
+    const sandboxEditor = createEl('div', 'sandbox-editor');
+
+    const numericRow = createEl('div', 'sandbox-row');
+    numericRow.style.justifyContent = 'flex-start';
+
+    const soulonsLabel = createEl('label');
+    soulonsLabel.style.display = 'inline-flex';
+    soulonsLabel.style.alignItems = 'center';
+    soulonsLabel.style.gap = '8px';
+    this.soulonsInput = createEl('input', 'sandbox-input');
+    this.soulonsInput.type = 'number';
+    this.soulonsInput.min = '0';
+    this.soulonsInput.step = '100';
+    this.soulonsInput.dataset.testid = 'sandbox-soulons';
+    soulonsLabel.append(createEl('span', undefined, 'Soulons'), this.soulonsInput);
+
+    const starsLabel = createEl('label');
+    starsLabel.style.display = 'inline-flex';
+    starsLabel.style.alignItems = 'center';
+    starsLabel.style.gap = '8px';
+    this.starsInput = createEl('input', 'sandbox-input');
+    this.starsInput.type = 'number';
+    this.starsInput.min = '0';
+    this.starsInput.step = '1';
+    this.starsInput.dataset.testid = 'sandbox-stars';
+    starsLabel.append(createEl('span', undefined, 'Stars'), this.starsInput);
+
+    numericRow.append(soulonsLabel, starsLabel);
+
+    const flagsRow = createEl('div', 'sandbox-row');
+    flagsRow.style.justifyContent = 'flex-start';
+
+    const buildCheckbox = (
+      labelText: string,
+      testId: string,
+    ): { field: HTMLLabelElement; input: HTMLInputElement } => {
+      const field = createEl('label');
+      field.style.display = 'inline-flex';
+      field.style.alignItems = 'center';
+      field.style.gap = '6px';
+      field.style.cursor = 'pointer';
+      const input = createEl('input');
+      input.type = 'checkbox';
+      input.dataset.testid = testId;
+      field.append(input, createEl('span', undefined, labelText));
+      return { field, input };
+    };
+
+    const zonesField = buildCheckbox('Unlock All Zones', 'sandbox-zones');
+    const skillsField = buildCheckbox('Unlock All Skills', 'sandbox-skills');
+    const upgradesField = buildCheckbox('Max Upgrades', 'sandbox-upgrades');
+    const arenaField = buildCheckbox('Unlock Arena', 'sandbox-arena');
+    const challengesField = buildCheckbox('Unlock Challenges', 'sandbox-challenges');
+    const survivalField = buildCheckbox('Unlock Survival', 'sandbox-survival');
+    const skinsField = buildCheckbox('Unlock All Skins', 'sandbox-skins');
+
+    this.zonesCheckbox = zonesField.input;
+    this.skillsCheckbox = skillsField.input;
+    this.upgradesCheckbox = upgradesField.input;
+    this.arenaCheckbox = arenaField.input;
+    this.challengesCheckbox = challengesField.input;
+    this.survivalCheckbox = survivalField.input;
+    this.skinsCheckbox = skinsField.input;
+
+    flagsRow.append(
+      zonesField.field,
+      skillsField.field,
+      upgradesField.field,
+      arenaField.field,
+      challengesField.field,
+      survivalField.field,
+      skinsField.field,
+    );
+
+    const applyRow = createEl('div', 'sandbox-row');
+    const patchHint = createEl(
+      'span',
+      'modal-subtitle',
+      'Patches active profile RS2 .sol saves and reloads.',
+    );
+    this.sandboxApplyBtn = createEl('button', 'btn btn-sm btn-primary', 'Apply Custom Patch');
+    this.sandboxApplyBtn.type = 'button';
+    this.sandboxApplyBtn.dataset.testid = 'sandbox-apply';
+    applyRow.append(patchHint, this.sandboxApplyBtn);
+
+    sandboxEditor.append(numericRow, flagsRow, applyRow);
+    patcherWrap.appendChild(sandboxEditor);
+    this.rs2ToolsContainerEl.appendChild(patcherWrap);
+    inspectorSection.appendChild(this.rs2ToolsContainerEl);
+
+    // 2c. Clear Active Game Save + Inline Two-Step Confirm Bar
+    const dangerRow = createEl('div', 'save-actions');
+    this.resetBtn = createEl('button', 'btn btn-sm btn-danger', 'Clear Active Game Save');
+    this.resetBtn.type = 'button';
+    this.resetBtn.dataset.testid = 'save-reset';
+    dangerRow.appendChild(this.resetBtn);
+    inspectorSection.appendChild(dangerRow);
+
+    this.resetConfirmBar = createEl('div', 'confirm-bar');
+    this.resetConfirmBar.hidden = true;
+    this.resetConfirmBar.dataset.testid = 'save-reset-confirm-bar';
+    this.resetConfirmBar.setAttribute('role', 'alert');
+
+    this.resetConfirmText = createEl('span', 'confirm-bar-text');
+    const resetConfirmActions = createEl('div', 'confirm-bar-actions');
+
+    this.resetConfirmCancelBtn = createEl('button', 'btn btn-sm btn-ghost', 'Cancel');
+    this.resetConfirmCancelBtn.type = 'button';
+    this.resetConfirmCancelBtn.dataset.testid = 'save-reset-cancel';
+
+    this.resetConfirmBtn = createEl('button', 'btn btn-sm btn-danger', 'Confirm Clear');
+    this.resetConfirmBtn.type = 'button';
+    this.resetConfirmBtn.dataset.testid = 'save-reset-confirm';
+
+    resetConfirmActions.append(this.resetConfirmCancelBtn, this.resetConfirmBtn);
+    this.resetConfirmBar.append(this.resetConfirmText, resetConfirmActions);
+    inspectorSection.appendChild(this.resetConfirmBar);
+
+    this.root.appendChild(inspectorSection);
+
+    // Bind events
+    this.profileListEl.addEventListener('click', this.handleProfileListClick);
+    this.deleteConfirmCancelBtn.addEventListener('click', this.handleDeleteCancelClick);
+    this.deleteConfirmBtn.addEventListener('click', this.handleDeleteConfirmClick);
+    this.createFormEl.addEventListener('submit', this.handleCreateFormSubmit);
+    this.importProfileBtn.addEventListener('click', this.handleImportBtnClick);
+    this.importFileInput.addEventListener('change', this.handleImportFileChange);
+    this.refreshBtn.addEventListener('click', this.handleRefreshClick);
+    this.presetGridEl.addEventListener('click', this.handlePresetGridClick);
+    this.sandboxApplyBtn.addEventListener('click', this.handleSandboxApplyClick);
+    this.resetBtn.addEventListener('click', this.handleResetRequestClick);
+    this.resetConfirmCancelBtn.addEventListener('click', this.handleResetCancelClick);
+    this.resetConfirmBtn.addEventListener('click', this.handleResetConfirmClick);
+
+    this.refresh();
+  }
+
+  public getElement(): HTMLElement {
+    return this.root;
+  }
+
+  public refresh(): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    const activeGame = this.deps.getActiveGame();
+    if (this.lastRenderedGame !== null && this.lastRenderedGame !== activeGame) {
+      this.resetConfirmBar.hidden = true;
+    }
+    this.lastRenderedGame = activeGame;
+
+    this.renderProfiles();
+    this.renderActiveGameInspector(activeGame);
+  }
+
+  public destroy(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.destroyed = true;
+    this.busy = false;
+
+    this.profileListEl.removeEventListener('click', this.handleProfileListClick);
+    this.deleteConfirmCancelBtn.removeEventListener('click', this.handleDeleteCancelClick);
+    this.deleteConfirmBtn.removeEventListener('click', this.handleDeleteConfirmClick);
+    this.createFormEl.removeEventListener('submit', this.handleCreateFormSubmit);
+    this.importProfileBtn.removeEventListener('click', this.handleImportBtnClick);
+    this.importFileInput.removeEventListener('change', this.handleImportFileChange);
+    this.refreshBtn.removeEventListener('click', this.handleRefreshClick);
+    this.presetGridEl.removeEventListener('click', this.handlePresetGridClick);
+    this.sandboxApplyBtn.removeEventListener('click', this.handleSandboxApplyClick);
+    this.resetBtn.removeEventListener('click', this.handleResetRequestClick);
+    this.resetConfirmCancelBtn.removeEventListener('click', this.handleResetCancelClick);
+    this.resetConfirmBtn.removeEventListener('click', this.handleResetConfirmClick);
+
+    for (const opt of this.avatarOptions) {
+      opt.button.removeEventListener('click', opt.onClick);
+    }
+    this.avatarOptions.length = 0;
+    this.profileActionButtons.length = 0;
+
+    this.root.remove();
+  }
+
+  private selectAvatar(avatar: ProfileAvatar): void {
+    this.selectedAvatar = avatar;
+    for (const opt of this.avatarOptions) {
+      const selected = opt.avatar === avatar;
+      opt.button.classList.toggle('is-selected', selected);
+      opt.button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    }
+  }
+
+  private hideConfirmBars(): void {
+    this.deleteConfirmBar.hidden = true;
+    this.pendingDeleteProfileId = null;
+    this.resetConfirmBar.hidden = true;
+  }
+
+  private resetSandboxCheckboxes(): void {
+    this.zonesCheckbox.checked = false;
+    this.skillsCheckbox.checked = false;
+    this.upgradesCheckbox.checked = false;
+    this.arenaCheckbox.checked = false;
+    this.challengesCheckbox.checked = false;
+    this.survivalCheckbox.checked = false;
+    this.skinsCheckbox.checked = false;
+  }
+
+  private setBusy(nextBusy: boolean): void {
+    this.busy = nextBusy;
+    this.newNameInput.disabled = nextBusy;
+    this.createBtn.disabled = nextBusy;
+    this.importProfileBtn.disabled = nextBusy;
+    this.deleteConfirmCancelBtn.disabled = nextBusy;
+    this.deleteConfirmBtn.disabled = nextBusy;
+    this.refreshBtn.disabled = nextBusy;
+    this.sandboxApplyBtn.disabled = nextBusy;
+    this.soulonsInput.disabled = nextBusy;
+    this.starsInput.disabled = nextBusy;
+    this.zonesCheckbox.disabled = nextBusy;
+    this.skillsCheckbox.disabled = nextBusy;
+    this.upgradesCheckbox.disabled = nextBusy;
+    this.arenaCheckbox.disabled = nextBusy;
+    this.challengesCheckbox.disabled = nextBusy;
+    this.survivalCheckbox.disabled = nextBusy;
+    this.skinsCheckbox.disabled = nextBusy;
+    this.resetBtn.disabled = nextBusy;
+    this.resetConfirmCancelBtn.disabled = nextBusy;
+    this.resetConfirmBtn.disabled = nextBusy;
+
+    for (const opt of this.avatarOptions) {
+      opt.button.disabled = nextBusy;
+    }
+
+    for (const presetBtn of this.presetButtons) {
+      presetBtn.disabled = nextBusy;
+    }
+
+    for (const entry of this.profileActionButtons) {
+      entry.button.disabled = nextBusy || entry.forceDisabled;
+    }
+  }
+
+  private inspectLiveRs1(): RogueSoul1SaveSummary {
+    const fallbackPrefix = deriveDefaultStoragePrefix(
+      window.location.hostname,
+      this.deps.rs1SwfPath,
+    );
+    return inspectRs1Saves(getSafeReadStorage(), {
+      swfPathMatch: this.deps.rs1SwfPath,
+      fallbackPrefix,
+    });
+  }
+
+  private inspectLiveRs2(): RogueSoul2SaveSummary {
+    const fallbackPrefix = deriveDefaultStoragePrefix(
+      window.location.hostname,
+      this.deps.rs2SwfPath,
+    );
+    return inspectRuffleSaves(getSafeReadStorage(), {
+      swfPathMatch: this.deps.rs2SwfPath,
+      fallbackPrefix,
+    });
+  }
+
+  private renderProfiles(): void {
+    let profiles: PlayerProfileSummary[];
+    try {
+      profiles = this.deps.profileManager.listProfiles();
+    } catch {
+      profiles = [];
+    }
+
+    this.cachedProfiles = profiles;
+    this.profileActionButtons = [];
+    this.profileListEl.replaceChildren();
+
+    const canDeleteAny = profiles.length > 1;
+
+    for (const profile of profiles) {
+      const card = createEl('div', profile.isActive ? 'profile-card is-active' : 'profile-card');
+      card.dataset.testid = `profile-card-${profile.id}`;
+      card.style.flexWrap = 'wrap';
+
+      const avatarEl = createEl('span', 'profile-avatar');
+      avatarEl.setAttribute('aria-hidden', 'true');
+      avatarEl.title = AVATAR_SPECS[profile.avatar].label;
+      applyAvatarStyles(avatarEl, profile.avatar);
+      avatarEl.style.fontSize = '16px';
+
+      const infoEl = createEl('div', 'profile-info');
+      infoEl.style.minWidth = '175px';
+
+      const nameRow = createEl('div');
+      nameRow.style.display = 'flex';
+      nameRow.style.alignItems = 'center';
+      nameRow.style.gap = '6px';
+      nameRow.style.minWidth = '0';
+
+      const nameEl = createEl('span', 'profile-name', profile.name);
+      nameRow.appendChild(nameEl);
+
+      if (profile.isActive) {
+        const activePill = createEl('span', 'stat-pill stat-pill--gold', 'ACTIVE');
+        activePill.style.fontSize = '10px';
+        activePill.style.fontWeight = '700';
+        nameRow.appendChild(activePill);
+      }
+
+      const statsRow = createEl('div', 'profile-stats-row');
+      const rs1Pill = createEl(
+        'span',
+        profile.rs1HasData ? 'stat-pill stat-pill--emerald' : 'stat-pill stat-pill--slate',
+        `RS1: ${profile.rs1CompletionPercent}%`,
+      );
+      const rs2Pill = createEl(
+        'span',
+        profile.rs2HasData ? 'stat-pill stat-pill--gold' : 'stat-pill stat-pill--slate',
+        `RS2: ${profile.rs2ProgressPercent}% • ${formatNumber(profile.rs2Soulons)} Soulons`,
+      );
+      statsRow.append(rs1Pill, rs2Pill);
+
+      infoEl.append(nameRow, statsRow);
+
+      const actionsEl = createEl('div', 'profile-actions');
+      actionsEl.style.marginLeft = 'auto';
+
+      const switchBtn = createEl(
+        'button',
+        profile.isActive ? 'btn btn-sm btn-secondary' : 'btn btn-sm btn-primary',
+        'Switch',
+      );
+      switchBtn.type = 'button';
+      switchBtn.dataset.testid = `profile-switch-${profile.id}`;
+      switchBtn.dataset.profileAction = 'switch';
+      switchBtn.dataset.profileId = profile.id;
+      switchBtn.disabled = profile.isActive || this.busy;
+      this.profileActionButtons.push({ button: switchBtn, forceDisabled: profile.isActive });
+
+      const exportBtn = createEl('button', 'btn btn-sm btn-secondary', 'Export');
+      exportBtn.type = 'button';
+      exportBtn.dataset.testid = `profile-export-${profile.id}`;
+      exportBtn.dataset.profileAction = 'export';
+      exportBtn.dataset.profileId = profile.id;
+      exportBtn.disabled = this.busy;
+      this.profileActionButtons.push({ button: exportBtn, forceDisabled: false });
+
+      const deleteBtn = createEl('button', 'btn btn-sm btn-danger', 'Delete');
+      deleteBtn.type = 'button';
+      deleteBtn.dataset.testid = `profile-delete-${profile.id}`;
+      deleteBtn.dataset.profileAction = 'delete';
+      deleteBtn.dataset.profileId = profile.id;
+      const deleteDisabled = !canDeleteAny;
+      deleteBtn.disabled = deleteDisabled || this.busy;
+      this.profileActionButtons.push({ button: deleteBtn, forceDisabled: deleteDisabled });
+
+      actionsEl.append(switchBtn, exportBtn, deleteBtn);
+      card.append(avatarEl, infoEl, actionsEl);
+      this.profileListEl.appendChild(card);
+    }
+
+    if (
+      this.pendingDeleteProfileId !== null &&
+      !profiles.some((p) => p.id === this.pendingDeleteProfileId)
+    ) {
+      this.deleteConfirmBar.hidden = true;
+      this.pendingDeleteProfileId = null;
+    }
+  }
+
+  private renderActiveGameInspector(activeGame: GameId): void {
+    this.inspectorHeadingEl.textContent = `Live Save Telemetry — ${getGameTitle(activeGame)}`;
+    this.rs2ToolsContainerEl.hidden = activeGame !== 'rs2';
+
+    if (activeGame === 'rs2') {
+      const summary = this.inspectLiveRs2();
+      this.soulonsInput.value = String(summary.soulons);
+      this.starsInput.value = String(summary.starsAvailable);
+      this.renderRs2Metrics(summary);
+    } else {
+      const summary = this.inspectLiveRs1();
+      this.renderRs1Metrics(summary);
+    }
+  }
+
+  private renderRs2Metrics(summary: RogueSoul2SaveSummary): void {
+    this.telemetryContainerEl.replaceChildren();
+
+    if (!summary.hasSaveData) {
+      this.telemetryContainerEl.appendChild(
+        createEl(
+          'div',
+          'save-status-note',
+          'No Rogue Soul 2 save data found for the active profile yet. Play a run or apply a preset below.',
+        ),
+      );
+    }
+
+    const metricsGrid = createEl('div', 'save-metrics-grid');
+
+    // Overall Completion
+    const completionCard = createEl('div', 'metric-card metric-card--highlight');
+    completionCard.appendChild(createEl('span', 'metric-label', 'Overall Completion'));
+    const progressValue = createEl(
+      'span',
+      'metric-value',
+      `${summary.overallProgressPercent}%`,
+    );
+    progressValue.dataset.testid = 'save-progress-value';
+    const progressSub = createEl(
+      'span',
+      'metric-sub',
+      `${summary.overallProgressPoints} / ${CODEX.meta.completionPointsMax} pts`,
+    );
+    const progressTrack = createEl('div', 'progress-track');
+    const progressFill = createEl('div', 'progress-fill');
+    progressFill.style.width = `${Math.max(0, Math.min(100, summary.overallProgressPercent))}%`;
+    progressTrack.appendChild(progressFill);
+    completionCard.append(progressValue, progressSub, progressTrack);
+    metricsGrid.appendChild(completionCard);
+
+    // Soulons
+    const soulonsCard = createEl('div', 'metric-card');
+    soulonsCard.append(
+      createEl('span', 'metric-label', 'Soulons'),
+      createEl('span', 'metric-value', formatNumber(summary.soulons)),
+      createEl(
+        'span',
+        'metric-sub',
+        `${summary.skinsOwnedCount} / ${summary.skinsTotalCount} Skins`,
+      ),
+    );
+    metricsGrid.appendChild(soulonsCard);
+
+    // Stars
+    const starsCard = createEl('div', 'metric-card');
+    starsCard.append(
+      createEl('span', 'metric-label', 'Stars'),
+      createEl(
+        'span',
+        'metric-value',
+        `${summary.starsAvailable + summary.starsSpent} / ${CODEX.meta.starsMax}`,
+      ),
+      createEl(
+        'span',
+        'metric-sub',
+        `${summary.starsAvailable} avail · ${summary.starsSpent} spent`,
+      ),
+    );
+    metricsGrid.appendChild(starsCard);
+
+    // Zones
+    const zonesCard = createEl('div', 'metric-card');
+    zonesCard.append(
+      createEl('span', 'metric-label', 'Zones'),
+      createEl('span', 'metric-value', `${summary.zonesCompleted} / 10`),
+      createEl(
+        'span',
+        'metric-sub',
+        `${summary.zonesPerfect} Perfect · ${summary.prisonersFreed}/30 Prisoners · ${summary.missionsCompleted}/30 Missions`,
+      ),
+    );
+    metricsGrid.appendChild(zonesCard);
+
+    // Kills
+    const killsCard = createEl('div', 'metric-card');
+    killsCard.append(
+      createEl('span', 'metric-label', 'Kills'),
+      createEl('span', 'metric-value', formatNumber(summary.totalKills)),
+      createEl(
+        'span',
+        'metric-sub',
+        `Combo ×${summary.bestCombo} · ${formatPlayTime(summary.timePlayedSeconds)}`,
+      ),
+    );
+    metricsGrid.appendChild(killsCard);
+
+    // Challenge / Arena / Survival Summary
+    const endgameCard = createEl('div', 'metric-card');
+    const survivalLabel =
+      summary.survivalUnlocked ||
+      summary.survivalBestDistance > 0 ||
+      summary.survivalBestScore > 0
+        ? `Survival: ${formatNumber(summary.survivalBestDistance)}m / ${formatNumber(summary.survivalBestScore)} pts`
+        : 'Survival: Locked';
+    endgameCard.append(
+      createEl('span', 'metric-label', 'Challenge / Arena / Survival'),
+      createEl(
+        'span',
+        'metric-value',
+        `${summary.challengeStars}/48 ★ · ${summary.arenaMedals}/5 Arena`,
+      ),
+      createEl('span', 'metric-sub', survivalLabel),
+    );
+    metricsGrid.appendChild(endgameCard);
+
+    this.telemetryContainerEl.appendChild(metricsGrid);
+
+    if (summary.decodeErrors.length > 0) {
+      const warn = createEl(
+        'div',
+        'save-status-note',
+        `Decode warnings (${summary.decodeErrors.length}): ${summary.decodeErrors.join(', ')}.`,
+      );
+      warn.style.borderColor = 'var(--border-crimson)';
+      warn.style.color = '#fecaca';
+      this.telemetryContainerEl.appendChild(warn);
+    }
+  }
+
+  private renderRs1Metrics(summary: RogueSoul1SaveSummary): void {
+    this.telemetryContainerEl.replaceChildren();
+
+    if (!summary.hasSaveData) {
+      this.telemetryContainerEl.appendChild(
+        createEl(
+          'div',
+          'save-status-note',
+          'No Rogue Soul 1 save data found for the active profile yet. Start playing to generate SharedObjects.',
+        ),
+      );
+    }
+
+    const metricsGrid = createEl('div', 'save-metrics-grid');
+
+    // Completion %
+    const completionCard = createEl('div', 'metric-card metric-card--highlight');
+    completionCard.appendChild(createEl('span', 'metric-label', 'Completion %'));
+    const progressValue = createEl(
+      'span',
+      'metric-value',
+      `${summary.completionPercent}%`,
+    );
+    progressValue.dataset.testid = 'save-progress-value';
+    const progressSub = createEl(
+      'span',
+      'metric-sub',
+      `${summary.awardsUnlocked}/${summary.awardsTotal} Awards · ${summary.medalsTotal}/${RS1_MEDALS_MAX} Medals`,
+    );
+    const progressTrack = createEl('div', 'progress-track');
+    const progressFill = createEl('div', 'progress-fill');
+    progressFill.style.width = `${Math.max(0, Math.min(100, summary.completionPercent))}%`;
+    progressTrack.appendChild(progressFill);
+    completionCard.append(progressValue, progressSub, progressTrack);
+    metricsGrid.appendChild(completionCard);
+
+    // Best Score
+    const bestScoreCard = createEl('div', 'metric-card');
+    bestScoreCard.append(
+      createEl('span', 'metric-label', 'Best Score'),
+      createEl('span', 'metric-value', formatNumber(summary.bestScore)),
+      createEl('span', 'metric-sub', `Best Combo ×${summary.bestCombo}`),
+    );
+    metricsGrid.appendChild(bestScoreCard);
+
+    // Best Distance (m)
+    const bestDistanceCard = createEl('div', 'metric-card');
+    bestDistanceCard.append(
+      createEl('span', 'metric-label', 'Best Distance (m)'),
+      createEl('span', 'metric-value', `${formatNumber(summary.bestDistance)} m`),
+      createEl('span', 'metric-sub', `Time: ${formatPlayTime(summary.timePlayedSeconds)}`),
+    );
+    metricsGrid.appendChild(bestDistanceCard);
+
+    // Best Zone
+    const bestZoneCard = createEl('div', 'metric-card');
+    bestZoneCard.append(
+      createEl('span', 'metric-label', 'Best Zone'),
+      createEl('span', 'metric-value', `Zone ${summary.bestZone}`),
+      createEl('span', 'metric-sub', `${summary.rawKeyCount} LSO Keys`),
+    );
+    metricsGrid.appendChild(bestZoneCard);
+
+    // Total Kills
+    const totalKillsCard = createEl('div', 'metric-card');
+    totalKillsCard.append(
+      createEl('span', 'metric-label', 'Total Kills'),
+      createEl('span', 'metric-value', formatNumber(summary.totalKills)),
+      createEl('span', 'metric-sub', 'Enemies Defeated'),
+    );
+    metricsGrid.appendChild(totalKillsCard);
+
+    // Skin & Weapon
+    const loadoutCard = createEl('div', 'metric-card');
+    const skinValueEl = createEl('span', 'metric-value', summary.equippedSkin);
+    skinValueEl.style.fontSize = '15px';
+    loadoutCard.append(
+      createEl('span', 'metric-label', 'Skin & Weapon'),
+      skinValueEl,
+      createEl('span', 'metric-sub', `Weapon: ${summary.equippedWeapon}`),
+    );
+    metricsGrid.appendChild(loadoutCard);
+
+    this.telemetryContainerEl.appendChild(metricsGrid);
+
+    // Status Badges (Tutorial, Game Completed, Challenges Unlocked)
+    const badgesRow = createEl('div', 'codex-meta');
+    badgesRow.style.marginTop = '2px';
+
+    const tutorialBadge = createEl(
+      'span',
+      `progress-badge ${summary.tutorialDone ? 'is-done' : 'is-locked'}`,
+      summary.tutorialDone ? '✓ Tutorial' : 'Tutorial',
+    );
+    const completedBadge = createEl(
+      'span',
+      `progress-badge ${summary.gameCompleted ? 'is-done' : 'is-locked'}`,
+      summary.gameCompleted ? '✓ Game Completed' : 'Game Completed',
+    );
+    const challengesBadge = createEl(
+      'span',
+      `progress-badge ${summary.challengesUnlocked ? 'is-unlocked' : 'is-locked'}`,
+      summary.challengesUnlocked ? '✓ Challenges Unlocked' : 'Challenges Unlocked',
+    );
+
+    badgesRow.append(tutorialBadge, completedBadge, challengesBadge);
+    this.telemetryContainerEl.appendChild(badgesRow);
+
+    if (summary.decodeErrors.length > 0) {
+      const warn = createEl(
+        'div',
+        'save-status-note',
+        `Decode warnings (${summary.decodeErrors.length}): ${summary.decodeErrors.join(', ')}.`,
+      );
+      warn.style.borderColor = 'var(--border-crimson)';
+      warn.style.color = '#fecaca';
+      this.telemetryContainerEl.appendChild(warn);
+    }
+  }
+
+  // ===========================================================================
+  // Event Handlers
+  // ===========================================================================
+
+  private readonly handleProfileListClick = (event: MouseEvent): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const button = target.closest('button[data-profile-action]');
+    if (!(button instanceof HTMLButtonElement) || button.disabled) {
+      return;
+    }
+    const action = button.dataset.profileAction;
+    const profileId = button.dataset.profileId;
+    if (!action || !profileId) {
+      return;
+    }
+
+    if (action === 'switch') {
+      void this.executeSwitchProfile(profileId);
+    } else if (action === 'export') {
+      this.executeExportProfile(profileId);
+    } else if (action === 'delete') {
+      this.requestDeleteProfile(profileId);
+    }
+  };
+
+  private async executeSwitchProfile(profileId: string): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.setBusy(true);
+    try {
+      this.hideConfirmBars();
+      const switched = this.deps.profileManager.switchProfile(profileId);
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onProfileSwitched(switched);
+      if (!this.destroyed) {
+        this.refresh();
+      }
+      this.deps.onToast(`Switched to profile "${switched.name}".`, 'success');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to switch player profile';
+      this.deps.onToast(`Profile switch failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private executeExportProfile(profileId: string): void {
+    try {
+      const envelope = this.deps.profileManager.exportProfile(profileId);
+      const slug = toProfileSlug(envelope.profile.name, envelope.profile.id);
+      const filename = `rogue-soul-profile-${slug}.json`;
+      const json = JSON.stringify(envelope, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+
+      try {
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        window.setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 1000);
+      }
+
+      this.deps.onToast(
+        `Exported profile "${envelope.profile.name}" to ${filename}.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to export player profile';
+      this.deps.onToast(`Export failed: ${message}`, 'error');
+    }
+  }
+
+  private requestDeleteProfile(profileId: string): void {
+    if (this.cachedProfiles.length <= 1) {
+      return;
+    }
+    const summary = this.cachedProfiles.find((item) => item.id === profileId);
+    if (!summary) {
+      return;
+    }
+
+    this.resetConfirmBar.hidden = true;
+    this.pendingDeleteProfileId = profileId;
+    this.deleteConfirmText.textContent = summary.isActive
+      ? `Delete active profile "${summary.name}"? Its RS1 and RS2 saves will be permanently removed and another profile will be loaded.`
+      : `Delete profile "${summary.name}"? Its stored RS1 and RS2 saves will be permanently removed.`;
+    this.deleteConfirmBar.hidden = false;
+  }
+
+  private readonly handleDeleteCancelClick = (): void => {
+    if (this.busy) {
+      return;
+    }
+    this.deleteConfirmBar.hidden = true;
+    this.pendingDeleteProfileId = null;
+  };
+
+  private readonly handleDeleteConfirmClick = (): void => {
+    if (this.destroyed || this.busy || this.pendingDeleteProfileId === null) {
+      return;
+    }
+    void this.executeDeleteProfile(this.pendingDeleteProfileId);
+  };
+
+  private async executeDeleteProfile(profileId: string): Promise<void> {
+    this.setBusy(true);
+    try {
+      const targetMeta = this.cachedProfiles.find((p) => p.id === profileId);
+      const targetName = targetMeta?.name ?? profileId;
+      const wasActive = this.deps.profileManager.getActiveProfileId() === profileId;
+
+      const deleted = this.deps.profileManager.deleteProfile(profileId);
+      this.hideConfirmBars();
+
+      if (!deleted) {
+        this.deps.onToast('Cannot delete the only remaining player profile.', 'warning');
+        return;
+      }
+
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+
+      if (wasActive) {
+        const nextActive = this.deps.profileManager.getActiveProfile();
+        await this.deps.onProfileSwitched(nextActive);
+        if (!this.destroyed) {
+          this.refresh();
+        }
+        this.deps.onToast(
+          `Deleted profile "${targetName}" and switched to "${nextActive.name}".`,
+          'success',
+        );
+      } else {
+        this.deps.onToast(`Deleted profile "${targetName}".`, 'success');
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to delete player profile';
+      this.deps.onToast(`Delete failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private readonly handleCreateFormSubmit = (event: SubmitEvent): void => {
+    event.preventDefault();
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    void this.executeCreateProfile();
+  };
+
+  private async executeCreateProfile(): Promise<void> {
+    this.setBusy(true);
+    try {
+      this.hideConfirmBars();
+      const created = this.deps.profileManager.createProfile(
+        this.newNameInput.value,
+        this.selectedAvatar,
+      );
+      const switched = this.deps.profileManager.switchProfile(created.id);
+      this.newNameInput.value = '';
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onProfileSwitched(switched);
+      if (!this.destroyed) {
+        this.refresh();
+      }
+      this.deps.onToast(`Created and switched to profile "${switched.name}".`, 'success');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to create player profile';
+      this.deps.onToast(`Create profile failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private readonly handleImportBtnClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    this.hideConfirmBars();
+    this.importFileInput.value = '';
+    this.importFileInput.click();
+  };
+
+  private readonly handleImportFileChange = (): void => {
+    const file = this.importFileInput.files?.[0];
+    if (!file || this.destroyed || this.busy) {
+      return;
+    }
+    void this.executeImportProfileFile(file);
+  };
+
+  private async executeImportProfileFile(file: File): Promise<void> {
+    this.setBusy(true);
+    try {
+      const rawText = await file.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        throw new Error('Selected file is not valid JSON');
+      }
+
+      const imported = this.deps.profileManager.importProfile(parsed);
+      this.refresh();
+      this.deps.onSaveUpdated();
+      this.deps.onToast(
+        `Imported profile "${imported.name}". Click Switch to load its saves.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to import profile file';
+      this.deps.onToast(`Profile import failed: ${message}`, 'error');
+    } finally {
+      this.importFileInput.value = '';
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private readonly handleRefreshClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    this.refresh();
+    this.deps.onSaveUpdated();
+
+    const activeGame = this.deps.getActiveGame();
+    if (activeGame === 'rs2') {
+      const summary = this.inspectLiveRs2();
+      this.deps.onToast(
+        summary.hasSaveData
+          ? `Rogue Soul 2 telemetry refreshed (${summary.overallProgressPercent}% complete).`
+          : 'No Rogue Soul 2 save data detected in browser storage yet.',
+        'info',
+      );
+    } else {
+      const summary = this.inspectLiveRs1();
+      this.deps.onToast(
+        summary.hasSaveData
+          ? `Rogue Soul 1 telemetry refreshed (${summary.completionPercent}% complete).`
+          : 'No Rogue Soul 1 save data detected in browser storage yet.',
+        'info',
+      );
+    }
+  };
+
+  private readonly handlePresetGridClick = (event: MouseEvent): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const button = target.closest('button[data-preset-id]');
+    if (!(button instanceof HTMLButtonElement) || button.disabled) {
+      return;
+    }
+    const preset = findPresetDescriptor(button.dataset.presetId);
+    if (!preset) {
+      return;
+    }
+    void this.executeApplyRs2Preset(preset);
+  };
+
+  private async executeApplyRs2Preset(preset: PresetDescriptor): Promise<void> {
+    this.setBusy(true);
+    try {
+      this.hideConfirmBars();
+      const bundle = buildPresetSaveBundle(preset.id);
+      this.deps.profileManager.applyBundleToActiveProfile('rs2', bundle);
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onGameReloadRequired();
+      const updated = this.inspectLiveRs2();
+      this.deps.onToast(
+        `Applied "${preset.label}" preset (${updated.overallProgressPercent}%). Reloaded.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to apply save preset';
+      this.deps.onToast(`Preset failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private readonly handleSandboxApplyClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+
+    const patch: CustomSavePatch = {};
+
+    const rawSoulons = this.soulonsInput.value.trim();
+    if (rawSoulons.length > 0) {
+      const parsedSoulons = Number(rawSoulons);
+      if (!Number.isFinite(parsedSoulons) || parsedSoulons < 0) {
+        this.deps.onToast('Soulons must be a non-negative number.', 'error');
+        return;
+      }
+      patch.soulons = Math.floor(parsedSoulons);
+    }
+
+    const rawStars = this.starsInput.value.trim();
+    if (rawStars.length > 0) {
+      const parsedStars = Number(rawStars);
+      if (!Number.isFinite(parsedStars) || parsedStars < 0) {
+        this.deps.onToast('Stars must be a non-negative number.', 'error');
+        return;
+      }
+      patch.starsAvailable = Math.floor(parsedStars);
+    }
+
+    if (this.zonesCheckbox.checked) {
+      patch.unlockAllZones = true;
+    }
+    if (this.skillsCheckbox.checked) {
+      patch.unlockAllSkills = true;
+    }
+    if (this.upgradesCheckbox.checked) {
+      patch.maxUpgrades = true;
+    }
+    if (this.arenaCheckbox.checked) {
+      patch.unlockArena = true;
+    }
+    if (this.challengesCheckbox.checked) {
+      patch.unlockChallenges = true;
+    }
+    if (this.survivalCheckbox.checked) {
+      patch.unlockSurvival = true;
+    }
+    if (this.skinsCheckbox.checked) {
+      patch.unlockAllSkins = true;
+    }
+
+    void this.executeCustomRs2Patch(patch);
+  };
+
+  private async executeCustomRs2Patch(patch: CustomSavePatch): Promise<void> {
+    this.setBusy(true);
+    try {
+      this.hideConfirmBars();
+      const liveBundle = exportRuffleSaveBundle(
+        getSafeReadStorage(),
+        this.deps.rs2SwfPath,
+        'rs2',
+      );
+      const patched = applySavePatchToBundle(liveBundle, patch);
+      this.deps.profileManager.applyBundleToActiveProfile('rs2', patched);
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onGameReloadRequired();
+      const updated = this.inspectLiveRs2();
+      this.deps.onToast(
+        `Applied custom RS2 patch (${formatNumber(updated.soulons)} Soulons, ${updated.starsAvailable} ★). Reloaded.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to apply custom save patch';
+      this.deps.onToast(`Custom patch failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+
+  private readonly handleResetRequestClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    this.deleteConfirmBar.hidden = true;
+    this.pendingDeleteProfileId = null;
+
+    const activeGame = this.deps.getActiveGame();
+    const activeProfile = this.cachedProfiles.find((p) => p.isActive);
+    const profileLabel = activeProfile ? `"${activeProfile.name}"` : 'the active profile';
+    const otherGameTitle = activeGame === 'rs1' ? 'Rogue Soul 2' : 'Rogue Soul 1';
+
+    this.resetConfirmText.textContent = `Clear all ${getGameTitle(activeGame)} save data for ${profileLabel} and reload? ${otherGameTitle} saves and settings are preserved.`;
+    this.resetConfirmBar.hidden = false;
+  };
+
+  private readonly handleResetCancelClick = (): void => {
+    if (this.busy) {
+      return;
+    }
+    this.resetConfirmBar.hidden = true;
+  };
+
+  private readonly handleResetConfirmClick = (): void => {
+    if (this.destroyed || this.busy) {
+      return;
+    }
+    void this.executeClearActiveGameSave();
+  };
+
+  private async executeClearActiveGameSave(): Promise<void> {
+    this.setBusy(true);
+    try {
+      const activeGame = this.deps.getActiveGame();
+      this.deps.profileManager.clearActiveProfileGame(activeGame);
+      this.hideConfirmBars();
+      this.resetSandboxCheckboxes();
+      this.refresh();
+      this.deps.onSaveUpdated();
+      await this.deps.onGameReloadRequired();
+      this.deps.onToast(
+        `Cleared ${getGameTitle(activeGame)} save data and reloaded.`,
+        'success',
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to clear game save data';
+      this.deps.onToast(`Clear save failed: ${message}`, 'error');
+    } finally {
+      if (!this.destroyed) {
+        this.setBusy(false);
+      }
+    }
+  }
+}

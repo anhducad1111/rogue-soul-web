@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="author" content="Duke Nguyen" />
+    <meta name="theme-color" content="#b91c1c" />
+    <title>Rogue Soul Collection — Web Edition</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <script>
+      window.RufflePlayer = window.RufflePlayer || {};
+      window.RufflePlayer.config = {
+        publicPath: './ruffle/',
+        autoplay: 'on',
+        unmuteOverlay: 'visible',
+        scale: 'noScale',
+        salign: 'tl',
+        letterbox: 'off',
+        backgroundColor: '#0a0908',
+        forceScale: false,
+        forceAlign: false,
+        frameRate: null,
+        quality: 'high',
+        allowScriptAccess: true,
+        contextMenu: 'rightClickOnly',
+        openUrlMode: 'confirm',
+        splashScreen: false,
+        logLevel: 'warn',
+      };
+    </script>
+    <script src="./ruffle/ruffle.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

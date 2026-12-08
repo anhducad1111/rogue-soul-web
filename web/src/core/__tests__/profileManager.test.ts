@@ -1,0 +1,538 @@
+/**
+ * Unit tests for unified Rogue Soul 1 & Rogue Soul 2 named PlayerProfileManager.
+ *
+ * Author: Duke Nguyen <duc.nguyen@onethesis.com>
+ */
+
+import { describe, expect, it } from 'vitest';
+import { WEB_KEYBINDS_STORAGE_KEY } from '../keyRemapper';
+import {
+  PlayerProfileManager,
+  PROFILES_STORAGE_KEY,
+  VALID_PROFILE_AVATARS,
+  type ProfileAvatar,
+  type ProfileExportEnvelope,
+} from '../profileManager';
+import { inspectRs1Saves } from '../rs1SaveInspector';
+import { applySavePatchToBundle, buildPresetSaveBundle } from '../saveBuilder';
+import { inspectRuffleSaves } from '../saveInspector';
+import { SAVE_SLOTS_STORAGE_KEY, type StorageLike } from '../slotManager';
+import {
+  bytesToBase64,
+  clearRuffleGameSaves,
+  encodeSol,
+  importRuffleSaveBundle,
+  solAssoc,
+  type SaveBackupBundle,
+  type SolValue,
+} from '../solCodec';
+
+const PATHS = {
+  rs1SwfPath: 'roguesoul.swf',
+  rs1Prefix: '127.0.0.1/game/roguesoul.swf/',
+  rs2SwfPath: 'rogue-soul-2-game.swf',
+  rs2Prefix: '127.0.0.1/game/rogue-soul-2-game.swf/',
+};
+
+class MemoryStorage implements StorageLike {
+  private readonly store = new Map<string, string>();
+
+  get length(): number {
+    return this.store.size;
+  }
+
+  getItem(key: string): string | null {
+    return this.store.get(key) ?? null;
+  }
+
+  key(index: number): string | null {
+    return Array.from(this.store.keys())[index] ?? null;
+  }
+
+  removeItem(key: string): void {
+    this.store.delete(key);
+  }
+
+  setItem(key: string, value: string): void {
+    this.store.set(key, value);
+  }
+}
+
+function makeSolB64(name: string, data: Record<string, SolValue>): string {
+  return bytesToBase64(encodeSol({ name, amfVersion: 3, data }));
+}
+
+function makeRs1Bundle(options: {
+  bestScore: number;
+  medalDistance?: number;
+  awardsDone?: string[];
+  includeSettings?: boolean;
+}): SaveBackupBundle {
+  const entries: Record<string, string> = {
+    '#rogueSoulBetaStats': makeSolB64('rogueSoulBetaStats', {
+      equipedSkin: 1,
+      equipedWeapon: 'sword',
+      generalTab: solAssoc({
+        bestScore: options.bestScore,
+        bestDistance: 1_200,
+        bestZone: 4,
+        medalDistance: options.medalDistance ?? 2,
+      }),
+    }),
+    '#rogueSoulBetaInfo': makeSolB64('rogueSoulBetaInfo', {
+      tutorialDone: true,
+      gameCompleted: false,
+      challengesUnlocked: false,
+    }),
+  };
+
+  for (const award of options.awardsDone ?? ['GoldFigther']) {
+    entries[`#award${award}`] = makeSolB64(`award${award}`, { done: true, current: 1 });
+  }
+
+  if (options.includeSettings) {
+    entries['#gameSettings'] = makeSolB64('gameSettings', {
+      quality: 'high',
+      currentLanguage: 'en',
+      muted: false,
+    });
+  }
+
+  return {
+    schemaVersion: 1,
+    game: 'rogue-soul-1',
+    exportedAt: '2026-01-01T00:00:00.000Z',
+    sourcePrefix: PATHS.rs1Prefix,
+    entries,
+  };
+}
+
+describe('PlayerProfileManager bootstrap & legacy migration', () => {
+  it('bootstraps a default "Duke" profile on empty storage and preserves pre-existing live RS1+RS2 saves', () => {
+    const emptyStorage = new MemoryStorage();
+    const emptyMgr = new PlayerProfileManager(emptyStorage, PATHS);
+    expect(VALID_PROFILE_AVATARS).toEqual(['rogue', 'assassin', 'knight', 'mage', 'gold']);
+
+    const active = emptyMgr.getActiveProfile();
+    expect(active.name).toBe('Duke');
+    expect(active.avatar).toBe('rogue');
+    expect(active.rs1Bundle).toBeNull();
+    expect(active.rs2Bundle).toBeNull();
+    expect(active.preferences).toEqual({
+      lastGame: 'rs2',
+      widescreen: true,
+      keybindsJson: null,
+    });
+    expect(emptyMgr.getActiveProfileId()).toBe(active.id);
+
+    // Pre-existing live RS1 + RS2 saves + keybinds get snapshotted automatically on first boot
+    const liveStorage = new MemoryStorage();
+    importRuffleSaveBundle(liveStorage, makeRs1Bundle({ bestScore: 7_500 }), PATHS.rs1Prefix, 'rs1');
+    importRuffleSaveBundle(liveStorage, buildPresetSaveBundle('allSkills'), PATHS.rs2Prefix, 'rs2');
+    liveStorage.setItem(WEB_KEYBINDS_STORAGE_KEY, '{"version":1,"enabled":true}');
+
+    const liveMgr = new PlayerProfileManager(liveStorage, PATHS);
+    const profiles = liveMgr.listProfiles();
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0].name).toBe('Duke');
+    expect(profiles[0].isActive).toBe(true);
+    expect(profiles[0].rs1HasData).toBe(true);
+    expect(profiles[0].rs1BestScore).toBe(7_500);
+    expect(profiles[0].rs2HasData).toBe(true);
+    expect(profiles[0].rs2Soulons).toBe(25_000);
+    expect(profiles[0].preferences.keybindsJson).toBe('{"version":1,"enabled":true}');
+  });
+
+  it('migrates legacy rs2_web_slots_v1 slots cleanly into named profiles', () => {
+    const storage = new MemoryStorage();
+    const slot1Bundle = buildPresetSaveBundle('allSkills');
+    const slot2Bundle = buildPresetSaveBundle('maxed100');
+
+    storage.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 2,
+        slots: {
+          '1': { label: 'Main Run', updatedAt: '2026-01-01T00:00:00.000Z', bundle: slot1Bundle },
+          '2': { label: '100% Archive', updatedAt: '2026-01-02T00:00:00.000Z', bundle: slot2Bundle },
+          '3': { label: 'Slot 3', updatedAt: null, bundle: null },
+        },
+      }),
+    );
+
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const profiles = mgr.listProfiles();
+    expect(profiles).toHaveLength(2);
+    expect(profiles[0].name).toBe('Main Run');
+    expect(profiles[0].isActive).toBe(false);
+    expect(profiles[0].rs2Soulons).toBe(25_000);
+
+    expect(profiles[1].name).toBe('100% Archive');
+    expect(profiles[1].isActive).toBe(true);
+    expect(profiles[1].rs2Soulons).toBe(250_000);
+    expect(profiles[1].rs2ProgressPercent).toBe(100);
+
+    // Live storage was hydrated with active migrated slot bundle
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).soulons).toBe(250_000);
+
+    // Single empty default slot 1 migrates cleanly as "Duke"
+    const singleSlotStorage = new MemoryStorage();
+    singleSlotStorage.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 1,
+        slots: {
+          '1': { label: 'Slot 1', updatedAt: null, bundle: null },
+          '2': 'corrupt-entry',
+        },
+      }),
+    );
+    const singleMgr = new PlayerProfileManager(singleSlotStorage, PATHS);
+    expect(singleMgr.getActiveProfile().name).toBe('Duke');
+
+    // Corrupted legacy JSON and non-object legacy JSON fall back safely to clean default profile
+    const corruptLegacyStorage = new MemoryStorage();
+    corruptLegacyStorage.setItem(SAVE_SLOTS_STORAGE_KEY, '{broken');
+    const corruptMgr = new PlayerProfileManager(corruptLegacyStorage, PATHS);
+    expect(corruptMgr.getActiveProfile().name).toBe('Duke');
+
+    const arrayLegacyStorage = new MemoryStorage();
+    arrayLegacyStorage.setItem(SAVE_SLOTS_STORAGE_KEY, '[]');
+    expect(new PlayerProfileManager(arrayLegacyStorage, PATHS).getActiveProfile().name).toBe('Duke');
+
+    const missingSlotsLegacy = new MemoryStorage();
+    missingSlotsLegacy.setItem(SAVE_SLOTS_STORAGE_KEY, JSON.stringify({ activeSlot: 1 }));
+    expect(new PlayerProfileManager(missingSlotsLegacy, PATHS).getActiveProfile().name).toBe('Duke');
+
+    // Legacy migration with active slot missing object + fresher live RS2 data prefers live RS2
+    const livePrecedenceStorage = new MemoryStorage();
+    importRuffleSaveBundle(livePrecedenceStorage, buildPresetSaveBundle('bossRush'), PATHS.rs2Prefix, 'rs2');
+    livePrecedenceStorage.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 1,
+        slots: {
+          '1': null,
+          '2': { label: 'Side Run', updatedAt: '2026-01-01T00:00:00.000Z', bundle: slot1Bundle },
+        },
+      }),
+    );
+    const livePrecMgr = new PlayerProfileManager(livePrecedenceStorage, PATHS);
+    const migratedProfiles = livePrecMgr.listProfiles();
+    expect(migratedProfiles).toHaveLength(2);
+    expect(migratedProfiles[0].isActive).toBe(true);
+    expect(migratedProfiles[0].rs2Soulons).toBe(50_000);
+    expect(migratedProfiles[1].name).toBe('Side Run');
+  });
+});
+
+describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and preferences', () => {
+  it('switches profiles while isolating both RS1 & RS2 saves and preserving global settings', () => {
+    const storage = new MemoryStorage();
+    const rs1SettingsB64 = makeSolB64('gameSettings', { quality: 'high', currentLanguage: 'fr', muted: true });
+    const rs2SettingsB64 = makeSolB64('settings/gameSettings', { quality: 'high', muted: false, sounds: true, music: true });
+    storage.setItem(`${PATHS.rs1Prefix}#gameSettings`, rs1SettingsB64);
+    storage.setItem(`${PATHS.rs2Prefix}#settings/gameSettings`, rs2SettingsB64);
+    storage.setItem('unrelated_flag', 'stay');
+
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const dukeId = mgr.getActiveProfileId();
+
+    // Populate Duke with RS1 + RS2 saves
+    mgr.applyBundleToActiveProfile('rs1', makeRs1Bundle({ bestScore: 6_400, medalDistance: 3 }));
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('allSkills'));
+
+    // Simulate Ruffle updating live RS2 storage directly while Duke is active
+    importRuffleSaveBundle(
+      storage,
+      applySavePatchToBundle(buildPresetSaveBundle('allSkills'), { soulons: 42_000 }),
+      PATHS.rs2Prefix,
+      'rs2',
+    );
+
+    // Create a second profile ("Speedrun") and switch to it
+    const speedrun = mgr.createProfile('  Speedrun  ', 'assassin');
+    expect(speedrun.name).toBe('Speedrun');
+    expect(speedrun.avatar).toBe('assassin');
+    expect(mgr.getActiveProfileId()).toBe(dukeId); // createProfile does not switch
+
+    const switched = mgr.switchProfile(speedrun.id);
+    expect(switched.id).toBe(speedrun.id);
+    expect(mgr.getActiveProfileId()).toBe(speedrun.id);
+
+    // Live storage is now empty for RS1 & RS2 game saves, but global settings & unrelated keys survive!
+    expect(inspectRs1Saves(storage, { swfPathMatch: PATHS.rs1SwfPath }).hasSaveData).toBe(false);
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).hasSaveData).toBe(false);
+    expect(storage.getItem(`${PATHS.rs1Prefix}#gameSettings`)).toBe(rs1SettingsB64);
+    expect(storage.getItem(`${PATHS.rs2Prefix}#settings/gameSettings`)).toBe(rs2SettingsB64);
+    expect(storage.getItem('unrelated_flag')).toBe('stay');
+
+    // Give Speedrun its own distinct RS1 + RS2 saves
+    mgr.applyBundleToActiveProfile('rs1', makeRs1Bundle({ bestScore: 15_200, medalDistance: 4, awardsDone: ['GoldFigther', 'Dove', 'Crow'] }));
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('bossRush'));
+
+    // List both profiles and verify independent decoded summaries
+    const summaries = mgr.listProfiles();
+    expect(summaries).toHaveLength(2);
+    const dukeSummary = summaries.find((p) => p.id === dukeId)!;
+    const speedrunSummary = summaries.find((p) => p.id === speedrun.id)!;
+
+    expect(dukeSummary.isActive).toBe(false);
+    expect(dukeSummary.rs1HasData).toBe(true);
+    expect(dukeSummary.rs1BestScore).toBe(6_400);
+    expect(dukeSummary.rs2HasData).toBe(true);
+    expect(dukeSummary.rs2Soulons).toBe(42_000); // Live edit was snapshotted before switch!
+
+    expect(speedrunSummary.isActive).toBe(true);
+    expect(speedrunSummary.rs1HasData).toBe(true);
+    expect(speedrunSummary.rs1BestScore).toBe(15_200);
+    expect(speedrunSummary.rs2HasData).toBe(true);
+    expect(speedrunSummary.rs2Soulons).toBe(50_000);
+    expect(speedrunSummary.rs2ZonesCompleted).toBe(10);
+
+    // Switch back to Duke -> live RS1 & RS2 match Duke's exact saves
+    mgr.switchProfile(dukeId);
+    expect(inspectRs1Saves(storage, { swfPathMatch: PATHS.rs1SwfPath }).bestScore).toBe(6_400);
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).soulons).toBe(42_000);
+
+    // Switching to already-active profile is a safe no-op
+    expect(mgr.switchProfile(dukeId).id).toBe(dukeId);
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).soulons).toBe(42_000);
+  });
+
+  it('renames, updates preferences, syncs single game, clears single game, and deletes safely', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const firstId = mgr.getActiveProfileId();
+
+    // Cannot delete the only remaining profile
+    expect(mgr.deleteProfile(firstId)).toBe(false);
+
+    // Rename & change avatar (blank name keeps existing name)
+    mgr.renameProfile(firstId, 'Duke Nguyen', 'gold');
+    expect(mgr.getActiveProfile().name).toBe('Duke Nguyen');
+    expect(mgr.getActiveProfile().avatar).toBe('gold');
+    mgr.renameProfile(firstId, '   ');
+    expect(mgr.getActiveProfile().name).toBe('Duke Nguyen');
+
+    // Update preferences partially
+    mgr.updateActivePreferences({ lastGame: 'rs1', widescreen: true });
+    expect(mgr.getActiveProfile().preferences).toEqual({
+      lastGame: 'rs1',
+      widescreen: true,
+      keybindsJson: null,
+    });
+    mgr.updateActivePreferences({ keybindsJson: '{"preset":"wasd"}' });
+    expect(mgr.getActiveProfile().preferences).toEqual({
+      lastGame: 'rs1',
+      widescreen: true,
+      keybindsJson: '{"preset":"wasd"}',
+    });
+
+    // Apply both games, clear only RS1 -> RS2 stays intact
+    mgr.applyBundleToActiveProfile('rs1', makeRs1Bundle({ bestScore: 3_300, includeSettings: true }));
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('survival'));
+    mgr.clearActiveProfileGame('rs1');
+
+    expect(mgr.getActiveProfile().rs1Bundle).toBeNull();
+    expect(mgr.getActiveProfile().rs2Bundle).not.toBeNull();
+    expect(inspectRs1Saves(storage, { swfPathMatch: PATHS.rs1SwfPath }).hasSaveData).toBe(false);
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).soulons).toBe(100_000);
+
+    // External wipe + single-game sync for both RS1 and RS2 + live RS1 mutation sync
+    importRuffleSaveBundle(storage, makeRs1Bundle({ bestScore: 8_800 }), PATHS.rs1Prefix, 'rs1');
+    mgr.syncLiveToActiveProfile('rs1');
+    expect(mgr.getActiveProfile().rs1Bundle).not.toBeNull();
+    clearRuffleGameSaves(storage, false, 'rs1');
+    mgr.syncLiveToActiveProfile('rs1');
+    expect(mgr.getActiveProfile().rs1Bundle).toBeNull();
+
+    clearRuffleGameSaves(storage, false, 'rs2');
+    mgr.syncLiveToActiveProfile('rs2');
+    expect(mgr.getActiveProfile().rs2Bundle).toBeNull();
+
+    // Create two more profiles with empty name fallback & duplicate name collision handling
+    const second = mgr.createProfile('', 'knight');
+    expect(second.name).toBe('Player 2');
+    const third = mgr.createProfile('Duke Nguyen', 'mage');
+    expect(third.id).not.toBe(firstId);
+
+    // Put saves into second profile, then delete active (first) -> switches live to second!
+    mgr.switchProfile(second.id);
+    mgr.applyBundleToActiveProfile('rs1', makeRs1Bundle({ bestScore: 9_900 }));
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('maxed100'));
+    mgr.switchProfile(firstId);
+
+    // Delete inactive third profile -> active stays first
+    expect(mgr.deleteProfile('nonexistent')).toBe(false);
+    expect(mgr.deleteProfile(third.id)).toBe(true);
+    expect(mgr.getActiveProfileId()).toBe(firstId);
+
+    // Delete active first profile -> automatically activates second & imports its RS1+RS2 live!
+    expect(mgr.deleteProfile(firstId)).toBe(true);
+    expect(mgr.getActiveProfileId()).toBe(second.id);
+    expect(inspectRs1Saves(storage, { swfPathMatch: PATHS.rs1SwfPath }).bestScore).toBe(9_900);
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).soulons).toBe(250_000);
+
+    // Clearing RS2 on active profile
+    mgr.clearActiveProfileGame('rs2');
+    expect(mgr.getActiveProfile().rs2Bundle).toBeNull();
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).hasSaveData).toBe(false);
+    expect(inspectRs1Saves(storage, { swfPathMatch: PATHS.rs1SwfPath }).bestScore).toBe(9_900);
+  });
+
+  it('exports and imports profile envelopes cleanly and rejects invalid payloads atomically', () => {
+    const storageA = new MemoryStorage();
+    const mgrA = new PlayerProfileManager(storageA, PATHS);
+    const idA = mgrA.getActiveProfileId();
+
+    mgrA.renameProfile(idA, 'Duke Export', 'gold');
+    mgrA.updateActivePreferences({ lastGame: 'rs1', widescreen: true, keybindsJson: '{"v":1}' });
+    mgrA.applyBundleToActiveProfile('rs1', makeRs1Bundle({ bestScore: 12_500 }));
+    mgrA.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('allSkills'));
+
+    const envelope = mgrA.exportProfile(idA);
+    expect(envelope.format).toBe('rogue-soul-profile');
+    expect(envelope.schemaVersion).toBe(2);
+    expect(envelope.profile.name).toBe('Duke Export');
+    expect(envelope.profile.avatar).toBe('gold');
+    expect(envelope.profile.rs1Bundle?.game).toBe('rogue-soul-1');
+    expect(envelope.profile.rs2Bundle?.game).toBe('rogue-soul-2');
+
+    // Importing into same manager creates a new non-colliding ID without overwriting original
+    const duplicate = mgrA.importProfile(envelope);
+    expect(duplicate.id).not.toBe(idA);
+    expect(duplicate.name).toBe('Duke Export');
+    expect(mgrA.listProfiles()).toHaveLength(2);
+
+    // Importing into a fresh storage preserves original ID cleanly and can be switched to
+    const storageB = new MemoryStorage();
+    const mgrB = new PlayerProfileManager(storageB, PATHS);
+    const restored = mgrB.importProfile({
+      ...envelope,
+      profile: { ...envelope.profile, id: 'custom-imported-id' },
+    });
+    expect(restored.id).toBe('custom-imported-id');
+
+    mgrB.switchProfile(restored.id);
+    expect(inspectRs1Saves(storageB, { swfPathMatch: PATHS.rs1SwfPath }).bestScore).toBe(12_500);
+    expect(inspectRuffleSaves(storageB, { swfPathMatch: PATHS.rs2SwfPath }).soulons).toBe(25_000);
+    expect(mgrB.getActiveProfile().preferences).toEqual({
+      lastGame: 'rs1',
+      widescreen: true,
+      keybindsJson: '{"v":1}',
+    });
+
+    // Importing a minimal envelope without avatar, id, or timestamps fills clean defaults
+    const minimalImported = mgrB.importProfile({
+      format: 'rogue-soul-profile',
+      schemaVersion: 2,
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      profile: {
+        name: 'Minimal Hero',
+        rs1Bundle: null,
+        rs2Bundle: null,
+      },
+    });
+    expect(minimalImported.avatar).toBe('rogue');
+    expect(minimalImported.createdAt.length).toBeGreaterThan(0);
+    expect(minimalImported.updatedAt.length).toBeGreaterThan(0);
+    // Exporting an inactive profile works without syncing active live data into it
+    const inactiveExport = mgrB.exportProfile(minimalImported.id);
+    expect(inactiveExport.profile.name).toBe('Minimal Hero');
+
+    // Reject invalid envelopes and cross-game bundles atomically
+    const beforeCount = mgrB.listProfiles().length;
+    expect(() => mgrB.importProfile(null)).toThrow(/JSON object/);
+    expect(() => mgrB.importProfile({ format: 'wrong', schemaVersion: 2, profile: {} })).toThrow(/format/);
+    expect(() =>
+      mgrB.importProfile({ format: 'rogue-soul-profile', schemaVersion: 99, profile: {} }),
+    ).toThrow(/schemaVersion/);
+    expect(() =>
+      mgrB.importProfile({ format: 'rogue-soul-profile', schemaVersion: 2, profile: null }),
+    ).toThrow(/missing a profile/);
+    expect(() =>
+      mgrB.importProfile({
+        format: 'rogue-soul-profile',
+        schemaVersion: 2,
+        profile: { name: '   ' },
+      }),
+    ).toThrow(/non-empty name/);
+    expect(() =>
+      mgrB.importProfile({
+        format: 'rogue-soul-profile',
+        schemaVersion: 2,
+        profile: { name: 'Bad Avatar', avatar: 'alien' as ProfileAvatar },
+      }),
+    ).toThrow(/Invalid profile avatar/);
+
+    const badCrossGameEnvelope: ProfileExportEnvelope = {
+      format: 'rogue-soul-profile',
+      schemaVersion: 2,
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      profile: {
+        ...envelope.profile,
+        rs1Bundle: buildPresetSaveBundle('allSkills'), // Wrong game in rs1Bundle!
+      },
+    };
+    expect(() => mgrB.importProfile(badCrossGameEnvelope)).toThrow(/game mismatch/);
+    expect(mgrB.listProfiles()).toHaveLength(beforeCount);
+
+    // Reject wrong game in applyBundleToActiveProfile atomically
+    expect(() =>
+      mgrB.applyBundleToActiveProfile('rs1', buildPresetSaveBundle('allSkills')),
+    ).toThrow(/game mismatch/);
+    expect(() => mgrB.exportProfile('missing-id')).toThrow(/not found/);
+    expect(() => mgrB.switchProfile('missing-id')).toThrow(/not found/);
+    expect(() => mgrB.renameProfile('missing-id', 'x')).toThrow(/not found/);
+  });
+
+  it('recovers cleanly from corrupted rs2_web_profiles_v2 JSON and invalid embedded entries', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(PROFILES_STORAGE_KEY, '{corrupt json');
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    expect(mgr.getActiveProfile().name).toBe('Duke');
+
+    // Empty profiles array falls back cleanly
+    storage.setItem(
+      PROFILES_STORAGE_KEY,
+      JSON.stringify({ schemaVersion: 2, activeProfileId: 'x', profiles: [] }),
+    );
+    expect(mgr.getActiveProfile().name).toBe('Duke');
+
+    // Partially malformed profiles array sanitizes cleanly
+    storage.setItem(
+      PROFILES_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 2,
+        activeProfileId: 'nonexistent',
+        profiles: [
+          'invalid-entry',
+          {
+            id: 'dup',
+            name: 'Valid Hero',
+            avatar: 'unknown',
+            rs1Bundle: { broken: true },
+            rs2Bundle: null,
+            preferences: 'bad',
+          },
+          {
+            id: 'dup',
+            name: '',
+            avatar: 'knight',
+          },
+        ],
+      }),
+    );
+
+    const list = mgr.listProfiles();
+    expect(list).toHaveLength(2);
+    expect(list[0].id).toBe('dup');
+    expect(list[0].isActive).toBe(true);
+    expect(list[0].avatar).toBe('rogue');
+    expect(list[0].rs1HasData).toBe(false);
+    expect(list[1].id).not.toBe('dup');
+    expect(list[1].name).toBe('Player 2');
+    expect(list[1].avatar).toBe('knight');
+  });
+});
