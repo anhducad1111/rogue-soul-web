@@ -62,6 +62,8 @@ export class SpeedrunOverlay {
   private collapsed = false;
   private destroyed = false;
   private rafId: number | null = null;
+  private lastGoldSplitCount = 0;
+  private goldFlashTimer: number | null = null;
 
   private readonly handleVisibilityChange = (): void => {
     this.syncTickLoop();
@@ -305,6 +307,10 @@ export class SpeedrunOverlay {
     }
     this.destroyed = true;
     this.stopTickLoop();
+    if (this.goldFlashTimer !== null) {
+      window.clearTimeout(this.goldFlashTimer);
+      this.goldFlashTimer = null;
+    }
 
     this.collapseBtn.removeEventListener('click', this.handleCollapseClick);
     this.closeBtn.removeEventListener('click', this.handleCloseClick);
@@ -313,6 +319,21 @@ export class SpeedrunOverlay {
     this.resetBtn.removeEventListener('click', this.handleResetClick);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.root.remove();
+  }
+
+  private triggerGoldShimmer(): void {
+    this.cardEl.classList.remove('is-gold-shimmer');
+    void this.cardEl.offsetWidth;
+    this.cardEl.classList.add('is-gold-shimmer');
+    if (this.goldFlashTimer !== null) {
+      window.clearTimeout(this.goldFlashTimer);
+    }
+    this.goldFlashTimer = window.setTimeout(() => {
+      this.goldFlashTimer = null;
+      if (!this.destroyed) {
+        this.cardEl.classList.remove('is-gold-shimmer');
+      }
+    }, 950);
   }
 
   private syncCollapseUi(): void {
@@ -370,7 +391,9 @@ export class SpeedrunOverlay {
     this.statusPillEl.dataset.status = snap.status;
 
     this.updateClockOnly(snap);
-    this.clockEl.classList.toggle('is-pb', snap.status === 'finished' && snap.isNewPersonalBest);
+    const isPbFinish = snap.status === 'finished' && snap.isNewPersonalBest;
+    this.clockEl.classList.toggle('is-pb', isPbFinish);
+    this.cardEl.classList.toggle('is-pb-celebration', isPbFinish);
     this.clockEl.classList.toggle(
       'is-ahead',
       snap.totalDeltaMs !== null && snap.totalDeltaMs < 0 && !snap.isNewPersonalBest,
@@ -379,7 +402,13 @@ export class SpeedrunOverlay {
       'is-behind',
       snap.totalDeltaMs !== null && snap.totalDeltaMs > 0,
     );
-    this.pbBadgeEl.hidden = !(snap.status === 'finished' && snap.isNewPersonalBest);
+    this.pbBadgeEl.hidden = !isPbFinish;
+
+    const goldCount = snap.splits.reduce((acc, s) => acc + (s.isGold ? 1 : 0), 0);
+    if (goldCount > this.lastGoldSplitCount && snap.status !== 'idle') {
+      this.triggerGoldShimmer();
+    }
+    this.lastGoldSplitCount = snap.status === 'idle' ? 0 : goldCount;
 
     // Split rows
     const frag = document.createDocumentFragment();

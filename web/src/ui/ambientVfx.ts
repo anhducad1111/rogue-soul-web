@@ -37,6 +37,7 @@ interface EmberParticle {
 interface ThemePalette {
   readonly colors: readonly string[];
   readonly glowColors: readonly string[];
+  readonly cornerWash: string;
   readonly speedScale: number;
 }
 
@@ -49,21 +50,23 @@ const THEME_PALETTES: Readonly<Record<AmbientVfxTheme, ThemePalette>> = {
   rs2: {
     colors: ['#ffe6a8', '#f59e0b', '#ef4444', '#dc2626'],
     glowColors: [
-      'rgba(255, 214, 128, 0.32)',
-      'rgba(245, 158, 11, 0.28)',
+      'rgba(255, 214, 128, 0.34)',
+      'rgba(245, 158, 11, 0.3)',
       'rgba(239, 68, 68, 0.28)',
-      'rgba(220, 38, 38, 0.24)',
+      'rgba(220, 38, 38, 0.25)',
     ],
+    cornerWash: 'rgba(220, 38, 38, 0.08)',
     speedScale: 1.0,
   },
   rs1: {
-    colors: ['#f7e4b4', '#e2b368', '#dbeafe', '#93c5fd'],
+    colors: ['#f7e4b4', '#e2b368', '#93c5fd', '#a5b4fc'],
     glowColors: [
-      'rgba(247, 228, 180, 0.28)',
-      'rgba(226, 179, 104, 0.24)',
-      'rgba(219, 234, 254, 0.22)',
-      'rgba(147, 197, 253, 0.22)',
+      'rgba(247, 228, 180, 0.3)',
+      'rgba(226, 179, 104, 0.26)',
+      'rgba(96, 165, 250, 0.26)',
+      'rgba(129, 140, 248, 0.24)',
     ],
+    cornerWash: 'rgba(79, 70, 229, 0.09)',
     speedScale: 0.78,
   },
 };
@@ -394,6 +397,35 @@ export class AmbientVfxLayer {
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
+
+    // Subtle bottom-corner atmospheric glow anchoring the rising embers/motes
+    const cornerRadius = Math.min(this.width, this.height) * 0.36;
+    if (cornerRadius > 40) {
+      const leftGlow = ctx.createRadialGradient(0, this.height, 0, 0, this.height, cornerRadius);
+      leftGlow.addColorStop(0, palette.cornerWash);
+      leftGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = leftGlow;
+      ctx.fillRect(0, this.height - cornerRadius, cornerRadius, cornerRadius);
+
+      const rightGlow = ctx.createRadialGradient(
+        this.width,
+        this.height,
+        0,
+        this.width,
+        this.height,
+        cornerRadius,
+      );
+      rightGlow.addColorStop(0, palette.cornerWash);
+      rightGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = rightGlow;
+      ctx.fillRect(
+        this.width - cornerRadius,
+        this.height - cornerRadius,
+        cornerRadius,
+        cornerRadius,
+      );
+    }
+
     ctx.globalCompositeOperation = 'lighter';
 
     for (let i = 0; i < this.activeCount; i += 1) {

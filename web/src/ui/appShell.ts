@@ -332,6 +332,7 @@ export class AppShell {
     this.callbacks = callbacks;
 
     this.shellEl = createEl('div', 'app-shell');
+    this.shellEl.dataset.activeGame = this.activeGame;
 
     // 1. Full-viewport Game Stage
     this.stageViewportEl = createEl('main', 'stage-viewport');
@@ -481,10 +482,17 @@ export class AppShell {
     switcher.append(this.switchRs1Btn, this.switchRs2Btn);
     hubHeader.append(titleRow, switcher);
 
-    // Hub Navigation Tabs (5 tabs, WAI-ARIA roving tabindex)
+    // Hub Navigation Tabs (5 tabs, WAI-ARIA roving tabindex + GPU slide indicator)
     this.hubTabsBarEl = createEl('div', 'hub-tabs');
     this.hubTabsBarEl.setAttribute('role', 'tablist');
     this.hubTabsBarEl.setAttribute('aria-label', 'Hub sections');
+    this.hubTabsBarEl.style.setProperty('--hub-tab-index', '0');
+
+    const tabIndicatorTrack = createEl('div', 'hub-tab-indicator-track');
+    tabIndicatorTrack.setAttribute('aria-hidden', 'true');
+    const tabIndicator = createEl('span', 'hub-tab-indicator');
+    tabIndicatorTrack.appendChild(tabIndicator);
+    this.hubTabsBarEl.appendChild(tabIndicatorTrack);
 
     this.gamepadDotEl = createEl('span', 'status-dot');
     this.gamepadDotEl.dataset.testid = 'gamepad-status-dot';
@@ -573,13 +581,20 @@ export class AppShell {
     filterGroup.setAttribute('aria-label', 'Visual filter preset');
 
     for (const option of VISUAL_FILTER_OPTIONS) {
-      const btn = createEl('button', 'filter-pill-btn', option.label);
+      const btn = createEl('button', 'filter-pill-btn');
       btn.type = 'button';
       btn.dataset.testid = `filter-${option.id}`;
       btn.title = option.description;
       const isSelected = option.id === this.visualFilter;
       btn.classList.toggle('is-active', isSelected);
       btn.setAttribute('aria-pressed', String(isSelected));
+
+      const swatch = createEl('span', `filter-swatch filter-swatch--${option.id}`);
+      swatch.dataset.testid = `filter-swatch-${option.id}`;
+      swatch.setAttribute('aria-hidden', 'true');
+      const label = createEl('span', 'filter-pill-label', option.label);
+      btn.append(swatch, label);
+
       btn.addEventListener('click', () => {
         btn.blur();
         this.setVisualFilter(option.id);
@@ -873,6 +888,11 @@ export class AppShell {
       btn.tabIndex = isSelected ? 0 : -1;
     }
 
+    const tabIndex = HUB_TABS.findIndex((t) => t.id === tab);
+    if (tabIndex >= 0) {
+      this.hubTabsBarEl.style.setProperty('--hub-tab-index', String(tabIndex));
+    }
+
     for (const [id, panel] of this.hubPanels.entries()) {
       panel.hidden = id !== tab;
     }
@@ -890,6 +910,7 @@ export class AppShell {
   public setActiveGameDisplay(game: GameId): void {
     const changed = this.activeGame !== game;
     this.activeGame = game;
+    this.shellEl.dataset.activeGame = game;
     const isRs1 = game === 'rs1';
 
     this.fabGameEl.textContent = isRs1 ? 'RS1' : 'RS2';
@@ -1160,8 +1181,14 @@ export class AppShell {
       this.evictToast(this.toastContainerEl.firstElementChild);
     }
 
-    const toast = createEl('div', `toast toast--${variant}`, message);
+    const toast = createEl('div', `toast toast--${variant}`);
     toast.dataset.testid = 'toast';
+    toast.style.setProperty('--toast-duration', `${TOAST_DURATION_MS}ms`);
+
+    const toastMsg = createEl('span', 'toast-message', message);
+    const toastProgress = createEl('span', 'toast-progress');
+    toastProgress.setAttribute('aria-hidden', 'true');
+    toast.append(toastMsg, toastProgress);
 
     this.toastContainerEl.appendChild(toast);
 

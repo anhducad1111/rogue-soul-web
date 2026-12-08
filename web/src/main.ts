@@ -109,6 +109,24 @@ const VISUAL_FILTER_LABELS: Readonly<Record<VisualFilterPreset, string>> = {
   night: 'Night',
 };
 
+const GAME_THEME_COLORS: Readonly<Record<GameId, string>> = {
+  rs1: '#3730a3',
+  rs2: '#b91c1c',
+};
+
+function syncDocumentThemeColor(game: GameId): void {
+  const color = GAME_THEME_COLORS[game];
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    document.head.appendChild(meta);
+  }
+  if (meta.content !== color) {
+    meta.content = color;
+  }
+}
+
 const EMPTY_STORAGE: StorageLike = {
   length: 0,
   key: () => null,
@@ -705,6 +723,12 @@ function bootstrap(): void {
     }
   };
 
+  const syncActiveGameTheme = (game: GameId): void => {
+    appShell.setActiveGameDisplay(game);
+    ambientVfx.setTheme(game);
+    syncDocumentThemeColor(game);
+  };
+
   const switchActiveGame = async (targetGame: GameId, notifyToast = true): Promise<void> => {
     if (targetGame === activeGame && runtime.isMounted()) {
       return;
@@ -731,8 +755,7 @@ function bootstrap(): void {
     const currentProfile = profileManager.getActiveProfile();
     widescreenEnabled = resolveProfileWidescreen(currentProfile);
 
-    appShell.setActiveGameDisplay(targetGame);
-    ambientVfx.setTheme(targetGame);
+    syncActiveGameTheme(targetGame);
     speedrunOverlay.setGame(targetGame);
     applyTrainerState(createDefaultTrainerState(targetGame, widescreenEnabled));
     profilesPanel.refresh();
@@ -1025,6 +1048,7 @@ function bootstrap(): void {
       if (targetGame !== activeGame) {
         await switchActiveGame(targetGame, false);
       } else {
+        syncActiveGameTheme(activeGame);
         await reloadGame(`Loading ${getGameTitle(activeGame)} for ${profile.name}...`);
       }
 
@@ -1123,7 +1147,7 @@ function bootstrap(): void {
   });
 
   // Initial UI display state
-  appShell.setActiveGameDisplay(activeGame);
+  syncActiveGameTheme(activeGame);
   appShell.setActiveProfileDisplay(initialProfile.name);
   appShell.setWidescreenDisplay(widescreenEnabled);
   appShell.setVisualFilter(visualFilter);
@@ -1404,6 +1428,7 @@ function bootstrap(): void {
     appShell.setActiveProfileDisplay(latestProfile.name);
     visualFilter = latestProfile.preferences.visualFilter;
     ambientVfxEnabled = latestProfile.preferences.ambientVfx;
+    syncActiveGameTheme(activeGame);
     appShell.setVisualFilter(visualFilter);
     appShell.setAmbientVfxDisplay(ambientVfxEnabled);
     ambientVfx.setEnabled(ambientVfxEnabled);
