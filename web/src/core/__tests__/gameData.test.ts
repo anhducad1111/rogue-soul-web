@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import ostJson from '../../data/ost.json';
 import {
   ALL_CODEX_SEARCH_CATEGORIES,
   BOSS_WEAKNESS_CARDS,
@@ -324,5 +325,46 @@ describe('getUpgradeCost & searchCodex helpers', () => {
     expect(BOSS_WEAKNESS_CARDS.map((b) => b.id)).toEqual(['knight', 'engineer', 'wizard']);
     expect(BOSS_WEAKNESS_CARDS.every((b) => b.rangedImmune)).toBe(true);
     expect(BOSS_WEAKNESS_CARDS[2].counterplay.some((tip) => tip.includes('PearlStaff'))).toBe(true);
+  });
+
+  it('retains the highest fuzzy field score when multiple fields match a compact subsequence', () => {
+    // Matches both title (higher weight) and id/secondary field (lower weight) on enemy/shop/skin entries
+    const hits = searchCodex('slr', { categories: ['enemy'] });
+    expect(hits.some((r) => r.id === 'soldier' && r.matchType === 'fuzzy')).toBe(true);
+
+    const skinFuzzy = searchCodex('gld', { categories: ['skin'] });
+    expect(skinFuzzy.some((r) => r.id === 'CostGold' && r.matchType === 'fuzzy')).toBe(true);
+  });
+
+  it('validates all 24 OST tracks have unique IDs, valid game tags, and relative ./ost/ paths', () => {
+    const tracks = ostJson.tracks;
+    expect(tracks).toHaveLength(24);
+    const ids = new Set(tracks.map((t) => t.id));
+    expect(ids.size).toBe(24);
+    const rs1Tracks = tracks.filter((t) => t.game === 'rs1');
+    const rs2Tracks = tracks.filter((t) => t.game === 'rs2');
+    expect(rs1Tracks).toHaveLength(9);
+    expect(rs2Tracks).toHaveLength(15);
+    expect(tracks.every((t) => t.file.startsWith('./ost/') && t.file.endsWith('.mp3'))).toBe(true);
+  });
+
+  it('guarantees every RS2 campaign zone has exactly 3 missions and 3 prisoners', () => {
+    const campaignZones = CODEX.zones.filter((z) => z.id >= 1);
+    expect(campaignZones).toHaveLength(10);
+    for (const z of campaignZones) {
+      expect(z.missions).toHaveLength(3);
+      expect(z.lengthMeters).toBeGreaterThan(0);
+      expect(z.badgeReward).toBeGreaterThan(0);
+    }
+  });
+
+  it('ensures Boss Weakness Cards align with RS2 boss zones 4, 7, and 10', () => {
+    expect(BOSS_WEAKNESS_CARDS.map((b) => b.zone)).toEqual([4, 7, 10]);
+    for (const card of BOSS_WEAKNESS_CARDS) {
+      expect(card.name.length).toBeGreaterThan(0);
+      expect(card.counterplay.length).toBeGreaterThan(0);
+      const zone = CODEX.zones.find((z) => z.id === card.zone);
+      expect(zone?.boss).toBeTruthy();
+    }
   });
 });

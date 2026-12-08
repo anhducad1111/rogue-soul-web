@@ -328,14 +328,36 @@
   box-shadow: 0 0 18px var(--game-accent-glow);
 }
 
+.app-shell[data-active-game='rs1'] .trainer-toggle-card.is-on,
+.app-shell[data-active-game='rs1'] .trainer-toggle-card[aria-pressed='true'] {
+  background: linear-gradient(
+    135deg,
+    rgba(79, 70, 229, 0.26) 0%,
+    rgba(27, 33, 48, 0.92) 56%,
+    rgba(96, 165, 250, 0.14) 100%
+  );
+}
+
+.app-shell .trainer-toggle-card.is-on .switch-pill,
+.app-shell .trainer-toggle-card[aria-pressed='true'] .switch-pill,
 .app-shell .switch-pill.is-on {
   background: linear-gradient(90deg, var(--game-accent) 0%, var(--accent-gold) 100%);
 }
 
+.app-shell[data-contrast='high'] .trainer-status-bar,
 .app-shell[data-contrast='high'] .trainer-toggle-card,
-.app-shell[data-contrast='high'] .trainer-slider-card {
+.app-shell[data-contrast='high'] .trainer-slider-card,
+.app-shell[data-contrast='high'] .trainer-action-btn {
   background: #0a0d15;
-  border-color: rgba(253, 224, 71, 0.62);
+  border-color: rgba(253, 224, 71, 0.68);
+}
+
+.app-shell[data-contrast='high'] .trainer-toggle-card.is-on,
+.app-shell[data-contrast='high'] .trainer-toggle-card[aria-pressed='true'] {
+  background: #05070c;
+  border-color: #fde047;
+  border-width: 1.5px;
+  box-shadow: none;
 }
 
 .trainer-loadouts-section {
@@ -459,13 +481,45 @@
   border-color: var(--accent-gold);
 }
 
-.app-shell[data-contrast='high'] .trainer-loadout-item {
+.app-shell[data-contrast='high'] .trainer-loadout-item,
+.app-shell[data-contrast='high'] .trainer-loadout-input {
   background: #05070c;
   border-color: #fde047;
+}
+
+.app-shell[data-contrast='high'] .trainer-loadout-chip.is-active,
+.app-shell[data-contrast='high'] .trainer-loadout-chip[aria-pressed='true'] {
+  background: #fde047;
+  color: #000000;
+  box-shadow: none;
 }
 
 @media (max-width: 560px) {
   .trainer-toggle-grid {
       grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 420px) {
+  .trainer-loadout-form {
+      flex-wrap: wrap;
+    }
+
+  .trainer-loadout-form .btn {
+      flex: 1 1 auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trainer-toggle-card,
+  .trainer-action-btn,
+  .switch-pill,
+  .switch-pill::after {
+      transition: none;
+    }
+
+  .trainer-toggle-card:active:not(:disabled),
+  .trainer-action-btn:active:not(:disabled) {
+      transform: none;
     }
 }

@@ -619,4 +619,41 @@ describe('RogueSoulRuntime', () => {
     expect(runtime.callTrainer('getState')).toBeNull();
     expect(runtime.isTrainerReady()).toBe(false);
   });
+
+  it('defers setQuality(autoReload=true) safely when unmounted and reports false from hasTrainerBridge once detached', async () => {
+    const container = new MockHTMLElement() as unknown as HTMLElement;
+    const runtime = new RogueSoulRuntime(container, './game/rogue-soul-2-game.swf');
+
+    // Before mount, setQuality(..., true) does not trigger reload and returns false
+    expect(runtime.setQuality('medium', true)).toBe(false);
+    expect(runtime.getQuality()).toBe('medium');
+    expect(runtime.hasTrainerBridge()).toBe(false);
+
+    await runtime.mount();
+    const player = createdPlayers[0];
+    player.rsTrainer = vi.fn(() => '{}');
+    expect(runtime.hasTrainerBridge()).toBe(true);
+
+    // Detach player -> bridge immediately reports false
+    player.isConnected = false;
+    expect(runtime.hasTrainerBridge()).toBe(false);
+  });
+
+  it('falls back to player.enterFullscreen and player.exitFullscreen when Ruffle V1 fullscreen methods are absent', async () => {
+    const container = new MockHTMLElement() as unknown as HTMLElement;
+    const runtime = new RogueSoulRuntime(container, './game/rogue-soul-2-game.swf');
+    await runtime.mount();
+    const player = createdPlayers[0];
+
+    player.v1Api.requestFullscreen = undefined;
+    player.v1Api.enterFullscreen = undefined;
+    player.v1Api.exitFullscreen = undefined;
+
+    await runtime.toggleFullscreen();
+    expect(player.enterFullscreen).toHaveBeenCalledTimes(1);
+
+    player.isFullscreen = true;
+    await runtime.toggleFullscreen();
+    expect(player.exitFullscreen).toHaveBeenCalledTimes(1);
+  });
 });

@@ -393,4 +393,63 @@ describe('SpeedrunTimer lifecycle, PB/Gold tracking, and persistence', () => {
     defaultTimer.setGame('rs1');
     expect(defaultTimer.getSnapshot().history[0].id).toBe('run-rs1-1');
   });
+
+  it('isolates RS1 and RS2 personal bests and split presets independently across setGame()', () => {
+    let clock = 50_000;
+    const storage = new MemoryStorage();
+    const timer = new SpeedrunTimer({ initialGame: 'rs1', storage, now: () => clock });
+
+    timer.start();
+    for (let i = 0; i < 6; i += 1) {
+      clock += 1_500;
+      timer.split();
+    }
+    expect(timer.getSnapshot().personalBestMs).toBe(9_000);
+
+    timer.setGame('rs2');
+    expect(timer.getSnapshot().game).toBe('rs2');
+    expect(timer.getSnapshot().personalBestMs).toBeNull();
+    expect(timer.getSnapshot().splits).toHaveLength(10);
+
+    timer.setGame('rs1');
+    expect(timer.getSnapshot().personalBestMs).toBe(9_000);
+    expect(timer.getSnapshot().splits).toHaveLength(6);
+  });
+
+  it('preserves exact elapsed time across pause/resume cycles and returns to idle cleanly on reset()', () => {
+    let clock = 10_000;
+    const timer = new SpeedrunTimer({ initialGame: 'rs2', now: () => clock });
+
+    timer.start();
+    clock += 2_500;
+    timer.pause();
+    expect(timer.getSnapshot().status).toBe('paused');
+    clock += 10_000; // Paused time must not accumulate
+    expect(timer.getSnapshot().elapsedMs).toBe(2_500);
+
+    timer.resume();
+    expect(timer.getSnapshot().status).toBe('running');
+    clock += 1_500;
+    expect(timer.getSnapshot().elapsedMs).toBe(4_000);
+
+    timer.reset();
+    expect(timer.getSnapshot().status).toBe('idle');
+    expect(timer.getSnapshot().elapsedMs).toBe(0);
+  });
+
+  it('rejects malformed or wrong-format PB JSON imports without mutating existing records', () => {
+    let clock = 1_000;
+    const timer = new SpeedrunTimer({ initialGame: 'rs1', now: () => clock });
+    timer.start();
+    for (let i = 0; i < 6; i += 1) {
+      clock += 1_000;
+      timer.split();
+    }
+    expect(timer.getSnapshot().personalBestMs).toBe(6_000);
+
+    expect(timer.importJson('not-json')).toBe(false);
+    expect(timer.importJson(JSON.stringify({ format: 'wrong', schemaVersion: 1 }))).toBe(false);
+    expect(timer.importJson(JSON.stringify({ format: 'rogue-soul-speedrun', schemaVersion: 99 }))).toBe(false);
+    expect(timer.getSnapshot().personalBestMs).toBe(6_000);
+  });
 });

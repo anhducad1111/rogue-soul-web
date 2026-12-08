@@ -101,6 +101,7 @@ const LEGACY_SW_CACHE_NAMES: ReadonlySet<string> = new Set([
   'rs2-web-v6',
   'rs2-web-v7',
   'rs2-web-v8',
+  'rs2-web-v9',
 ]);
 
 interface TargetKeySpec {

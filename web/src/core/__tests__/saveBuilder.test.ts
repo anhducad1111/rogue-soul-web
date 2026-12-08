@@ -540,4 +540,49 @@ describe('saveBuilder applySavePatchToBundle', () => {
     expect(inspectBundle(sparsePatched).soulons).toBe(100);
     expect(inspectBundle(sparsePatched).starsAvailable).toBe(0);
   });
+
+  it('clamps non-finite upgrade levels in existing #sgrg2/ressource containers cleanly via clampInt', () => {
+    const nanUpgrades = bytesToBase64(
+      encodeSol({
+        name: 'sgrg2/ressource',
+        amfVersion: 3,
+        data: {
+          soulons: 500,
+          starsTotal: 3,
+          starsSpent: 0,
+          upgrades: solAssoc({
+            Agility: ['Agility', Number.NaN, 5, 300],
+            Armor: ['Armor', Number.POSITIVE_INFINITY, 1, 2000],
+          }),
+        },
+      }),
+    );
+
+    const patched = applySavePatchToBundle(
+      {
+        schemaVersion: 1,
+        game: 'rogue-soul-2',
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        sourcePrefix: PREFIX,
+        entries: { '#sgrg2/ressource': nanUpgrades },
+      },
+      {},
+    );
+
+    const summary = inspectBundle(patched);
+    expect(summary.decodeErrors).toEqual([]);
+    expect(summary.upgrades.find((u) => u.id === 'Agility')?.level).toBe(0);
+    expect(summary.upgrades.find((u) => u.id === 'Armor')?.level).toBe(0);
+  });
+
+  it('verifies deterministic monotonic progression across fresh -> allSkills -> bossRush -> survival -> maxed100', () => {
+    const percents = (['fresh', 'allSkills', 'bossRush', 'survival', 'maxed100'] as const).map(
+      (preset) => inspectBundle(buildPresetSaveBundle(preset)).overallProgressPercent,
+    );
+    expect(percents[0]).toBe(0);
+    expect(percents[4]).toBe(100);
+    for (let i = 1; i < percents.length; i += 1) {
+      expect(percents[i]).toBeGreaterThanOrEqual(percents[i - 1]);
+    }
+  });
 });

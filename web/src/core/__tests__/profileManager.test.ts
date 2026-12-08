@@ -1177,4 +1177,95 @@ describe('PlayerProfileManager profile lifecycle, RS1+RS2 isolation, and prefere
     expect(active.rs2Bundle?.entries['#sgrg2/ressource']).toBe(validRs2.entries['#sgrg2/ressource']);
     expect(active.rs2Bundle?.sourcePrefix).toBe(PATHS.rs2Prefix);
   });
+
+  it('synthesizes an active profile slot cleanly when legacy v1 activeSlot entry is corrupt', () => {
+    // Case 1: activeSlot points to corrupt slot and all other slots are empty -> synthesizes Slot 2
+    const emptyLegacy = new MemoryStorage();
+    emptyLegacy.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 2,
+        slots: {
+          '1': { label: 'Slot 1', bundle: null },
+          '2': 'corrupt-active-slot',
+          '3': { label: 'Slot 3', bundle: null },
+        },
+      }),
+    );
+    const mgr1 = new PlayerProfileManager(emptyLegacy, PATHS);
+    expect(mgr1.listProfiles()).toHaveLength(1);
+    expect(mgr1.getActiveProfile().name).toBe('Slot 2');
+
+    // Case 2: activeSlot points to corrupt slot while Slot 1 has valid RS2 data -> preserves both
+    const nonActiveLegacy = new MemoryStorage();
+    nonActiveLegacy.setItem(
+      SAVE_SLOTS_STORAGE_KEY,
+      JSON.stringify({
+        activeSlot: 2,
+        slots: {
+          '1': { label: 'Surviving Slot', updatedAt: '2026-01-01T00:00:00.000Z', bundle: buildPresetSaveBundle('bossRush') },
+          '2': 'corrupt-active-slot',
+        },
+      }),
+    );
+    const mgr2 = new PlayerProfileManager(nonActiveLegacy, PATHS);
+    const list2 = mgr2.listProfiles();
+    expect(list2).toHaveLength(2);
+    expect(list2[0].name).toBe('Surviving Slot');
+    expect(list2[0].rs2Soulons).toBe(50_000);
+    expect(mgr2.getActiveProfile().name).toBe('Slot 2');
+  });
+
+  it('captures rolling backups and clears games using stored profile bundles when live storage was wiped', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    mgr.applyBundleToActiveProfile('rs1', makeRs1Bundle({ bestScore: 6_500 }));
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('allSkills'));
+
+    // Wipe only live Ruffle keys directly from storage so snapshotLiveBundle returns null
+    const keysToWipe: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const k = storage.key(i);
+      if (k && k !== PROFILES_STORAGE_KEY) {
+        keysToWipe.push(k);
+      }
+    }
+    for (const k of keysToWipe) {
+      storage.removeItem(k);
+    }
+
+    // createRollingBackup falls back cleanly to active.rs1Bundle / active.rs2Bundle
+    const rs1Snap = mgr.createRollingBackup('rs1', 'From stored RS1');
+    const rs2Snap = mgr.createRollingBackup('rs2', 'From stored RS2');
+    expect(rs1Snap).not.toBeNull();
+    expect(rs2Snap).not.toBeNull();
+
+    // clearActiveProfileGame also falls back cleanly to stored bundles before clearing
+    mgr.clearActiveProfileGame('rs1');
+    mgr.clearActiveProfileGame('rs2');
+    expect(mgr.getActiveProfile().rs1Bundle).toBeNull();
+    expect(mgr.getActiveProfile().rs2Bundle).toBeNull();
+    expect(mgr.listRollingBackups(mgr.getActiveProfileId(), 'rs1').length).toBeGreaterThanOrEqual(2);
+    expect(mgr.listRollingBackups(mgr.getActiveProfileId(), 'rs2').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('restores and deletes rolling backups for an inactive profile without mutating live storage', () => {
+    const storage = new MemoryStorage();
+    const mgr = new PlayerProfileManager(storage, PATHS);
+    const firstId = mgr.getActiveProfileId();
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('allSkills'));
+    const snap = mgr.createRollingBackup('rs2', 'First Profile Checkpoint')!;
+    expect(snap).not.toBeNull();
+
+    const second = mgr.createProfile('Second', 'assassin');
+    mgr.switchProfile(second.id);
+    mgr.applyBundleToActiveProfile('rs2', buildPresetSaveBundle('maxed100'));
+
+    // Restore snapshot belonging to inactive first profile -> live storage stays maxed100 (250k)
+    mgr.restoreRollingBackup(snap.id);
+    expect(inspectRuffleSaves(storage, { swfPathMatch: PATHS.rs2SwfPath }).soulons).toBe(250_000);
+    expect(mgr.deleteRollingBackup(snap.id)).toBe(true);
+    expect(mgr.deleteRollingBackup('nonexistent-backup-id')).toBe(false);
+    expect(mgr.listRollingBackups(firstId, 'rs2').some((b) => b.id === snap.id)).toBe(false);
+  });
 });

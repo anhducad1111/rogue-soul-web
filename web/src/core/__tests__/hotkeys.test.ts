@@ -128,4 +128,27 @@ describe('resolveGlobalHotkey', () => {
     expect(resolveGlobalHotkey({ code: 'F8' }, confirmOpenCtx)).toBeNull();
     expect(resolveGlobalHotkey({ code: 'Escape' }, confirmOpenCtx)).toBeNull();
   });
+
+  it('ensures every GLOBAL_HOTKEY_REFERENCE entry has unique action, non-empty keys, and label', () => {
+    const actions = new Set(GLOBAL_HOTKEY_REFERENCE.map((item) => item.action));
+    expect(actions.size).toBe(GLOBAL_HOTKEY_REFERENCE.length);
+    for (const entry of GLOBAL_HOTKEY_REFERENCE) {
+      expect(entry.keys.trim().length).toBeGreaterThan(0);
+      expect(entry.label.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('rejects shifted non-F9/non-question keys and handles Escape cleanly when ShortcutSheet is closed', () => {
+    expect(resolveGlobalHotkey({ code: 'KeyA', shiftKey: true }, BASE_CTX)).toBeNull();
+    expect(resolveGlobalHotkey({ code: 'F6', shiftKey: true }, BASE_CTX)).toBeNull();
+    expect(
+      resolveGlobalHotkey({ code: 'Escape' }, { ...BASE_CTX, isShortcutSheetOpen: false }),
+    ).toBeNull();
+    expect(
+      resolveGlobalHotkey(
+        { code: 'Escape' },
+        { ...BASE_CTX, isShortcutSheetOpen: true, hasActiveSearchText: true },
+      ),
+    ).toBeNull();
+  });
 });

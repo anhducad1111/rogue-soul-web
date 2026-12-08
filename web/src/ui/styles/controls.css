@@ -91,7 +91,7 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent-crimson), var(--accent-gold), transparent);
+  background: linear-gradient(90deg, transparent, var(--game-accent), var(--accent-gold), transparent);
 }
 
 .modal-backdrop.is-open .modal-card,
@@ -194,7 +194,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   padding: 10px 13px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
@@ -483,9 +484,38 @@
   white-space: nowrap;
 }
 
-.app-shell[data-contrast='high'] .gamepad-tester-card {
+.app-shell[data-active-game='rs1'] .modal-card {
+  border-color: rgba(129, 140, 248, 0.5);
+}
+
+.app-shell[data-active-game='rs1'] .gamepad-lamp.is-active {
+  border-color: #93c5fd;
+  background: rgba(79, 70, 229, 0.36);
+  box-shadow: 0 0 10px rgba(96, 165, 250, 0.42);
+}
+
+.app-shell[data-contrast='high'] .modal-card,
+.app-shell[data-contrast='high'] .gamepad-tester-card,
+.app-shell[data-contrast='high'] .gamepad-banner,
+.app-shell[data-contrast='high'] .binding-row,
+.app-shell[data-contrast='high'] .shortcut-item {
+  background: #05070c;
+  border-color: #fde047;
+}
+
+.app-shell[data-contrast='high'] .keycap-btn,
+.app-shell[data-contrast='high'] .gamepad-chip,
+.app-shell[data-contrast='high'] .gamepad-lamp {
   background: #0a0d15;
-  border-color: rgba(253, 224, 71, 0.62);
+  border-color: rgba(253, 224, 71, 0.72);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.app-shell[data-contrast='high'] .gamepad-lamp.is-active {
+  background: #fde047;
+  border-color: #ffffff;
+  color: #000000;
 }
 
 .preset-bar {
@@ -517,6 +547,10 @@
       padding-right: 14px;
     }
 
+  .gamepad-name {
+      max-width: 100%;
+    }
+
   .binding-row {
       flex-direction: column;
       align-items: flex-start;
@@ -546,5 +580,17 @@
 
   .preset-btn {
       text-align: center;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keycap-btn.listening {
+      animation: none;
+      box-shadow: 0 0 0 2px var(--accent-crimson);
+    }
+
+  .modal-backdrop,
+  .modal-card {
+      transition: none;
     }
 }

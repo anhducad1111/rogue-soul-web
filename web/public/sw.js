@@ -12,7 +12,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-const CACHE_NAME = 'rs2-web-v9';
+const CACHE_NAME = 'rs2-web-v10';
 
 const PRECACHE_URLS = [
   './',

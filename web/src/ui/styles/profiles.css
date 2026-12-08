@@ -842,7 +842,14 @@
   border-color: var(--accent-gold);
 }
 
+.raw-sol-export-btn:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
 .raw-sol-entry-meta {
+  flex: 1;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-muted);
@@ -944,11 +951,85 @@
   font-style: italic;
 }
 
+.app-shell[data-active-game='rs1'] .profile-card.is-active,
+.app-shell[data-active-game='rs1'] .metric-card--highlight {
+  border-color: rgba(129, 140, 248, 0.56);
+  background: linear-gradient(
+    135deg,
+    rgba(79, 70, 229, 0.2) 0%,
+    rgba(24, 30, 48, 0.92) 55%,
+    rgba(96, 165, 250, 0.12) 100%
+  );
+}
+
+.app-shell[data-active-game='rs1'] .raw-sol-entry {
+  border-color: rgba(129, 140, 248, 0.34);
+}
+
+.app-shell[data-active-game='rs1'] .raw-sol-export-btn,
+.app-shell[data-active-game='rs1'] [data-testid='sol-import-btn'] {
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.app-shell[data-active-game='rs1'] .raw-sol-export-btn:hover:not(:disabled) {
+  background: rgba(79, 70, 229, 0.28);
+  border-color: #93c5fd;
+  color: #e0f2fe;
+}
+
 .app-shell[data-contrast='high'] .raw-sol-toggle,
 .app-shell[data-contrast='high'] .raw-sol-panel,
-.app-shell[data-contrast='high'] .raw-sol-entry {
+.app-shell[data-contrast='high'] .raw-sol-entry,
+.app-shell[data-contrast='high'] .metric-card,
+.app-shell[data-contrast='high'] .rolling-backups-section,
+.app-shell[data-contrast='high'] .rolling-backup-row,
+.app-shell[data-contrast='high'] .sandbox-editor,
+.app-shell[data-contrast='high'] .profile-dropzone,
+.app-shell[data-contrast='high'] .preset-chip {
   background: #05070c;
   border-color: #fde047;
+}
+
+.app-shell[data-contrast='high'] .raw-sol-filter {
+  background: #000000;
+  border-color: #fde047;
+  color: #ffffff;
+}
+
+.app-shell[data-contrast='high'] .raw-sol-export-btn {
+  background: #0a0d15;
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.app-shell[data-contrast='high'] .raw-sol-export-btn:hover:not(:disabled) {
+  background: #fde047;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.app-shell[data-contrast='high'] .raw-sol-badge {
+  background: #111827;
+  color: #f3f4f6;
+  border: 1px solid rgba(253, 224, 71, 0.5);
+}
+
+.app-shell[data-contrast='high'] .raw-sol-badge--amf3 {
+  background: #fde047;
+  color: #000000;
+  border-color: #ffffff;
+}
+
+.app-shell[data-contrast='high'] .raw-sol-badge--amf0 {
+  background: #93c5fd;
+  color: #000000;
+  border-color: #ffffff;
+}
+
+.app-shell[data-contrast='high'] .raw-sol-badge--err {
+  background: #7f1d1d;
+  color: #ffffff;
+  border-color: #f87171;
 }
 
 @media (max-width: 860px) {
@@ -961,10 +1042,40 @@
   .profile-card {
       flex-wrap: wrap;
     }
+
+  .confirm-bar {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+}
+
+@media (max-width: 420px) {
+  .save-actions .btn {
+      flex: 1 1 auto;
+    }
+
+  .raw-sol-entry-summary {
+      flex-wrap: wrap;
+      gap: 4px 8px;
+    }
+
+  .raw-sol-entry-header-bar {
+      flex-wrap: wrap;
+      gap: 5px 8px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .raw-sol-chevron {
+  .raw-sol-chevron,
+  .progress-fill,
+  .profile-progress-fill,
+  .preset-chip,
+  .profile-avatar-opt {
       transition: none;
+    }
+
+  .profile-avatar-opt:hover,
+  .preset-chip:active:not(:disabled) {
+      transform: none;
     }
 }

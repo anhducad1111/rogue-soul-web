@@ -4,7 +4,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildRs1PresetSaveBundle } from '../rs1SaveBuilder';
 import { inspectRs1Saves } from '../rs1SaveInspector';
 import { buildPresetSaveBundle } from '../saveBuilder';
@@ -258,5 +258,68 @@ describe('mergeSolFilesIntoBundle', () => {
     expect(() =>
       mergeSolFilesIntoBundle(null, [{ fileName: 'awardDove.sol', bytes: doveBytes }], 'rs2'),
     ).toThrow(/No valid Rogue Soul 2 \.sol files found/);
+  });
+
+  it('extracts leaf SharedObject names from nested non-standard folders cleanly', () => {
+    const doveBytes = makeSolBytes('', { done: true, current: 1 });
+    expect(detectSolGameAndKey(doveBytes, 'backups/2026/awardDove.sol')).toMatchObject({
+      game: 'rs1',
+      logicalKey: '#awardDove',
+      suggestedFileName: 'awardDove.sol',
+    });
+
+    const ressourceLeaf = makeSolBytes('', { soulons: 500 });
+    expect(detectSolGameAndKey(ressourceLeaf, 'exports/custom/ressource.sol')).toMatchObject({
+      game: 'rs2',
+      logicalKey: '#sgrg2/ressource',
+    });
+  });
+
+  it('lets later files override earlier duplicates within the same mergeSolFilesIntoBundle call', () => {
+    const first = makeSolBytes('ressource', { soulons: 1_000 });
+    const second = makeSolBytes('ressource', { soulons: 9_999 });
+    const merged = mergeSolFilesIntoBundle(
+      null,
+      [
+        { fileName: 'ressource.sol', bytes: first },
+        { fileName: 'sgrg2__ressource.sol', bytes: second },
+      ],
+      'rs2',
+    );
+    expect(merged.importedKeys).toEqual(['#sgrg2/ressource']);
+    const storage = new MemoryStorage();
+    importRuffleSaveBundle(storage, merged.bundle, '127.0.0.1/game/rogue-soul-2-game.swf/', 'rs2');
+    expect(inspectRuffleSaves(storage).soulons).toBe(9_999);
+  });
+
+  it('extracts all files sorted deterministically by canonical logical key', () => {
+    const bundle = buildPresetSaveBundle('allSkills');
+    const extracted = extractSolFilesFromBundle(bundle);
+    const keys = extracted.map((f) => f.logicalKey);
+    expect(keys).toEqual([...keys].sort());
+    expect(extracted.every((f) => f.bytes.byteLength > 16)).toBe(true);
+  });
+
+  it('records fallback Invalid .sol binary reason when decoding throws a non-Error value', () => {
+    const validBytes = makeSolBytes('ressource', { soulons: 321 });
+    const decodeSpy = vi.spyOn(TextDecoder.prototype, 'decode').mockImplementationOnce(() => {
+      throw 'non-error-decoder-fault';
+    });
+    try {
+      const merged = mergeSolFilesIntoBundle(
+        null,
+        [
+          { fileName: 'glitch.sol', bytes: validBytes },
+          { fileName: 'ressource.sol', bytes: validBytes },
+        ],
+        'rs2',
+      );
+      expect(merged.importedKeys).toEqual(['#sgrg2/ressource']);
+      expect(merged.skippedFiles).toEqual([
+        { fileName: 'glitch.sol', reason: 'Invalid .sol binary' },
+      ]);
+    } finally {
+      decodeSpy.mockRestore();
+    }
   });
 });

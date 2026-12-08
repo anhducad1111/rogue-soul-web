@@ -96,4 +96,39 @@ describe('searchRs1Codex', () => {
     expect(searchRs1Codex('windmill flour', ['award']).some((r) => r.id === 'TreasureFlour')).toBe(true);
     expect(searchRs1Codex('ranged', ['enemy']).some((r) => r.id === 'knight')).toBe(true);
   });
+
+  it('formats standard non-ranged-immune RS1 enemy subtitles cleanly without Ranged Immune tag', () => {
+    const soldierHits = searchRs1Codex('Soldier', ['enemy']);
+    const soldier = soldierHits.find((r) => r.id === 'soldier');
+    expect(soldier).toBeDefined();
+    expect(soldier?.subtitle).toBe('Zone 1+ · 30 pts');
+    expect(soldier?.subtitle).not.toContain('Ranged Immune');
+
+    const knight = searchRs1Codex('Black Captain', ['enemy']).find((r) => r.id === 'knight');
+    expect(knight?.subtitle).toContain('Ranged Immune');
+  });
+
+  it('filters RS1 search strictly across individual categories and rejects cross-category leaks', () => {
+    const skinsOnly = searchRs1Codex('Assassin', ['skin']);
+    expect(skinsOnly).toHaveLength(1);
+    expect(skinsOnly[0].id).toBe('assassin');
+
+    const weaponsOnly = searchRs1Codex('Spear', ['weapon']);
+    expect(weaponsOnly.every((r) => r.category === 'weapon')).toBe(true);
+    expect(weaponsOnly.some((r) => r.id === 'spear')).toBe(true);
+
+    const treasuresOnly = searchRs1Codex('Soulon', ['treasure']);
+    expect(treasuresOnly.length).toBeGreaterThanOrEqual(3);
+    expect(treasuresOnly.every((r) => r.category === 'treasure')).toBe(true);
+  });
+
+  it('exposes strictly ascending medal thresholds for distance, reward, and challenges', () => {
+    const { distance, reward, challenge } = RS1_CODEX.medals;
+    for (const tiers of [distance, reward, challenge]) {
+      expect(tiers).toHaveLength(4);
+      for (let i = 1; i < tiers.length; i += 1) {
+        expect(tiers[i]).toBeGreaterThan(tiers[i - 1]);
+      }
+    }
+  });
 });

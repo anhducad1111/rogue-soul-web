@@ -4,7 +4,7 @@
  * Author: Duke Nguyen <duc.nguyen@onethesis.com>
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildRs1PresetSaveBundle } from '../rs1SaveBuilder';
 import { buildPresetSaveBundle } from '../saveBuilder';
 import type { StorageLike } from '../slotManager';
@@ -237,5 +237,103 @@ describe('inspectRawSolEntries', () => {
     expect(badSol.amfVersion).toBeNull();
     expect(badSol.byteLength).toBe(3);
     expect(badSol.decodeError).not.toBeNull();
+  });
+
+  it('guards against circular AMF3 object back-references cleanly with a [Circular] sentinel node', () => {
+    const enc = new TextEncoder();
+    const nameBytes = enc.encode('sgrg2/stats');
+    const propLoop = enc.encode('loop');
+    const propSelf = enc.encode('self');
+
+    const body: number[] = [
+      (propLoop.length << 1) | 1,
+      ...propLoop,
+      0x0a, // AMF3 Object
+      0x0b, // inline object, inline traits, dynamic=true, 0 sealed
+      0x01, // empty class name
+      (propSelf.length << 1) | 1,
+      ...propSelf,
+      0x0a, // AMF3 Object reference
+      0x00, // reference index 0 (self-cycle!)
+      0x01, // end dynamic properties
+      0x00, // top-level entry terminator
+    ];
+
+    const inner: number[] = [
+      0x54, 0x43, 0x53, 0x4f, // TCSO
+      0x00, 0x04, 0x00, 0x00, 0x00, 0x00,
+      (nameBytes.length >>> 8) & 0xff,
+      nameBytes.length & 0xff,
+      ...nameBytes,
+      0x00, 0x00, 0x00, 0x03, // AMF3
+      ...body,
+    ];
+    const full = new Uint8Array(6 + inner.length);
+    full[0] = 0x00;
+    full[1] = 0xbf;
+    new DataView(full.buffer).setUint32(2, inner.length, false);
+    full.set(inner, 6);
+
+    const storage = new MemoryStorage();
+    storage.setItem(`${RS2_PREFIX}#sgrg2/stats`, bytesToBase64(full));
+
+    const inspected = inspectRawSolEntries(storage, undefined, 'rs2', { maxDepth: 4 });
+    expect(inspected).toHaveLength(1);
+    expect(inspected[0].decodeError).toBeNull();
+    const loopNode = inspected[0].fields.find((f) => f.key === 'loop');
+    expect(loopNode?.kind).toBe('object');
+    expect(loopNode?.children?.[0]).toEqual({
+      key: 'self',
+      kind: 'truncated',
+      summary: '[Circular]',
+    });
+  });
+
+  it('clamps non-finite and extreme InspectRawSolOptions safely without throwing', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      `${RS2_PREFIX}#sgrg2/ressource`,
+      bytesToBase64(encodeSol({ name: 'sgrg2/ressource', amfVersion: 3, data: { soulons: 100 } })),
+    );
+
+    const entries = inspectRawSolEntries(storage, undefined, 'rs2', {
+      maxDepth: Number.NaN,
+      maxChildren: -5,
+      maxStringLength: Number.POSITIVE_INFINITY,
+    });
+    expect(entries).toHaveLength(1);
+    expect(entries[0].decodeError).toBeNull();
+    expect(entries[0].fields[0]).toEqual({ key: 'soulons', kind: 'number', summary: '100' });
+  });
+
+  it('formats fallback decodeError strings cleanly when Base64 or SOL decoding throws non-Error values', () => {
+    const validB64 = bytesToBase64(
+      encodeSol({ name: 'sgrg2/ressource', amfVersion: 3, data: { soulons: 50 } }),
+    );
+    const storage = new MemoryStorage();
+    storage.setItem(`${RS2_PREFIX}#sgrg2/ressource`, validB64);
+
+    // 1. Non-Error throw inside Base64 decode -> fallback 'Base64 decode error'
+    const origAtob = globalThis.atob;
+    globalThis.atob = (() => {
+      throw 'raw-base64-string-error';
+    }) as typeof globalThis.atob;
+    try {
+      const res1 = inspectRawSolEntries(storage, undefined, 'rs2');
+      expect(res1[0].decodeError).toBe('Base64 decode error');
+    } finally {
+      globalThis.atob = origAtob;
+    }
+
+    // 2. Non-Error throw inside SOL decode -> fallback 'SOL decode error'
+    const decodeSpy = vi.spyOn(TextDecoder.prototype, 'decode').mockImplementationOnce(() => {
+      throw 'raw-sol-string-error';
+    });
+    try {
+      const res2 = inspectRawSolEntries(storage, undefined, 'rs2');
+      expect(res2[0].decodeError).toBe('SOL decode error');
+    } finally {
+      decodeSpy.mockRestore();
+    }
   });
 });

@@ -268,4 +268,29 @@ describe('TrainerLoadoutStore persistence, deduplication, cap, and quota resilie
     });
     expect(quotaStore.listCustomLoadouts()).toHaveLength(1);
   });
+
+  it('prevents deleting built-in presets and resolves built-in loadouts via getById()', () => {
+    const store = new TrainerLoadoutStore(new MemoryStorage());
+    expect(BUILTIN_TRAINER_PRESETS).toHaveLength(5);
+    for (const preset of BUILTIN_TRAINER_PRESETS) {
+      expect(store.getById(preset.id)?.name).toBe(preset.name);
+      expect(store.deleteCustomLoadout(preset.id)).toBe(false);
+    }
+    expect(store.getById('does-not-exist')).toBeNull();
+  });
+
+  it('works cleanly with null storage in memory-only mode', () => {
+    const store = new TrainerLoadoutStore(null);
+    const saved = store.saveCustomLoadout('Memory Only', {
+      godMode: true,
+      infiniteAmmo: false,
+      infiniteStamina: true,
+      scrollTempo: 0.8,
+      fps: 30,
+    });
+    expect(store.listCustomLoadouts()).toHaveLength(1);
+    expect(store.getById(saved.id)?.name).toBe('Memory Only');
+    expect(store.deleteCustomLoadout(saved.id)).toBe(true);
+    expect(store.listCustomLoadouts()).toEqual([]);
+  });
 });

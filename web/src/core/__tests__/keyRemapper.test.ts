@@ -278,4 +278,30 @@ describe('pollGamepadDelta', () => {
     expect(step4.pressed).toEqual([]);
     expect(step4.released).toEqual(['backwards', 'dropDown', 'slide', 'projectile', 'confirm']);
   });
+
+  it('respects custom deadzone values and skips analog trigger values at or below 0.5', () => {
+    const idle = createEmptyGamepadState();
+    const tight = pollGamepadDelta(idle, { buttons: [], axes: [0.2, 0] }, 0.15);
+    expect(tight.pressed).toEqual(['forwards']);
+
+    const wide = pollGamepadDelta(idle, { buttons: [], axes: [0.45, 0] }, 0.5);
+    expect(wide.pressed).toEqual([]);
+  });
+
+  it('supports conflict-swapping rebinds across all actions without dropping or duplicating keys', () => {
+    const remapper = new KeyRemapper('wasd');
+    remapper.setBinding('jump', 'KeyD'); // swaps with forwards
+    expect(remapper.getBinding('jump')).toBe('KeyD');
+    expect(remapper.getBinding('forwards')).toBe('KeyW');
+
+    const all = Object.values(remapper.getAllBindings());
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('resets back to Arrows defaults cleanly from Left-Handed (IJKL) preset', () => {
+    const remapper = new KeyRemapper('leftHanded');
+    expect(remapper.getBinding('forwards')).toBe('KeyL');
+    remapper.reset();
+    expect(remapper.getAllBindings()).toEqual(PRESET_ARROWS);
+  });
 });

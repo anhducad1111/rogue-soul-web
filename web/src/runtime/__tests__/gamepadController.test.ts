@@ -429,4 +429,29 @@ describe('GamepadController', () => {
     h.controller.startPolling();
     expect(h.rafQueue.size).toBe(1);
   });
+
+  it('enforces strict > 0.5 threshold on analog trigger RT (button 7) for projectile actions', () => {
+    const h = createHarness([makePad('TriggerPad', { analogValues: { 7: 0.5 } })]);
+    h.controller.syncConnection(false);
+    h.stepFrame();
+    expect(h.actions).toEqual([]);
+
+    h.setPads([makePad('TriggerPad', { analogValues: { 7: 0.51 } })]);
+    h.stepFrame();
+    expect(h.actions).toEqual([{ action: 'projectile', pressed: true }]);
+  });
+
+  it('clears tester telemetry to null on hot-unplug while Controls tester is active', () => {
+    const h = createHarness([makePad('DualSense', { pressedButtons: [0] })]);
+    h.setBlocked(true);
+    h.setTesterActive(true);
+    h.controller.syncConnection(false);
+    h.stepFrame();
+    expect(h.telemetryFrames[h.telemetryFrames.length - 1]).not.toBeNull();
+
+    h.setPads([]);
+    h.eventTarget.dispatch('gamepaddisconnected');
+    expect(h.telemetryFrames[h.telemetryFrames.length - 1]).toBeNull();
+    expect(h.controller.getConnectedGamepadId()).toBeNull();
+  });
 });

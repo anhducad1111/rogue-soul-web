@@ -68,4 +68,26 @@ describe('gameCatalog', () => {
     expect(resolveGameSwfPathname('rs2', '   ')).toBe('/game/rogue-soul-2-game.swf');
     expect(resolveGameSwfPathname('rs1', 'not-a-valid-url')).toBe('/game/rogue-soul-1-game.swf');
   });
+
+  it('aligns settingsLogicalKey with RS1/RS2 SharedObject rules and supports nested subpath URLs', () => {
+    expect(GAME_CATALOG.rs1.settingsLogicalKey).toBe('#gameSettings');
+    expect(GAME_CATALOG.rs2.settingsLogicalKey).toBe('#settings/gameSettings');
+    expect(
+      resolveGameSwfPathname('rs1', 'https://example.org/apps/flash/rogue/index.html?lang=en'),
+    ).toBe('/apps/flash/rogue/game/rogue-soul-1-game.swf');
+    expect(
+      resolveGameSwfPathname('rs2', 'https://example.org/apps/flash/rogue/'),
+    ).toBe('/apps/flash/rogue/game/rogue-soul-2-game.swf');
+  });
+
+  it('maintains unique titles, short labels, SWF URLs, and theme colors across all GAME_IDS', () => {
+    const titles = new Set(GAME_IDS.map((id) => getGameTitle(id)));
+    const shorts = new Set(GAME_IDS.map((id) => getGameShortLabel(id)));
+    const urls = new Set(GAME_IDS.map((id) => getGameSwfUrl(id)));
+    const colors = new Set(GAME_IDS.map((id) => getGameThemeColor(id)));
+    expect(titles.size).toBe(GAME_IDS.length);
+    expect(shorts.size).toBe(GAME_IDS.length);
+    expect(urls.size).toBe(GAME_IDS.length);
+    expect(colors.size).toBe(GAME_IDS.length);
+  });
 });
